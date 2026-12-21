@@ -291,7 +291,11 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   }, [loadLive, mode]);
 
   const markOrderPaid = useCallback(async (id: string, reference?: string) => {
-    if (mode === "live") throw new Error("Marking payments as paid is only available in the browser-local workspace.");
+    if (mode === "live") {
+      await live.markOrderPaid(id, reference);
+      await loadLive();
+      return;
+    }
     const target = data.orders.find((order) => order.id === id);
     if (!target) throw new Error("That order could not be found.");
     if (target.orderStatus === "cancelled") throw new Error("Cancelled orders cannot be marked as paid.");
@@ -303,10 +307,14 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
         ? { ...order, paymentStatus: "paid", paidAt: nowIso, paymentReference: reference?.trim() || order.paymentReference, updatedAt: nowIso }
         : order),
     }));
-  }, [data.orders, mode]);
+  }, [data.orders, loadLive, mode]);
 
   const refundOrder = useCallback(async (id: string) => {
-    if (mode === "live") throw new Error("Refunds are only recorded in the browser-local workspace.");
+    if (mode === "live") {
+      await live.refundOrder(id);
+      await loadLive();
+      return;
+    }
     const target = data.orders.find((order) => order.id === id);
     if (!target) throw new Error("That order could not be found.");
     if (target.paymentStatus !== "paid") throw new Error("Only paid orders can be refunded.");
@@ -317,11 +325,15 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
         ? { ...order, paymentStatus: "refunded", refundedAt: nowIso, refundedAmount: order.total, orderStatus: "cancelled", updatedAt: nowIso }
         : order),
     }));
-  }, [data.orders, mode]);
+  }, [data.orders, loadLive, mode]);
 
   const recordCharge = useCallback(async (input: NewCharge & { paid: boolean; roomNumber?: string }) => {
     if (!data.business) throw new Error("This business is not available.");
-    if (mode === "live") throw new Error("Recording desk charges is only available in the browser-local workspace.");
+    if (mode === "live") {
+      const created = await live.recordCharge(input, data.business.id);
+      await loadLive();
+      return created;
+    }
     const customerName = input.customerName.trim();
     const customerPhone = input.customerPhone.trim();
     if (!customerName) throw new Error("Add a guest name for this charge.");
@@ -362,7 +374,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     };
     setData((current) => ({ ...current, orders: [order, ...current.orders], metrics: { ...current.metrics, orders: current.metrics.orders + 1 } }));
     return order;
-  }, [data.business, mode]);
+  }, [data.business, loadLive, mode]);
 
   const createBooking = useCallback(async (input: NewBooking) => {
     if (!data.business) throw new Error("This business is not available.");
@@ -452,28 +464,36 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   }, [loadLive, mode]);
 
   const saveInventoryItem = useCallback(async (item: InventoryItem) => {
-    if (mode === "live") throw new Error("Stock management is only available in the browser-local workspace.");
     if (!item.name.trim()) throw new Error("Add a name for this stock item.");
     if (!Number.isFinite(item.quantity) || item.quantity < 0) throw new Error("Stock quantity cannot be negative.");
     if (!Number.isFinite(item.unitCost) || item.unitCost < 0) throw new Error("Unit cost cannot be negative.");
+    if (mode === "live") {
+      await live.saveInventoryItem({ ...item, name: item.name.trim(), category: item.category.trim() || "General", unit: item.unit.trim() || "units", quantity: Math.round(item.quantity), reorderLevel: Math.max(0, Math.round(item.reorderLevel)), unitCost: item.unitCost });
+      await loadLive();
+      return;
+    }
     const clean: InventoryItem = { ...item, name: item.name.trim(), category: item.category.trim() || "General", unit: item.unit.trim() || "units", quantity: Math.round(item.quantity), reorderLevel: Math.max(0, Math.round(item.reorderLevel)), unitCost: item.unitCost, sample: true };
     setData((current) => {
       const inventory = current.inventory ?? [];
       return { ...current, inventory: inventory.some((entry) => entry.id === clean.id) ? inventory.map((entry) => entry.id === clean.id ? clean : entry) : [...inventory, clean] };
     });
-  }, [mode]);
+  }, [loadLive, mode]);
 
   const saveRoomType = useCallback(async (room: RoomType) => {
-    if (mode === "live") throw new Error("Room management is only available in the browser-local workspace.");
     if (!room.name.trim()) throw new Error("Add a name for this room type.");
     if (!Number.isFinite(room.units) || room.units < 1) throw new Error("A room type needs at least one unit.");
     if (!Number.isFinite(room.nightlyRate) || room.nightlyRate < 0 || !Number.isFinite(room.nightlyCost) || room.nightlyCost < 0) throw new Error("Rates and costs cannot be negative.");
+    if (mode === "live") {
+      await live.saveRoomType({ ...room, name: room.name.trim(), units: Math.round(room.units), nightlyRate: room.nightlyRate, nightlyCost: room.nightlyCost });
+      await loadLive();
+      return;
+    }
     const clean: RoomType = { ...room, name: room.name.trim(), units: Math.round(room.units), nightlyRate: room.nightlyRate, nightlyCost: room.nightlyCost, sample: true };
     setData((current) => {
       const rooms = current.rooms ?? [];
       return { ...current, rooms: rooms.some((entry) => entry.id === clean.id) ? rooms.map((entry) => entry.id === clean.id ? clean : entry) : [...rooms, clean] };
     });
-  }, [mode]);
+  }, [loadLive, mode]);
 
   const selectBusiness = useCallback((businessId: string) => {
     if (mode === "live") {
