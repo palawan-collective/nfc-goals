@@ -453,6 +453,7 @@ function WifiFlow({ business, path }: { business: Business; path: (section: stri
     toast.success("Wi-Fi details copied — open your Wi-Fi settings to join");
   };
   return <div className="mq-wifi-flow">
+    <img className="mq-wifi-hero-image" src="/images/cayo-coco/wifi-design.jpeg" alt="Guest Wi-Fi" />
     <div className="mq-wifi-panel">
       <svg className="mq-wifi-panel__fronds" viewBox="0 0 420 420" aria-hidden="true">
         <g fill="currentColor">
