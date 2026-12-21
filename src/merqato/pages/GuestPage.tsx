@@ -10,6 +10,7 @@ import { toast } from "sonner";
 import { useWorkspace } from "../WorkspaceContext";
 import { BusinessMark, PalmMark } from "../components/Brand";
 import { GuestRatingPanel, ReviewGuideCard } from "../components/Reviews";
+import { RewardsHub } from "../components/Rewards";
 import { isPaymentMethodVisible, isValidPaymentQrUrl, paymentMethodKey } from "../payments";
 import {
   bookingServicesFor, cayoCocoExperiences, cayoCocoRooms,
@@ -64,7 +65,7 @@ function GuestExperience() {
 
   return (
     <div className="mq-guest-page" style={{ "--guest-accent": business.accentColor, "--guest-heading": `"${business.headingFont}", Georgia, serif`, "--guest-body": `"${business.bodyFont}", sans-serif` } as CSSProperties}>
-      {section === "home" ? <GuestHome business={business} data={data} path={path} activePromotion={activePromotion} /> : <GuestSection section={section} business={business} data={data} path={path} />}
+      {section === "home" ? <GuestHome business={business} data={data} path={path} activePromotion={activePromotion} /> : <GuestSection section={section} business={business} data={data} path={path} demo={demo} />}
       <footer className="mq-guest-powered"><ShieldCheck /><span><b>{business.name}</b> · {business.location}</span></footer>
     </div>
   );
@@ -162,7 +163,7 @@ function GuestHome({ business, data, path, activePromotion }: { business: Busine
   );
 }
 
-function GuestSection({ section, business, data, path }: { section: string; business: Business; data: ReturnType<typeof useWorkspace>["data"]; path: (section: string) => string }) {
+function GuestSection({ section, business, data, path, demo }: { section: string; business: Business; data: ReturnType<typeof useWorkspace>["data"]; path: (section: string) => string; demo: boolean }) {
   const titles: Record<string, string> = { menu: "Menu & Order", book: "Book a Service", payments: "Payments", wifi: "Guest Wi-Fi", rewards: "Rewards & Offers", feedback: "Reviews & Feedback", contact: "Contact & Location" };
   return (
     <div className="mq-guest-subpage">
@@ -171,7 +172,7 @@ function GuestSection({ section, business, data, path }: { section: string; busi
       {section === "book" && <BookingFlow business={business} path={path} />}
       {section === "payments" && <PaymentsFlow business={business} />}
       {section === "wifi" && <WifiFlow business={business} />}
-      {section === "rewards" && <RewardsFlow data={data} path={path} />}
+      {section === "rewards" && <RewardsFlow business={business} data={data} path={path} demo={demo} />}
       {section === "feedback" && <FeedbackFlow business={business} path={path} />}
       {section === "contact" && <ContactFlow business={business} />}
       {!titles[section] && <div className="mq-guest-empty"><Compass /><h2>Explore the digital hub</h2><Link to={path("home")}>Return home <ArrowRight /></Link></div>}
@@ -289,8 +290,9 @@ function WifiFlow({ business }: { business: Business }) {
   return <div className="mq-wifi-flow"><div className="mq-wifi-card"><span className="mq-wifi-card__icon"><Wifi /></span><p className="mq-eyebrow">STAY CONNECTED</p><h2>Guest Wi-Fi</h2><p>Use these details to connect to {business.name}.</p><div className="mq-wifi-detail"><span>Network name</span><b>{business.wifiName || "Ask reception"}</b>{business.wifiName && <button onClick={() => void copy(business.wifiName, "Network name")} aria-label="Copy network name"><Copy /></button>}</div><div className="mq-wifi-detail"><span>Password</span><b>{business.wifiPassword || "Ask reception"}</b>{business.wifiPassword && <button onClick={() => void copy(business.wifiPassword, "Password")} aria-label="Copy password"><Copy /></button>}</div><p><ShieldCheck /> {business.wifiPassword ? "Please do not share these details outside your group." : `Ask reception for the current Wi-Fi password.${starlink ? " Starlink Wi-Fi is available throughout the resort." : ""}`}</p></div></div>;
 }
 
-function RewardsFlow({ data, path }: { data: ReturnType<typeof useWorkspace>["data"]; path: (section: string) => string }) {
-  return <div className="mq-rewards-flow"><div className="mq-form-intro"><Sparkles /><div><h2>Offers for your next visit</h2><p>Published by the business, all in one place.</p></div></div>{data.promotions.filter((promotion) => promotion.active).map((promotion) => <article className="mq-reward-card" key={promotion.id} style={{ backgroundImage: `linear-gradient(0deg, rgba(4,25,30,.85), rgba(4,25,30,.05)), url(${promotion.imageUrl})` }}><div><small>SPECIAL OFFER</small><h2>{promotion.title}</h2><p>{promotion.description}</p></div></article>)}<div className="mq-loyalty-note"><Star /><div><h3>Loyalty, made simple</h3><p>Ask reception about stamps and rewards. Your business can manage members and rewards from its dashboard.</p></div></div><Link to={path("contact")} className="mq-secondary-button">Ask reception <ArrowRight /></Link></div>;
+function RewardsFlow({ business, data, path, demo }: { business: Business; data: ReturnType<typeof useWorkspace>["data"]; path: (section: string) => string; demo: boolean }) {
+  const qrUrl = new URL(path("rewards"), window.location.origin).href;
+  return <RewardsHub business={business} loyalty={data.loyalty} promotions={data.promotions} path={path} qrUrl={qrUrl} sample={demo} />;
 }
 
 const ratingWords = ["", "Poor", "Fair", "Good", "Very good", "Excellent"];
