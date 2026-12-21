@@ -8,11 +8,11 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import DeviceShowcase from "../components/Showcase";
-import { MenuFeatureVisual, OrdersFeatureVisual, RewardsFeatureVisual } from "../components/FeatureVisuals";
+import { RewardsFeatureVisual } from "../components/FeatureVisuals";
 import { MerqatoLogo, PalmMark } from "../components/Brand";
 import { withDemo } from "../utils";
 
-type PlatformFeatureVisual = "menu" | "orders" | "rewards";
+type PlatformFeatureVisual = "rewards";
 
 type PlatformFeature = {
   icon: LucideIcon;
@@ -25,14 +25,12 @@ type PlatformFeature = {
 };
 
 const featureVisuals: Record<PlatformFeatureVisual, () => ReactElement> = {
-  menu: MenuFeatureVisual,
-  orders: OrdersFeatureVisual,
   rewards: RewardsFeatureVisual,
 };
 
 const features: PlatformFeature[] = [
-  { icon: Menu, title: "Menus, products & services", copy: "A beautiful catalogue with prices, photos and live availability.", visual: "menu", to: "/g/cayo-coco-island-glamping/menu?demo=1" },
-  { icon: ShoppingBag, title: "Orders & bookings", copy: "Let guests order or request a reservation without creating an account.", visual: "orders", to: "/g/cayo-coco-island-glamping/book?demo=1" },
+  { icon: Menu, title: "Menus, products & services", copy: "A beautiful catalogue with prices, photos and live availability.", image: "/images/merqato/features/menus.jpg", imageAlt: "All-day menu screen with dishes, prices and a scan-to-menu QR code for Table 04", to: "/g/cayo-coco-island-glamping/menu?demo=1" },
+  { icon: ShoppingBag, title: "Orders & bookings", copy: "Let guests order or request a reservation without creating an account.", image: "/images/merqato/features/orders-bookings.jpg", imageAlt: "Order being prepared with its progress and a confirmed lagoon tour booking request", to: "/g/cayo-coco-island-glamping/book?demo=1" },
   { icon: CreditCard, title: "Flexible payments", copy: "GCash, Maya, QR Ph, Moretta Pay for foreign guests, bank-to-bank transfers, PayPal and payment links.", image: "/images/merqato/features/payments.jpg", imageAlt: "Cayo Coco payments screen showing Moretta Pay for foreign guests, GCash, Maya and QR Ph options", to: "/g/cayo-coco-island-glamping/payments?demo=1" },
   { icon: Wifi, title: "Guest Wi-Fi", copy: "Share network details securely from one branded destination — one-tap connect and instant QR.", image: "/images/merqato/features/guest-wifi.jpg", imageAlt: "Cayo Coco guest Wi-Fi screen with network name, password, one-tap connect button and join QR code", to: "/g/cayo-coco-island-glamping/wifi?demo=1" },
   { icon: Sparkles, title: "Promotions & rewards", copy: "Turn one-time guests into regulars with a digital loyalty pass, stamp rewards and polished offers — all in one place.", visual: "rewards", to: "/g/cayo-coco-island-glamping/rewards?demo=1" },
