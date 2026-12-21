@@ -448,7 +448,7 @@ export function buildSampleLedger(businessId: string, now: Date = new Date()): S
     const createdAt = draft.createdAt;
     const createdMs = new Date(createdAt).getTime();
     const category = draft.items[0]?.category || "Other";
-    let paymentMethod = draft.force?.paymentMethod ?? (chance(draft.kind === "stay" ? 0.48 : 0.56) ? CASH : PAYPAL);
+    const paymentMethod = draft.force?.paymentMethod ?? (chance(draft.kind === "stay" ? 0.48 : 0.56) ? CASH : PAYPAL);
     let paymentStatus: PaymentStatus = "pending";
     let orderStatus: OrderStatus = "completed";
     let paymentReference: string | undefined;
