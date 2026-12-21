@@ -122,12 +122,38 @@ describe("MerQato payment destination setup", () => {
     expect(await screen.findByRole("heading", { name: "Payment Resort" })).toBeInTheDocument();
     fireEvent.click(screen.getByRole("link", { name: "Payments" }));
     expect(await screen.findByRole("heading", { name: "Choose how to pay" })).toBeInTheDocument();
-    expect(screen.getByText("Updated Journey GCash")).toBeInTheDocument();
+
+    // The chooser shows all five options; configured destinations reveal when their card is selected.
+    fireEvent.click(screen.getByRole("radio", { name: /GCash \/ Maya \/ QR Ph/ }));
+    expect(await screen.findByText("Updated Journey GCash")).toBeInTheDocument();
     expect(screen.getByText("+63 900 111 2222")).toBeInTheDocument();
-    expect(screen.getByText("Demo Bank")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("radio", { name: /Bank to bank transfer/ }));
+    expect(await screen.findByText("Demo Bank")).toBeInTheDocument();
     expect(screen.getByText("1234 5678 9012")).toBeInTheDocument();
+
     expect(screen.queryByRole("heading", { name: "QR Ph" })).not.toBeInTheDocument();
     expect(screen.queryByRole("heading", { name: "Maya" })).not.toBeInTheDocument();
     expect(screen.queryByText(/Demo placeholder only/)).not.toBeInTheDocument();
+  }, 15000);
+
+  it("presents the Cayo Coco payments page as a visual showcase with the real brand logos", async () => {
+    render(<MemoryRouter initialEntries={["/g/cayo-coco-island-glamping/payments?demo=1"]}>
+      <WorkspaceProvider>
+        <Routes>
+          <Route path="/g/:slug/*" element={<GuestPage />} />
+        </Routes>
+      </WorkspaceProvider>
+    </MemoryRouter>);
+
+    expect(await screen.findByRole("heading", { name: "Choose how to pay" })).toBeInTheDocument();
+    // Visual showcase: fixed sample total, no interactive payment chooser
+    expect(screen.getByRole("button", { name: /Proceed to pay ₱1,240/ })).toBeInTheDocument();
+    expect(screen.queryByRole("radio")).not.toBeInTheDocument();
+    expect(screen.queryByText(/Demo placeholder only/)).not.toBeInTheDocument();
+    // The real brand logos are shown (QR Ph, GCash, Maya acceptance marks)
+    expect(screen.getByAltText("QR Ph")).toBeInTheDocument();
+    expect(screen.getByAltText("GCash")).toBeInTheDocument();
+    expect(screen.getByAltText("Maya")).toBeInTheDocument();
   }, 15000);
 });
