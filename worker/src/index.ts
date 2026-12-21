@@ -2,8 +2,8 @@ import {
   ApiError, type Env, type Row, type User, all, bool, businessPayload, canManage,
   clearSessionCookie, createSession, emptyData, first, getBusiness, getUser, hex,
   isMaster, json, loadPublicWorkspace, loadWorkspace, mapBooking, mapBusiness,
-  mapFeedback, mapLoyalty, mapMenu, mapOrder, mapPaymentMethod, mapPromotion,
-  mapScan, mapStaff, mapTag, mapTemplate, now, paymentPayload, parse, readJson,
+  mapFeedback, mapInventory, mapLoyalty, mapMenu, mapOrder, mapPaymentMethod, mapPromotion,
+  mapRoomType, mapScan, mapStaff, mapTag, mapTemplate, now, paymentPayload, parse, readJson,
   requireUser, run, sessionCookie, sha256, text, uid,
 } from "./lib";
 
@@ -287,8 +287,57 @@ async function route(request: Request, env: Env): Promise<Response> {
     });
     const total = items.reduce((sum, item) => sum + item.price * item.quantity, 0);
     const id = uid();
+    const timestamp = now();
     const reference = `MQ-${Date.now().toString(36).toUpperCase()}-${crypto.randomUUID().slice(0, 4).toUpperCase()}`;
-    await run(env.DB, "INSERT INTO orders (id, business_id, reference, customer_name, customer_phone, items, total, payment_method, payment_status, order_status, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)", id, businessId, reference, text(input.customerName).trim(), text(input.customerPhone).trim(), JSON.stringify(items), total, text(input.paymentMethod) || "Cash at counter", "pending", "pending", now());
+    const channel = input.channel === "nfc" ? "nfc" : "qr";
+    await run(env.DB, "INSERT INTO orders (id, business_id, reference, customer_name, customer_phone, items, total, payment_method, payment_status, order_status, category, channel, room_number, note, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)", id, businessId, reference, text(input.customerName).trim(), text(input.customerPhone).trim(), JSON.stringify(items), total, text(input.paymentMethod) || "Cash at counter", "pending", "pending", text(input.category) || null, channel, text(input.roomNumber).trim() || null, text(input.note).trim() || null, timestamp, timestamp);
+    return json({ order: mapOrder(await first(env.DB, "SELECT * FROM orders WHERE id = ?", id)) }, 201);
+  }
+  if (path === "/api/charges" && method === "POST") {
+    const user = await requireUser(env.DB, request);
+    const body = await readJson(request);
+    const businessId = text(body.businessId);
+    const input = body.input || body;
+    await ownedBusiness(env.DB, env, user, businessId, "orders:manage");
+    const customerName = text(input.customerName).trim();
+    const customerPhone = text(input.customerPhone).trim();
+    if (!customerName || !customerPhone) throw new ApiError("Add guest name and phone or room contact.");
+    const requested = Array.isArray(input.items) ? input.items : [];
+    if (!requested.length) throw new ApiError("Add at least one item to the charge.");
+    const items = requested.map((item: Row) => {
+      const name = text(item.name).trim();
+      const quantity = Number(item.quantity);
+      const price = Number(item.price);
+      if (!name || !Number.isInteger(quantity) || quantity < 1 || quantity > 100 || !Number.isFinite(price) || price < 0) {
+        throw new ApiError("Each charge line needs a description, quantity (1-100), and non-negative price.");
+      }
+      const line: Row = { menuItemId: text(item.menuItemId) || `custom-${uid().slice(0, 8)}`, name, price, quantity };
+      if (item.cost !== undefined && item.cost !== null && Number.isFinite(Number(item.cost)) && Number(item.cost) >= 0) line.cost = Number(item.cost);
+      if (text(item.category).trim()) line.category = text(item.category).trim();
+      return line;
+    });
+    const total = items.reduce((sum: number, item: Row) => sum + item.price * item.quantity, 0);
+    const id = uid();
+    const timestamp = now();
+    const paid = bool(input.paid);
+    const reference = `CHG-${Date.now().toString(36).toUpperCase().slice(-6)}`;
+    const channel = input.channel === "qr" || input.channel === "nfc" ? input.channel : "front-desk";
+    await run(
+      env.DB,
+      "INSERT INTO orders (id, business_id, reference, customer_name, customer_phone, items, total, payment_method, payment_status, order_status, payment_reference, paid_at, category, channel, room_number, note, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+      id, businessId, reference, customerName, customerPhone, JSON.stringify(items), total,
+      text(input.paymentMethod) || "Cash at the resort",
+      paid ? "paid" : "pending",
+      paid ? "completed" : "confirmed",
+      paid ? "Recorded at front desk" : null,
+      paid ? timestamp : null,
+      text(input.category).trim() || items[0]?.category || null,
+      channel,
+      text(input.roomNumber).trim() || null,
+      text(input.note).trim() || null,
+      timestamp,
+      timestamp,
+    );
     return json({ order: mapOrder(await first(env.DB, "SELECT * FROM orders WHERE id = ?", id)) }, 201);
   }
   const orderStatusMatch = path.match(/^\/api\/orders\/([^/]+)\/status$/);
@@ -300,7 +349,32 @@ async function route(request: Request, env: Env): Promise<Response> {
     const body = await readJson(request);
     const status = text(body.orderStatus);
     if (!["pending", "confirmed", "preparing", "ready", "completed", "cancelled"].includes(status)) throw new ApiError("Invalid order status.");
-    await run(env.DB, "UPDATE orders SET order_status = ? WHERE id = ?", status, order.id);
+    await run(env.DB, "UPDATE orders SET order_status = ?, updated_at = ? WHERE id = ?", status, now(), order.id);
+    return json({ ok: true });
+  }
+  const orderMarkPaidMatch = path.match(/^\/api\/orders\/([^/]+)\/mark-paid$/);
+  if (orderMarkPaidMatch && method === "POST") {
+    const user = await requireUser(env.DB, request);
+    const order = await first(env.DB, "SELECT * FROM orders WHERE id = ?", decodeURIComponent(orderMarkPaidMatch[1]));
+    if (!order) throw new ApiError("Order not found.", 404);
+    await ownedBusiness(env.DB, env, user, order.business_id, "orders:manage");
+    if (order.order_status === "cancelled") throw new ApiError("Cancelled orders cannot be marked as paid.");
+    if (order.payment_status === "refunded") throw new ApiError("Refunded orders cannot be marked as paid.");
+    const body = await readJson(request);
+    const timestamp = now();
+    const reference = text(body.reference).trim() || order.payment_reference || null;
+    await run(env.DB, "UPDATE orders SET payment_status = 'paid', paid_at = ?, payment_reference = ?, updated_at = ? WHERE id = ?", timestamp, reference, timestamp, order.id);
+    return json({ ok: true });
+  }
+  const orderRefundMatch = path.match(/^\/api\/orders\/([^/]+)\/refund$/);
+  if (orderRefundMatch && method === "POST") {
+    const user = await requireUser(env.DB, request);
+    const order = await first(env.DB, "SELECT * FROM orders WHERE id = ?", decodeURIComponent(orderRefundMatch[1]));
+    if (!order) throw new ApiError("Order not found.", 404);
+    await ownedBusiness(env.DB, env, user, order.business_id, "orders:manage");
+    if (order.payment_status !== "paid") throw new ApiError("Only paid orders can be refunded.");
+    const timestamp = now();
+    await run(env.DB, "UPDATE orders SET payment_status = 'refunded', refunded_at = ?, refunded_amount = ?, order_status = 'cancelled', updated_at = ? WHERE id = ?", timestamp, Number(order.total || 0), timestamp, order.id);
     return json({ ok: true });
   }
   const paymentVerificationMatch = path.match(/^\/api\/orders\/([^/]+)\/payment-verification$/);
@@ -309,7 +383,7 @@ async function route(request: Request, env: Env): Promise<Response> {
     if (!order) throw new ApiError("Order not found.", 404);
     if (order.payment_status !== "pending") throw new ApiError("This order has already been submitted for verification.", 409);
     const body = await readJson(request);
-    await run(env.DB, "UPDATE orders SET payment_status = 'pending_verification', payment_reference = ?, payment_note = ? WHERE id = ?", text(body.reference).trim(), text(body.note).trim(), order.id);
+    await run(env.DB, "UPDATE orders SET payment_status = 'pending_verification', payment_reference = ?, payment_note = ?, updated_at = ? WHERE id = ?", text(body.reference).trim(), text(body.note).trim(), now(), order.id);
     return json({ ok: true });
   }
 
@@ -319,7 +393,7 @@ async function route(request: Request, env: Env): Promise<Response> {
     const input = body.input || body;
     await publishedBusiness(env.DB, businessId);
     const guests = Number(input.guests || 1);
-    if (!text(input.service).trim() || !text(input.guestName).trim() || !text(input.phone).trim() || guests < 1 || guests > 30) throw new ApiError("Complete the booking details.");
+    if (!text(input.service).trim() || !text(input.guestName).trim() || !text(input.phone).trim() || guests < 1 || guests > 44) throw new ApiError("Complete the booking details.");
     const id = uid();
     await run(env.DB, "INSERT INTO bookings (id, business_id, service, guest_name, phone, requested_date, requested_time, guests, notes, status, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)", id, businessId, text(input.service), text(input.guestName), text(input.phone), text(input.requestedDate), text(input.requestedTime), guests, text(input.notes), "pending", now());
     return json({ booking: mapBooking(await first(env.DB, "SELECT * FROM bookings WHERE id = ?", id)) }, 201);
@@ -464,6 +538,63 @@ async function route(request: Request, env: Env): Promise<Response> {
     if (!Number.isInteger(stamps) || stamps < 0) throw new ApiError("Stamps must be a non-negative whole number.");
     await run(env.DB, "UPDATE loyalty_members SET stamps = ? WHERE id = ?", stamps, item.id);
     return json({ ok: true });
+  }
+
+  const inventoryMatch = path.match(/^\/api\/inventory\/([^/]+)$/);
+  if (inventoryMatch && method === "PUT") {
+    const user = await requireUser(env.DB, request);
+    const body = await readJson(request);
+    const item = body.item || body;
+    const businessId = text(item.businessId);
+    await ownedBusiness(env.DB, env, user, businessId, "business:edit");
+    const id = text(item.id) || decodeURIComponent(inventoryMatch[1]) || uid();
+    const existing = await first(env.DB, "SELECT business_id FROM inventory_items WHERE id = ?", id);
+    if (existing && existing.business_id !== businessId) throw new ApiError("This stock item belongs to another workspace.", 403);
+    const name = text(item.name).trim();
+    const quantity = Number(item.quantity);
+    const reorderLevel = Number(item.reorderLevel);
+    const unitCost = Number(item.unitCost);
+    if (!name) throw new ApiError("Add a name for this stock item.");
+    if (!Number.isFinite(quantity) || quantity < 0 || !Number.isFinite(reorderLevel) || reorderLevel < 0 || !Number.isFinite(unitCost) || unitCost < 0) {
+      throw new ApiError("Stock quantities and costs cannot be negative.");
+    }
+    const timestamp = now();
+    await run(
+      env.DB,
+      `INSERT INTO inventory_items (id, business_id, name, category, unit, quantity, reorder_level, unit_cost, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+       ON CONFLICT(id) DO UPDATE SET name=excluded.name, category=excluded.category, unit=excluded.unit, quantity=excluded.quantity, reorder_level=excluded.reorder_level, unit_cost=excluded.unit_cost, updated_at=excluded.updated_at`,
+      id, businessId, name, text(item.category).trim() || "General", text(item.unit).trim() || "units",
+      Math.round(quantity), Math.max(0, Math.round(reorderLevel)), unitCost, timestamp, timestamp,
+    );
+    return json({ item: mapInventory(await first(env.DB, "SELECT * FROM inventory_items WHERE id = ?", id)) });
+  }
+
+  const roomMatch = path.match(/^\/api\/rooms\/([^/]+)$/);
+  if (roomMatch && method === "PUT") {
+    const user = await requireUser(env.DB, request);
+    const body = await readJson(request);
+    const room = body.room || body;
+    const businessId = text(room.businessId);
+    await ownedBusiness(env.DB, env, user, businessId, "business:edit");
+    const id = text(room.id) || decodeURIComponent(roomMatch[1]) || uid();
+    const existing = await first(env.DB, "SELECT business_id FROM room_types WHERE id = ?", id);
+    if (existing && existing.business_id !== businessId) throw new ApiError("This room type belongs to another workspace.", 403);
+    const name = text(room.name).trim();
+    const units = Number(room.units);
+    const nightlyRate = Number(room.nightlyRate);
+    const nightlyCost = Number(room.nightlyCost);
+    if (!name) throw new ApiError("Add a name for this room type.");
+    if (!Number.isFinite(units) || units < 1 || !Number.isFinite(nightlyRate) || nightlyRate < 0 || !Number.isFinite(nightlyCost) || nightlyCost < 0) {
+      throw new ApiError("Room units must be at least 1 and rates cannot be negative.");
+    }
+    const timestamp = now();
+    await run(
+      env.DB,
+      `INSERT INTO room_types (id, business_id, name, units, nightly_rate, nightly_cost, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+       ON CONFLICT(id) DO UPDATE SET name=excluded.name, units=excluded.units, nightly_rate=excluded.nightly_rate, nightly_cost=excluded.nightly_cost, updated_at=excluded.updated_at`,
+      id, businessId, name, Math.round(units), nightlyRate, nightlyCost, timestamp, timestamp,
+    );
+    return json({ room: mapRoomType(await first(env.DB, "SELECT * FROM room_types WHERE id = ?", id)) });
   }
 
   const templateMatch = path.match(/^\/api\/templates\/([^/]+)$/);

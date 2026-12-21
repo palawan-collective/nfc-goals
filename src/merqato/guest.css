@@ -136,59 +136,44 @@
 .mq-booking-summary > div { display: flex; flex-direction: column; gap: 5px; }
 .mq-booking-summary b { color: #163b3d; font-size: 12px; }
 .mq-booking-summary span { color: #71807e; font-size: 10px; }
-/* Guest payments — choose a method, then follow verified instructions */
-.mq-payflow { position: relative; overflow: hidden; border: 1px solid #e3d9c1; border-radius: 16px; background: linear-gradient(180deg, #fefdf8 0%, #f8f4e9 100%); padding: 22px 16px 18px; box-shadow: 0 18px 34px -30px #0d303455; }
-.mq-payflow__head { padding: 0 4px 4px; text-align: center; }
-.mq-payflow__head .mq-eyebrow { margin: 0 0 6px; color: #b0812f; font-size: 8px; letter-spacing: .22em; }
-.mq-payflow__head h2 { margin: 0; color: #14332f; font-size: 27px; font-weight: 600; letter-spacing: -.01em; line-height: 1.1; }
-.mq-payflow__head > p:last-of-type { max-width: 330px; margin: 8px auto 0; color: #6f7d78; font-size: 11.5px; line-height: 1.6; }
-.mq-payflow__due { display: inline-flex; align-items: center; gap: 10px; margin-top: 14px; border: 1px solid #e2d6b8; border-radius: 10px; background: #fffdf8; padding: 8px 13px; }
-.mq-payflow__due > span { display: flex; flex-direction: column; text-align: left; }
-.mq-payflow__due small { color: #a08f6c; font-size: 7.5px; font-weight: 800; letter-spacing: .14em; text-transform: uppercase; }
-.mq-payflow__due b { color: #14332f; font-size: 19px; font-variant-numeric: tabular-nums; font-weight: 700; letter-spacing: -.03em; line-height: 1.15; }
-.mq-payflow__due em { border-left: 1px solid #e7ddc7; padding-left: 10px; color: #7b8580; font-size: 9px; font-style: normal; font-weight: 700; letter-spacing: .04em; }
-.mq-paylist { display: flex; flex-direction: column; gap: 9px; margin-top: 16px; }
-.mq-payoption { overflow: hidden; border: 1px solid #e6dfcd; border-radius: 12px; background: #fffdf9; transition: border-color .3s, box-shadow .3s, background .3s; }
-.mq-payoption.is-on { border-color: #c9a86a; background: #fffdf5; box-shadow: 0 0 0 1px #c9a86a4d, 0 12px 24px -22px #8a6a2f99; }
-.mq-payoption__hit { display: flex; width: 100%; align-items: flex-start; gap: 11px; border: 0; background: none; padding: 13px; text-align: left; }
-.mq-payoption__icon { display: grid; width: 46px; height: 46px; flex: 0 0 auto; place-items: center; border: 1px solid #e6ddc9; border-radius: 10px; background: linear-gradient(160deg, #fffefb 0%, #f5f0e2 100%); color: #1f5b54; }
-.mq-payoption__icon svg { width: 21px; height: 21px; stroke-width: 1.8; }
-.mq-payoption.is-on .mq-payoption__icon { border-color: #d8c79f; background: linear-gradient(160deg, #fbf3dd 0%, #f1e6cb 100%); color: #8a6a2f; }
-.mq-payoption__body { display: flex; min-width: 0; flex: 1; flex-direction: column; gap: 4px; }
-.mq-payoption__title { color: #14332f; font-size: 14.5px; font-weight: 700; letter-spacing: .015em; line-height: 1.22; text-transform: uppercase; }
-.mq-payoption__chips { display: flex; flex-wrap: wrap; gap: 4px; }
-.mq-payoption__chips em { border-radius: 999px; background: #eaf2e9; padding: 2.5px 7px; color: #2f6b52; font-size: 8px; font-style: normal; font-weight: 800; letter-spacing: .04em; }
-.mq-payoption.is-on .mq-payoption__chips em { background: #f6ecd3; color: #8a6a2f; }
-.mq-payoption__copy { color: #71807e; font-size: 10.5px; line-height: 1.55; }
-.mq-payoption__radio { display: grid; width: 20px; height: 20px; flex: 0 0 auto; margin-top: 2px; place-items: center; border: 1.5px solid #d6cfbc; border-radius: 50%; background: #fff; color: #fff; }
-.mq-payoption.is-on .mq-payoption__radio { border-color: #1f5b54; background: #1f5b54; }
-.mq-payoption__radio svg { width: 11px; height: 11px; stroke-width: 3; }
-.mq-payoption__details { border-top: 1px dashed #e7dfcd; background: #fbf8ef; padding: 11px 13px 12px; }
-.mq-payoption__method + .mq-payoption__method { margin-top: 10px; border-top: 1px solid #ece4d2; padding-top: 10px; }
-.mq-payoption__method > b { color: #14332f; font-size: 10px; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; }
-.mq-payoption__method > p { margin: 3px 0 0; color: #71807e; font-size: 10px; line-height: 1.55; }
-.mq-payoption__details .mq-payment-destination { margin-top: 7px; }
-.mq-payoption__details .mq-payment-destination:empty { display: none; }
-.mq-payflow__cta { display: flex; width: 100%; align-items: center; justify-content: center; gap: 8px; margin-top: 16px; border: 1px solid #c9a86a66; border-radius: 12px; background: linear-gradient(135deg, #175049 0%, #0f342f 100%); padding: 14px 16px; color: #f7f1dd; font-size: 11.5px; font-weight: 800; letter-spacing: .09em; text-transform: uppercase; box-shadow: 0 16px 28px -20px #0f342fb0; }
-.mq-payflow__cta svg { width: 15px; height: 15px; }
-.mq-payflow__fine { display: flex; align-items: flex-start; justify-content: center; gap: 5px; margin: 11px 0 0; color: #8b948f; font-size: 8.5px; line-height: 1.5; text-align: center; }
-.mq-payflow__fine svg { width: 10px; height: 10px; flex: 0 0 auto; margin-top: 1px; }
-.mq-paydone { position: relative; overflow: hidden; border: 1px solid #e3d9c1; border-radius: 16px; background: linear-gradient(180deg, #fefdf8 0%, #f8f4e9 100%); padding: 24px 17px 20px; text-align: center; }
-.mq-paydone__icon { display: grid; width: 50px; height: 50px; margin: 0 auto 12px; place-items: center; border-radius: 50%; background: #e3f2ea; color: #1c7657; }
-.mq-paydone__icon svg { width: 24px; height: 24px; }
-.mq-paydone .mq-eyebrow { margin: 0 0 5px; color: #b0812f; font-size: 8px; letter-spacing: .22em; }
-.mq-paydone h2 { margin: 0; color: #14332f; font-size: 22px; font-weight: 600; line-height: 1.2; }
-.mq-paydone__amount { display: inline-flex; align-items: center; gap: 10px; margin-top: 12px; border: 1px solid #e2d6b8; border-radius: 10px; background: #fffdf8; padding: 8px 13px; }
-.mq-paydone__amount > span { display: flex; flex-direction: column; text-align: left; }
-.mq-paydone__amount small { color: #a08f6c; font-size: 7.5px; font-weight: 800; letter-spacing: .14em; text-transform: uppercase; }
-.mq-paydone__amount b { color: #14332f; font-size: 19px; font-variant-numeric: tabular-nums; font-weight: 700; letter-spacing: -.03em; line-height: 1.15; }
-.mq-paydone__amount em { border-left: 1px solid #e7ddc7; padding-left: 10px; color: #7b8580; font-size: 9px; font-style: normal; font-weight: 700; }
-.mq-paydone__method { margin-top: 12px; border: 1px solid #ece4d2; border-radius: 10px; background: #fffdf8; padding: 11px 12px; text-align: left; }
-.mq-paydone__method > div > b { color: #14332f; font-size: 11px; font-weight: 800; }
-.mq-paydone__method p { margin: 3px 0 0; color: #71807e; font-size: 10px; line-height: 1.55; }
-.mq-paydone .mq-form-note { margin-top: 14px; text-align: left; }
-.mq-paydone .mq-secondary-button { width: 100%; justify-content: center; margin-top: 12px; }
-.mq-paydone > a { display: inline-flex; align-items: center; gap: 4px; margin-top: 12px; color: #b9573c; font-size: 10px; font-weight: 700; }
+/* Payment chooser (Choose how to pay). */
+.mq-pay-head { padding: 8px 4px 18px; text-align: center; }
+.mq-pay-head h2 { margin: 0 0 8px; color: #123b36; font-size: 26px; font-weight: 700; letter-spacing: .02em; text-transform: uppercase; }
+.mq-pay-head p { max-width: 330px; margin: 0 auto; color: #71807e; font-size: 11px; line-height: 1.65; }
+.mq-pay-options { display: flex; flex-direction: column; gap: 12px; }
+.mq-pay-card { overflow: hidden; border: 1px solid #e6dfcf; border-radius: 14px; background: #fff; transition: border-color .35s, box-shadow .35s, background .35s; }
+.mq-pay-card.is-selected { border-color: #d6a83e; background: linear-gradient(180deg, #fffdf8, #fdf9ee); box-shadow: 0 0 0 1px #d6a83e55, 0 18px 34px -22px #0d303440; }
+.mq-pay-card__select { display: flex; width: 100%; align-items: flex-start; gap: 12px; background: none; padding: 15px 14px; text-align: left; cursor: pointer; }
+.mq-pay-card__select:focus-visible { outline: 2px solid var(--guest-accent, #d6a83e); outline-offset: -2px; border-radius: 13px; }
+.mq-pay-card__select--static { cursor: default; }
+.mq-pay-card__tile { display: grid; width: 52px; height: 52px; flex: 0 0 auto; place-items: center; align-content: center; gap: 3px; overflow: hidden; border: 1px solid #e7e1d1; border-radius: 12px; background: linear-gradient(160deg, #fbf7ec, #f3edda); color: #1c4f47; }
+.mq-pay-card__tile > svg { width: 22px; height: 22px; }
+.mq-pay-card__tile--img { display: block; border: 0; background: none; object-fit: contain; mix-blend-mode: multiply; }
+.mq-pay-tile-logo { width: 38px; height: auto; mix-blend-mode: multiply; }
+.mq-pay-tile-wallets { display: flex; flex-direction: column; align-items: center; gap: 3px; }
+.mq-pay-tile-wallets > span { display: flex; align-items: center; gap: 3px; }
+.mq-pay-tile-wallets img { height: 11px; width: auto; mix-blend-mode: multiply; }
+.mq-pay-tile-wallets .mq-pay-tile-wallets__app { height: 15px; width: 15px; }
+.mq-pay-card__body { display: flex; min-width: 0; flex: 1; flex-direction: column; align-items: flex-start; gap: 7px; }
+.mq-pay-card__title-row { display: flex; flex-wrap: wrap; align-items: center; gap: 7px; }
+.mq-pay-card__title { color: #163b3d; font-family: var(--guest-heading, "Playfair Display"), Georgia, serif; font-size: 13px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; }
+.mq-pay-badge { display: inline-flex; align-items: center; gap: 4px; border-radius: 999px; background: #e4efe6; padding: 3px 8px; color: #2f7a52; font-size: 7.5px; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; }
+.mq-pay-badge svg { width: 9px; height: 9px; stroke-width: 3; }
+.mq-pay-card__copy { color: #71807e; font-size: 10.5px; line-height: 1.55; }
+.mq-pay-marks { display: flex; flex-wrap: wrap; align-items: center; gap: 9px; }
+.mq-pay-mark { height: 19px; width: auto; mix-blend-mode: multiply; }
+.mq-pay-card__tag { align-self: flex-start; border-radius: 999px; background: #f9edd7; padding: 4px 9px; color: #a36a18; font-size: 8px; font-weight: 800; }
+.mq-pay-card__details { border-top: 1px dashed #e6dfcf; background: #fbfaf5; padding: 14px; }
+.mq-pay-method + .mq-pay-method { margin-top: 13px; border-top: 1px solid #edf0ed; padding-top: 12px; }
+.mq-pay-method__name { display: block; margin-bottom: 4px; color: #163b3d; font-size: 11px; }
+.mq-pay-method > p { margin: 0 0 8px; color: #71807e; font-size: 10px; line-height: 1.6; }
+.mq-pay-fallback { margin: 0; color: #71807e; font-size: 10px; line-height: 1.65; }
+.mq-pay-proceed { display: flex; width: 100%; align-items: center; justify-content: center; gap: 8px; margin-top: 16px; border: 0; border-radius: 999px; background: linear-gradient(180deg, #1c4f47, #123b36); padding: 15px 18px; color: #fff; font-size: 12px; font-weight: 800; letter-spacing: .12em; text-transform: uppercase; box-shadow: 0 0 0 2px #d6a83e4d, 0 16px 30px -14px #123b3699; cursor: pointer; transition: transform .35s, box-shadow .35s; }
+.mq-pay-proceed:hover { transform: translateY(-2px); box-shadow: 0 0 0 2px #d6a83e80, 0 22px 38px -14px #123b36b3; }
+.mq-pay-proceed:focus-visible { outline: 2px solid var(--guest-accent, #d6a83e); outline-offset: 3px; }
+.mq-pay-proceed svg { width: 15px; height: 15px; }
+.mq-pay-trust { display: flex; align-items: center; justify-content: center; gap: 6px; margin: 12px 0 0; color: #71807e; font-size: 9px; text-align: center; }
+.mq-pay-trust svg { width: 11px; height: 11px; flex: 0 0 auto; }
 .mq-payment-destination { display: flex; flex-direction: column; gap: 8px; }
 .mq-payment-destination > div:not(.mq-payment-destination__qr-placeholder) { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; border-bottom: 1px solid #edf0ed; padding-bottom: 6px; }
 .mq-payment-destination span { color: #71807e; font-size: 9px; }
@@ -203,7 +188,6 @@
 .mq-confirmation__payment .mq-payment-destination { width: 100%; margin-top: 9px; }
 .mq-confirmation__payment .mq-payment-destination > div:not(.mq-payment-destination__qr-placeholder) { padding-bottom: 4px; }
 .mq-confirmation__payment .mq-payment-destination b { font-size: 10px; }
-.mq-status-pill { display: inline-flex; margin-top: 13px; border-radius: 15px; background: #fff1d9; padding: 5px 8px; color: #a36a18; font-size: 8px; font-weight: 700; }
 /* Guest Wi-Fi — cream frond panel, credential sheet, one-tap copy and a join QR */
 .mq-wifi-panel { position: relative; overflow: hidden; border: 1px solid #e7e1d1; border-radius: 18px; background: radial-gradient(120% 80% at 50% 0%, #eef5ef 0%, transparent 62%), linear-gradient(180deg, #fdfbf4 0%, #f5f1e4 100%); padding: 30px 17px 22px; text-align: center; box-shadow: 0 18px 34px -30px #0d303455; }
 .mq-wifi-panel__fronds { position: absolute; inset: 0; width: 100%; height: 100%; color: #bcd4c2; opacity: .42; pointer-events: none; }

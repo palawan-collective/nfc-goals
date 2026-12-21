@@ -1,7 +1,7 @@
 import type {
-  Booking, Business, BusinessTemplate, Feedback, LoyaltyMember, MenuItem,
-  NewBooking, NewFeedback, NewOrder, Order, PaymentMethod, Promotion,
-  QrTag, StaffInvitation, StaffMember, WorkspaceData,
+  Booking, Business, BusinessTemplate, Feedback, InventoryItem, LoyaltyMember, MenuItem,
+  NewBooking, NewCharge, NewFeedback, NewOrder, Order, PaymentMethod, Promotion,
+  QrTag, RoomType, StaffInvitation, StaffMember, WorkspaceData,
 } from "./types";
 import { paymentMethodErrors } from "./payments";
 
@@ -23,7 +23,7 @@ function send<T>(path: string, method: string, body?: unknown): Promise<T> {
 }
 
 function emptyData(): WorkspaceData {
-  return { business: null, menu: [], orders: [], bookings: [], feedback: [], tags: [], scans: [], promotions: [], staff: [], loyalty: [], metrics: { scans: 0, orders: 0, bookings: 0, reviews: 0 } };
+  return { business: null, menu: [], orders: [], bookings: [], feedback: [], tags: [], scans: [], promotions: [], staff: [], loyalty: [], inventory: [], rooms: [], metrics: { scans: 0, orders: 0, bookings: 0, reviews: 0 } };
 }
 
 export async function getPublicWorkspace(slug: string): Promise<WorkspaceData | null> {
@@ -73,6 +73,19 @@ export async function requestPaymentVerification(id: string, reference: string, 
   await send(`/orders/${encodeURIComponent(id)}/payment-verification`, "POST", { reference, note });
 }
 
+export async function markOrderPaid(id: string, reference?: string) {
+  await send(`/orders/${encodeURIComponent(id)}/mark-paid`, "POST", { reference });
+}
+
+export async function refundOrder(id: string) {
+  await send(`/orders/${encodeURIComponent(id)}/refund`, "POST");
+}
+
+export async function recordCharge(input: NewCharge & { paid: boolean; roomNumber?: string }, businessId: string) {
+  const result = await send<{ order: Order }>("/charges", "POST", { businessId, input });
+  return result.order;
+}
+
 export async function createBooking(input: NewBooking, businessId: string) {
   const result = await send<{ booking: Booking }>("/bookings", "POST", { businessId, input });
   return result.booking;
@@ -112,6 +125,16 @@ export async function inviteStaff(member: StaffMember): Promise<StaffInvitation>
 
 export async function updateLoyaltyStamps(id: string, stamps: number) {
   await send(`/loyalty/${encodeURIComponent(id)}`, "PATCH", { stamps });
+}
+
+export async function saveInventoryItem(item: InventoryItem) {
+  const result = await send<{ item: InventoryItem }>(`/inventory/${encodeURIComponent(item.id)}`, "PUT", { item });
+  return result.item;
+}
+
+export async function saveRoomType(room: RoomType) {
+  const result = await send<{ room: RoomType }>(`/rooms/${encodeURIComponent(room.id)}`, "PUT", { room });
+  return result.room;
 }
 
 export async function createBusiness(business: Business) {

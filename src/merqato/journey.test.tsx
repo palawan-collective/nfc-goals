@@ -36,9 +36,6 @@ describe("MerQato One guest-to-owner journey", () => {
     const reference = confirmation.textContent?.match(/MQ-[A-Z0-9]+/)?.[0];
     expect(reference).toBeTruthy();
     expect(confirmation.textContent).toContain("It has not been marked as paid");
-    const payLink = screen.getByRole("link", { name: /Open payment options/ }).getAttribute("href") || "";
-    expect(payLink).toContain(`order=${encodeURIComponent(reference!)}`);
-    expect(payLink).toMatch(/amount=\d+/);
 
     fireEvent.click(screen.getByRole("link", { name: "Owner dashboard" }));
     expect(await screen.findByRole("heading", { name: "Overview" })).toBeInTheDocument();

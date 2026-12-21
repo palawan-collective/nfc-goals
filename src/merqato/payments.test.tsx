@@ -9,7 +9,6 @@ import PaymentMethodsEditor from "./components/PaymentMethodsEditor";
 import type { PaymentMethod } from "./types";
 import {
   createPaymentMethod,
-  guestPaymentGroups,
   isPaymentMethodConfigured,
   isPaymentMethodVisible,
   paymentMethodErrors,
@@ -20,56 +19,6 @@ describe("MerQato payment destination setup", () => {
     sessionStorage.clear();
     localStorage.clear();
     window.history.replaceState({}, "", "/onboarding?demo=1");
-  });
-
-  it("groups wallet methods (GCash, Maya, QR Ph) into one choice while keeping Moretta Pay, bank, PayPal and cash separate", () => {
-    const moretta = createPaymentMethod("custom", "moretta-test");
-    moretta.name = "Moretta Pay";
-    moretta.enabled = true;
-    moretta.configured = true;
-
-    const gcash = createPaymentMethod("gcash", "gcash-test");
-    gcash.enabled = true;
-    gcash.configured = true;
-
-    const maya = createPaymentMethod("maya", "maya-test");
-    maya.enabled = true;
-    maya.configured = true;
-
-    const qrph = createPaymentMethod("qrph", "qrph-test");
-    qrph.enabled = true;
-    qrph.configured = true;
-
-    const bank = createPaymentMethod("bank", "bank-test");
-    bank.enabled = true;
-    bank.configured = true;
-
-    const paypal = createPaymentMethod("custom", "paypal-test");
-    paypal.name = "PayPal";
-    paypal.enabled = true;
-    paypal.configured = true;
-
-    const cash = createPaymentMethod("custom", "cash-test");
-    cash.name = "Cash at the resort";
-    cash.enabled = true;
-    cash.configured = true;
-
-    const groups = guestPaymentGroups([moretta, gcash, maya, qrph, bank, paypal, cash]);
-
-    expect(groups.map((group) => group.id)).toEqual(["moretta", "wallets", "bank", "paypal", "cash"]);
-    expect(groups[0].title).toBe("Moretta Pay (for foreign guests)");
-    expect(groups[1].methods.map((method) => method.name)).toEqual(["GCash", "Maya", "QR Ph"]);
-    expect(groups[1].chips).toEqual(["Mobile wallet"]);
-    expect(groups[2].title).toBe("Bank to bank transfer");
-    expect(groups[3].title).toBe("PayPal / International cards");
-    expect(groups[4].title).toBe("Cash at the resort");
-  });
-
-  it("keeps incomplete and unconfigured methods out of the guest payment groups", () => {
-    const gcash = createPaymentMethod("gcash", "gcash-test");
-    const bank = createPaymentMethod("bank", "bank-test");
-    bank.bankName = "Demo Bank";
-    expect(guestPaymentGroups([gcash, bank])).toEqual([]);
   });
 
   it("keeps incomplete methods hidden and validates each destination type", () => {
@@ -173,13 +122,38 @@ describe("MerQato payment destination setup", () => {
     expect(await screen.findByRole("heading", { name: "Payment Resort" })).toBeInTheDocument();
     fireEvent.click(screen.getByRole("link", { name: "Payments" }));
     expect(await screen.findByRole("heading", { name: "Choose how to pay" })).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("radio", { name: /GCash/ }));
+
+    // The chooser shows all five options; configured destinations reveal when their card is selected.
+    fireEvent.click(screen.getByRole("radio", { name: /GCash \/ Maya \/ QR Ph/ }));
     expect(await screen.findByText("Updated Journey GCash")).toBeInTheDocument();
     expect(screen.getByText("+63 900 111 2222")).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("radio", { name: "Bank to bank transfer" }));
+
+    fireEvent.click(screen.getByRole("radio", { name: /Bank to bank transfer/ }));
     expect(await screen.findByText("Demo Bank")).toBeInTheDocument();
+    expect(screen.getByText("1234 5678 9012")).toBeInTheDocument();
+
     expect(screen.queryByRole("heading", { name: "QR Ph" })).not.toBeInTheDocument();
     expect(screen.queryByRole("heading", { name: "Maya" })).not.toBeInTheDocument();
     expect(screen.queryByText(/Demo placeholder only/)).not.toBeInTheDocument();
+  }, 15000);
+
+  it("presents the Cayo Coco payments page as a visual showcase with the real brand logos", async () => {
+    render(<MemoryRouter initialEntries={["/g/cayo-coco-island-glamping/payments?demo=1"]}>
+      <WorkspaceProvider>
+        <Routes>
+          <Route path="/g/:slug/*" element={<GuestPage />} />
+        </Routes>
+      </WorkspaceProvider>
+    </MemoryRouter>);
+
+    expect(await screen.findByRole("heading", { name: "Choose how to pay" })).toBeInTheDocument();
+    // Visual showcase: fixed sample total, no interactive payment chooser
+    expect(screen.getByRole("button", { name: /Proceed to pay ₱1,240/ })).toBeInTheDocument();
+    expect(screen.queryByRole("radio")).not.toBeInTheDocument();
+    expect(screen.queryByText(/Demo placeholder only/)).not.toBeInTheDocument();
+    // The real brand logos are shown (QR Ph, GCash, Maya acceptance marks)
+    expect(screen.getByAltText("QR Ph")).toBeInTheDocument();
+    expect(screen.getByAltText("GCash")).toBeInTheDocument();
+    expect(screen.getByAltText("Maya")).toBeInTheDocument();
   }, 15000);
 });
