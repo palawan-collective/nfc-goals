@@ -1,0 +1,69 @@
+# MerQato One API map
+
+Base URL: same origin as the site (`/api`). All responses are JSON.
+Auth is a company-issued `merqato_session` cookie set by the signup/signin
+endpoints. “Member” means the signed-in user belongs to the business in
+question (checked server-side per endpoint). Frontend wrapper for all of
+these: `src/merqato/live.ts`.
+
+## Auth & session
+
+| Method & path | Auth | Purpose |
+| --- | --- | --- |
+| `GET /api/health` | — | `{ ok: true }` |
+| `GET /api/session` | cookie | Current user or `null` |
+| `POST /api/auth/signup` | — | Create account `{ name, email, password }`, sets cookie |
+| `POST /api/auth/signin` | — | Sign in `{ email, password }`, sets cookie |
+| `POST /api/auth/signout` | cookie | Deletes session, clears cookie |
+| `GET /api/slug-available?slug=` | — | `{ available: boolean }` |
+
+## Public guest endpoints (no auth, published businesses only)
+
+| Method & path | Purpose |
+| --- | --- |
+| `GET /api/public/{slug}` | Public workspace: business, menu, promotions, enabled payment methods |
+| `POST /api/orders` | Create order `{ businessId, input: { customerName, customerPhone, items[], paymentMethod } }` — prices/total computed server-side from the catalogue |
+| `POST /api/orders/{id}/payment-verification` | Submit `{ reference, note }` → order becomes `pending_verification` |
+| `POST /api/bookings` | Create booking request |
+| `POST /api/feedback` | Create private feedback |
+| `POST /api/scans` | Record QR/NFC scan `{ businessId, tagKey?, source }` |
+
+## Owner workspace (auth + membership)
+
+| Method & path | Permission | Purpose |
+| --- | --- | --- |
+| `GET /api/owner?business={id}&invite={token}` | signed in | Workspace for one of my businesses (claims `invite` token when present) |
+| `POST /api/businesses` | signed in | Create business (+ optional payment methods in same batch) |
+| `PUT /api/businesses/{id}` | `business:edit` | Update business profile/settings |
+| `PUT /api/businesses/{id}/payment-methods` | `payments:edit` | Replace all payment methods |
+| `PUT /api/menu/{id}` | `menu:edit` | Create/update one menu item (id in body) |
+| `PATCH /api/orders/{id}/status` | `orders:manage` | `pending → confirmed → preparing → ready → completed/cancelled` |
+| `PATCH /api/bookings/{id}/status` | `bookings:manage` | `pending → confirmed/completed/cancelled` |
+| `PATCH /api/feedback/{id}/status` | `feedback:manage` | `new → read → replied` |
+| `PUT /api/promotions/{id}` | `promotions:manage` | Create/update promotion |
+| `PUT /api/tags/{id}` | `tags:manage` | Create/update QR/NFC tag |
+| `POST /api/invitations` | `staff:invite` | Invite staff → `{ member, token }` (token is the shareable link; no email is sent) |
+| `POST /api/invitations/claim` | signed in | Claim invite `{ token }` for the signed-in email |
+| `PATCH /api/loyalty/{id}` | `loyalty:manage` | Set loyalty stamps |
+
+Workspace owners (role `owner`) and master admins bypass the per-permission
+checks. Cross-business IDs are rejected (e.g. a menu item id that belongs to
+another business returns 403).
+
+## Master admin (auth + master only)
+
+| Method & path | Purpose |
+| --- | --- |
+| `GET /api/master` | All businesses + templates |
+| `GET /api/master/operations` | All QR tags, latest 100 orders, support tickets |
+| `PUT /api/templates/{id}` | Create/update a template |
+| `PUT /api/hosting` | Save platform hosting settings |
+| `PATCH /api/support/{id}` | Update support ticket status |
+
+`POST /api/support` (any signed-in user) creates a support ticket.
+
+## Demo mode
+
+Anything with `?demo=1` runs entirely in the browser on the mock dataset in
+`src/merqato/demo.ts` (state in `localStorage`, key `merqato-one-demo-v1`).
+Demo mode never calls the API; the same UI components render both modes.

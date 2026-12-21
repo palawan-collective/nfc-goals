@@ -1,0 +1,22 @@
+name = "merqato-one"
+main = "worker/src/index.ts"
+compatibility_date = "2026-12-18"
+
+[assets]
+directory = "./dist"
+binding = "ASSETS"
+run_worker_first = ["/api/*"]
+not_found_handling = "single-page-application"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "merqato-one"
+database_id = "REPLACE_WITH_D1_DATABASE_ID"
+migrations_dir = "worker/migrations"
+
+[[r2_buckets]]
+binding = "FILES"
+bucket_name = "merqato-one-files"
+
+[vars]
+MASTER_ADMIN_EMAILS = ""
