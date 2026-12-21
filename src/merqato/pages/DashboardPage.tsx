@@ -1,8 +1,8 @@
 import { useState, type FormEvent, type ReactNode } from "react";
 import { Link, useLocation } from "react-router-dom";
 import {
-  BarChart3, Bell, CalendarDays, ChevronDown, CircleAlert, LayoutDashboard,
-  LogOut, Menu, MessageSquareText, QrCode, Settings, ShoppingBag, Star, Store,
+  BarChart3, BedDouble, Bell, CalendarDays, ChevronDown, CircleAlert, LayoutDashboard,
+  LogOut, Menu, MessageSquareText, Package, QrCode, Settings, ShoppingBag, Star, Store,
   UserRound, Users, WalletCards, Wifi, X,
 } from "lucide-react";
 import { useWorkspace } from "../WorkspaceContext";
@@ -17,11 +17,13 @@ const nav = [
   { label: "Menu & Catalog", path: "/dashboard/menu", icon: Menu },
   { label: "Orders", path: "/dashboard/orders", icon: ShoppingBag },
   { label: "Bookings", path: "/dashboard/bookings", icon: CalendarDays },
+  { label: "Rooms & Rates", path: "/dashboard/rooms", icon: BedDouble },
   { label: "Inquiries", path: "/dashboard/inquiries", icon: MessageSquareText },
   { label: "Payments", path: "/dashboard/payments", icon: WalletCards },
   { label: "Guest Wi-Fi", path: "/dashboard/wifi", icon: Wifi },
   { label: "Promotions", path: "/dashboard/promotions", icon: Star },
   { label: "Feedback & Loyalty", path: "/dashboard/feedback", icon: Star },
+  { label: "Stock Levels", path: "/dashboard/inventory", icon: Package },
   { label: "QR & NFC", path: "/dashboard/tags", icon: QrCode },
   { label: "Reports", path: "/dashboard/reports", icon: BarChart3 },
   { label: "Staff Access", path: "/dashboard/staff", icon: Users },

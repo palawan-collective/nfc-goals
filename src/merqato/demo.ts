@@ -1,6 +1,24 @@
-import type { BusinessTemplate, WorkspaceData } from "./types";
+import type { BusinessTemplate, RoomSummary, StockItem, WorkspaceData } from "./types";
 
 export const demoBusinessId = "10000000-0000-4000-8000-000000000001";
+
+/** Mock room/stock data for the new-format overview panels (x.merqato.digital).
+ * Live endpoints for rooms/inventory are planned; until then these are demo-only. */
+export const demoRooms: RoomSummary[] = [
+  { name: "Ocean Suite", unitsOccupied: 1, unitsTotal: 2, periodOccupancy: 38, rate: 4500 },
+  { name: "Coconut Cottage", unitsOccupied: 1, unitsTotal: 2, periodOccupancy: 37, rate: 3200 },
+  { name: "Mango Bungalow", unitsOccupied: 2, unitsTotal: 3, periodOccupancy: 54, rate: 3800 },
+  { name: "Pitugo Village", unitsOccupied: 1, unitsTotal: 4, periodOccupancy: 25, rate: 2200 },
+];
+
+export const demoStockItems: StockItem[] = [
+  { name: "Reef-safe sunscreen", unit: "bottles", onHand: 0, reorderAt: 8, unitCost: 450 },
+  { name: "Granola", unit: "kg", onHand: 6, reorderAt: 8, unitCost: 380 },
+  { name: "Local rum", unit: "bottles", onHand: 5, reorderAt: 6, unitCost: 650 },
+  { name: "Calamansi", unit: "kg", onHand: 4, reorderAt: 6, unitCost: 120 },
+  { name: "Coconut water", unit: "litres", onHand: 42, reorderAt: 10, unitCost: 90 },
+  { name: "Fresh fish catch", unit: "kg", onHand: 18, reorderAt: 5, unitCost: 520 },
+];
 
 export function createDemoData(): WorkspaceData {
   return {
@@ -83,6 +101,8 @@ export function createDemoData(): WorkspaceData {
       { id: "loyalty-2", businessId: demoBusinessId, name: "Daniel Roa", phone: "+63 918 555 0188", stamps: 3, rewardCode: "ISLE-3M9Q", active: true },
     ],
     metrics: { scans: 12487, orders: 892, bookings: 124, reviews: 648 },
+    rooms: demoRooms,
+    stock: demoStockItems,
   };
 }
 

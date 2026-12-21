@@ -194,6 +194,27 @@ export type WorkspaceMetrics = {
   reviews: number;
 };
 
+/** Room types for the overview "Rooms tonight" panel. Demo/mock today;
+ * a rooms endpoint is planned (see roadmap). Only present when available. */
+export type RoomSummary = {
+  name: string;
+  unitsOccupied: number;
+  unitsTotal: number;
+  /** Occupancy across the selected period, 0-100. */
+  periodOccupancy?: number;
+  /** Nightly rate in PHP, used for ADR/RevPAR. */
+  rate?: number;
+};
+
+/** Stock lines for the overview "Stock watch" panel. Demo/mock today. */
+export type StockItem = {
+  name: string;
+  unit: string;
+  onHand: number;
+  reorderAt: number;
+  unitCost?: number;
+};
+
 export type WorkspaceData = {
   business: Business | null;
   menu: MenuItem[];
@@ -206,6 +227,9 @@ export type WorkspaceData = {
   staff: StaffMember[];
   loyalty: LoyaltyMember[];
   metrics: WorkspaceMetrics;
+  /** Optional demo/mock extensions; live API does not return these yet. */
+  rooms?: RoomSummary[];
+  stock?: StockItem[];
 };
 
 export type NewOrder = Pick<Order, "customerName" | "customerPhone" | "items" | "total" | "paymentMethod">;

@@ -20,6 +20,17 @@ export function MerqatoLogo({ light = false, compact = false, className }: { lig
   );
 }
 
+/** Palawan Collective brand lockup (new-format header/footer, ported from x.merqato.digital). */
+export function CollectiveLogo({ dark = false, className }: { dark?: boolean; className?: string }) {
+  return (
+    <img
+      className={cx("mq-collective-logo", className)}
+      src={dark ? "/images/brand/palawan-collective-dark.png" : "/images/brand/palawan-collective-light.png"}
+      alt="Palawan Collective"
+    />
+  );
+}
+
 export function BusinessMark({ image, name, className }: { image?: string; name: string; className?: string }) {
   return image ? <img className={cx("mq-business-mark", className)} src={image} alt="" /> : <span className={cx("mq-business-mark mq-business-mark--fallback", className)}><PalmMark /></span>;
 }

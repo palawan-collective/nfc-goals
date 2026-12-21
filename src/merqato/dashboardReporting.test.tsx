@@ -1,7 +1,7 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { createDemoData } from "./demo";
-import { buildActivitySeries, getChannelMix, getOrderStatusMix, getReportMetrics } from "./dashboardData";
+import { buildActivitySeries, getChannelMix, getOrderStatusMix, getReportMetrics, getRevenueMix } from "./dashboardData";
 import { WorkspaceProvider } from "./WorkspaceContext";
 import { DashboardOverview } from "./components/DashboardOverview";
 import { BookingsManager, InquiriesManager, MenuManager, OrdersManager } from "./components/DashboardManagers";
@@ -40,6 +40,16 @@ describe("dashboard reporting data", () => {
     expect(series).toHaveLength(2);
     expect(series[0]).toMatchObject({ scans: 1, orders: 0, bookings: 1, feedback: 0 });
     expect(series[1]).toMatchObject({ scans: 2, orders: 1, bookings: 0, feedback: 1 });
+  });
+
+  it("groups revenue by menu category and puts unknown items under Other", () => {
+    const data = createDemoData();
+    const mix = getRevenueMix(data);
+
+    // Demo orders: From the Grill = 1850 + 780*2, Island Favourites = 280*2 + 420.
+    expect(mix[0]).toMatchObject({ label: "From the Grill", value: 3410 });
+    expect(mix[1]).toMatchObject({ label: "Island Favourites", value: 980 });
+    expect(mix.reduce((sum, item) => sum + item.value, 0)).toBe(data.orders.reduce((sum, order) => sum + order.total, 0));
   });
 
   it("keeps demo activity explicitly sample-based and within the requested range", () => {

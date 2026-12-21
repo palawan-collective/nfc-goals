@@ -83,6 +83,24 @@ export function getChannelMix(data: WorkspaceData, demo: boolean): MixItem[] {
   ];
 }
 
+const revenueColors = ["#6c5ce7", "#3b82f6", "#20b8a6", "#f4b942", "#e66b6b", "#287c78", "#8a5a3c", "#d6a83e"];
+
+/** Revenue grouped by menu category (orders joined to the catalogue).
+ * Order lines whose item is no longer on the menu fall under "Other". */
+export function getRevenueMix(data: WorkspaceData): MixItem[] {
+  const categoryByItem = new Map(data.menu.map((item) => [item.id, item.category]));
+  const totals = new Map<string, number>();
+  for (const order of data.orders) {
+    for (const item of order.items) {
+      const category = categoryByItem.get(item.menuItemId) || "Other";
+      totals.set(category, (totals.get(category) || 0) + item.price * item.quantity);
+    }
+  }
+  return [...totals.entries()]
+    .map(([label, value], index) => ({ label, value, color: revenueColors[index % revenueColors.length] }))
+    .sort((a, b) => b.value - a.value);
+}
+
 export function getOrderStatusMix(data: WorkspaceData): MixItem[] {
   const statuses = [
     { key: "pending", label: "Pending", color: "#f4b942" },
