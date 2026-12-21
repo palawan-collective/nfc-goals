@@ -34,6 +34,16 @@ describe("reference platform features", () => {
     fireEvent.click(screen.getByRole("button", { name: "Open Orders & bookings zoomable preview" }));
     const dialog = await screen.findByRole("dialog", { name: "Orders & bookings" });
     expect(within(dialog).getByRole("img")).toHaveAttribute("src", "/images/merqato/features/orders-bookings-supplied.jpeg");
+    expect(within(dialog).getByRole("img")).toHaveClass("mq-feature-zoom-image");
+    expect(screen.getByText("Tap the image to zoom in")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Zoom in" })).toHaveTextContent("Zoom in");
+    expect(screen.getByText("100%")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Zoom in image" }));
+    expect(screen.getByText("200%")).toBeInTheDocument();
+    expect(screen.getByTestId("feature-zoom-canvas")).toHaveStyle({ width: "200%" });
+    expect(screen.getByText("Tap the image to zoom out")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Zoom out image" }));
     expect(screen.getByText("100%")).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: "Zoom in" }));

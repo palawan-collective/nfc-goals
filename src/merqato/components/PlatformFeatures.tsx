@@ -87,6 +87,7 @@ function FeaturePreviewModal({
 
   const zoomIn = () => setZoom((value) => Math.min(3, value + 0.5));
   const zoomOut = () => setZoom((value) => Math.max(1, value - 0.5));
+  const toggleImageZoom = () => setZoom((value) => value > 1 ? 1 : 2);
 
   return (
     <DialogPrimitive.Root open={feature !== null} onOpenChange={(open) => { if (!open) onClose(); }}>
@@ -104,9 +105,19 @@ function FeaturePreviewModal({
                 <DialogPrimitive.Close className="mq-feature-preview-modal__close" aria-label="Close"><X /><span className="sr-only">Close</span></DialogPrimitive.Close>
               </div>
 
+              <p className="mq-feature-zoom-hint"><ZoomIn aria-hidden="true" /><span>{zoom > 1 ? "Tap the image to zoom out" : "Tap the image to zoom in"}</span></p>
               <div className="mq-feature-zoom-stage aspect-[4/3] max-h-[70vh] w-full" data-testid="feature-zoom-stage">
                 <div className="mq-feature-zoom-canvas aspect-[4/3]" style={{ width: `${zoom * 100}%` }} data-testid="feature-zoom-canvas">
-                  <img key={feature.id} src={feature.image} alt={feature.imageAlt} className="h-full w-full object-contain object-center" />
+                  <button
+                    type="button"
+                    className="mq-feature-zoom-image-button"
+                    onClick={toggleImageZoom}
+                    aria-label={zoom > 1 ? "Zoom out image" : "Zoom in image"}
+                    aria-pressed={zoom > 1}
+                    title={zoom > 1 ? "Tap to zoom out" : "Tap to zoom in"}
+                  >
+                    <img key={feature.id} src={feature.image} alt={feature.imageAlt} className="mq-feature-zoom-image h-full w-full object-contain object-center" />
+                  </button>
                 </div>
               </div>
 
@@ -117,10 +128,10 @@ function FeaturePreviewModal({
                   <button type="button" onClick={onNext} aria-label="Next feature">Next<ChevronRight /></button>
                 </div>
                 <div className="mq-feature-zoom-controls" aria-label="Image zoom controls">
-                  <button type="button" onClick={zoomOut} disabled={zoom <= 1} aria-label="Zoom out" title="Zoom out"><ZoomOut /></button>
+                  <button type="button" onClick={zoomOut} disabled={zoom <= 1} aria-label="Zoom out" title="Zoom out"><ZoomOut /><span>Zoom out</span></button>
                   <span className="mq-feature-zoom-value" aria-live="polite">{Math.round(zoom * 100)}%</span>
-                  <button type="button" onClick={zoomIn} disabled={zoom >= 3} aria-label="Zoom in" title="Zoom in"><ZoomIn /></button>
-                  <button type="button" onClick={() => setZoom(1)} disabled={zoom === 1} aria-label="Reset zoom" title="Reset zoom"><RotateCcw /></button>
+                  <button type="button" className={zoom === 1 ? "mq-feature-zoom-cue" : undefined} onClick={zoomIn} disabled={zoom >= 3} aria-label="Zoom in" title="Zoom in"><ZoomIn /><span>Zoom in</span></button>
+                  <button type="button" onClick={() => setZoom(1)} disabled={zoom === 1} aria-label="Reset zoom" title="Reset zoom"><RotateCcw /><span>Reset</span></button>
                 </div>
               </div>
             </>
