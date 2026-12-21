@@ -50,11 +50,41 @@ export function DashboardOverview() {
     { label: "Payment options configured", done: business.paymentMethods.some(isPaymentMethodVisible), to: "/dashboard/payments" },
     { label: "QR / NFC destination created", done: data.tags.length > 0, to: "/dashboard/tags" },
   ];
-  const cards = [
-    { label: "Revenue", value: formatPeso(Math.round(summary.revenue)), icon: CircleDollarSign, tone: "teal" as const, delta: deltaText(comparison.delta.revenue), deltaTone: deltaTone(comparison.delta.revenue), footer: `${summary.orderCount} orders · avg ${formatPeso(Math.round(summary.averageOrder))}`, trend: revenueSeries.map((point) => point.revenue), color: CHART_COLORS.teal },
-    { label: "Gross profit", value: formatPeso(Math.round(summary.profit)), icon: BarChart3, tone: "amber" as const, delta: deltaText(comparison.delta.profit), deltaTone: deltaTone(comparison.delta.profit), footer: `${summary.margin.toFixed(1)}% margin after sample costs`, trend: revenueSeries.map((point) => point.profit), color: CHART_COLORS.gold },
-    { label: "Collected", value: formatPeso(Math.round(summary.collected)), icon: WalletCards, tone: "blue" as const, delta: deltaText(comparison.delta.collected), deltaTone: deltaTone(comparison.delta.collected), footer: `${formatPeso(Math.round(summary.outstanding))} outstanding · ${summary.pendingVerification} to verify`, trend: revenueSeries.map((point) => point.revenue), color: CHART_COLORS.ocean },
-    { label: "Orders", value: formatNumber(summary.orderCount), icon: ReceiptText, tone: "violet" as const, delta: deltaText(comparison.delta.orders), deltaTone: deltaTone(comparison.delta.orders), footer: `${summary.uniqueGuests} guests · ${summary.scanCount} scans`, trend: revenueSeries.map((point) => point.orders), color: CHART_COLORS.lagoon },
+  const trackedPayments = Math.max(0, summary.collected) + Math.max(0, summary.outstanding);
+  const busiestOrderDay = Math.max(0, ...revenueSeries.map((point) => point.orders));
+  const cards: Array<Parameters<typeof MetricCard>[0]> = [
+    {
+      label: "Revenue", value: formatPeso(Math.round(summary.revenue)), icon: CircleDollarSign, tone: "teal",
+      delta: deltaText(comparison.delta.revenue), deltaTone: deltaTone(comparison.delta.revenue),
+      kicker: `Last ${days} days`, note: `Compared with the previous ${days} days`,
+      footer: `${summary.orderCount} orders · avg ${formatPeso(Math.round(summary.averageOrder))}`,
+      featured: true,
+      visual: { kind: "area", values: revenueSeries.map((point) => point.revenue), color: "#e8c77a", label: `Daily revenue trend over the last ${days} days` },
+    },
+    {
+      label: "Gross profit", value: formatPeso(Math.round(summary.profit)), icon: BarChart3, tone: "amber",
+      delta: deltaText(comparison.delta.profit), deltaTone: deltaTone(comparison.delta.profit),
+      kicker: `Last ${days} days`, note: `Compared with the previous ${days} days`,
+      footer: `${formatPeso(Math.round(summary.cost))} item cost`,
+      visual: { kind: "ring", percent: summary.margin, color: CHART_COLORS.gold, valueLabel: `${summary.margin.toFixed(1)}%`, caption: "gross margin, after sample costs", label: `Gross margin ${summary.margin.toFixed(1)}% after sample item costs` },
+    },
+    {
+      label: "Collected", value: formatPeso(Math.round(summary.collected)), icon: WalletCards, tone: "blue",
+      delta: deltaText(comparison.delta.collected), deltaTone: deltaTone(comparison.delta.collected),
+      kicker: `Last ${days} days`, note: `Compared with the previous ${days} days`,
+      footer: `${summary.pendingVerification} payments to verify`,
+      visual: { kind: "stack", label: `${formatPeso(Math.round(summary.collected))} collected and ${formatPeso(Math.round(summary.outstanding))} outstanding of ${formatPeso(Math.round(trackedPayments))} tracked`, segments: [
+        { label: `Collected ${formatPeso(Math.round(summary.collected))}`, value: Math.max(0, summary.collected), color: CHART_COLORS.ocean },
+        { label: `Outstanding ${formatPeso(Math.round(summary.outstanding))}`, value: Math.max(0, summary.outstanding), color: CHART_COLORS.gold },
+      ] },
+    },
+    {
+      label: "Orders", value: formatNumber(summary.orderCount), icon: ReceiptText, tone: "violet",
+      delta: deltaText(comparison.delta.orders), deltaTone: deltaTone(comparison.delta.orders),
+      kicker: `Last ${days} days`, note: `Compared with the previous ${days} days`,
+      footer: `${summary.uniqueGuests} guests · ${summary.scanCount} scans`,
+      visual: { kind: "bars", values: revenueSeries.map((point) => point.orders), color: CHART_COLORS.teal, label: `Daily orders over the last ${days} days; busiest day ${busiestOrderDay} orders` },
+    },
   ];
   const quickActions = [
     { label: "Record charge", icon: ReceiptText, to: "/dashboard/orders" },
@@ -92,7 +122,7 @@ export function DashboardOverview() {
 
     <div className="mq-modern-overview__grid">
       <section className="mq-panel mq-modern-panel mq-modern-activity">
-        <header><div><p className="mq-eyebrow">SALES</p><h2>Revenue &amp; gross profit</h2><p>Daily sales and profit after sample item costs for the last {days} days.</p></div><Link to={link("/dashboard/reports")}>Full reports <ChevronRight /></Link></header>
+        <header><div><p className="mq-eyebrow">SALES</p><h2>Revenue &amp; gross profit</h2><p>Daily sales and profit after sample item costs for the last {days} days, matching the revenue and gross-profit totals above.</p></div><Link to={link("/dashboard/reports")}>Full reports <ChevronRight /></Link></header>
         <div className="mq-modern-chart__legend" style={{ marginLeft: 0 }}><span><i style={{ background: CHART_COLORS.teal }} />Revenue</span><span><i style={{ background: CHART_COLORS.gold }} />Gross profit</span></div>
         <RevenueSparkBars series={revenueSeries} />
       </section>
@@ -118,9 +148,9 @@ export function DashboardOverview() {
         <header><div><p className="mq-eyebrow">ROOMS</p><h2>Rooms tonight</h2><p>{roomInsights.totalUnits ? `${roomInsights.occupiedTonight} of ${roomInsights.totalUnits} rooms occupied · ${roomInsights.occupancyTonight.toFixed(0)}%` : "Room types not set up yet"}</p></div><Link to={link("/dashboard/rooms")}>Rooms &amp; rates <ChevronRight /></Link></header>
         {roomInsights.rooms.length ? <>
           <div className="mq-room-tonight">
-            <div><small>Occupancy tonight</small><b>{roomInsights.occupancyTonight.toFixed(0)}%</b></div>
-            <div><small>ADR</small><b>{formatPeso(Math.round(roomInsights.adr))}</b></div>
-            <div><small>RevPAR</small><b>{formatPeso(Math.round(roomInsights.revPar))}</b></div>
+            <div><small>Occupied tonight</small><b>{roomInsights.occupancyTonight.toFixed(0)}%</b><em>{roomInsights.occupiedTonight} of {roomInsights.totalUnits} rooms</em></div>
+            <div><small>ADR · {days} days</small><b>{formatPeso(Math.round(roomInsights.adr))}</b><em>{roomInsights.occupancy.toFixed(0)}% period occupancy</em></div>
+            <div><small>RevPAR · {days} days</small><b>{formatPeso(Math.round(roomInsights.revPar))}</b><em>{formatPeso(Math.round(roomInsights.revenue))} room revenue</em></div>
           </div>
           <div className="mq-room-bars">{roomInsights.rooms.map((room) => { const tonightShare = room.units > 0 ? (room.occupiedTonight / room.units) * 100 : 0; return <div key={room.id}><div><span>{room.name}</span><small>{room.occupiedTonight}/{room.units} tonight · {room.occupancy.toFixed(0)}% period</small></div><div className="mq-modern-progress__track"><span style={{ width: `${Math.min(100, Math.max(0, tonightShare))}%`, background: tonightShare > 0 ? CHART_COLORS.teal : "#d8e0dc" }} /></div></div>; })}</div>
         </> : <p className="mq-muted-copy">Add room types in Rooms &amp; Rates to track occupancy, ADR and RevPAR.</p>}

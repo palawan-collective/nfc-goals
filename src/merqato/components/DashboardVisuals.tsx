@@ -1,19 +1,116 @@
 import { useId, type ReactNode } from "react";
 import type { LucideIcon } from "lucide-react";
+import { TrendingDown, TrendingUp } from "lucide-react";
 import type { ActivityPoint, MixItem, RevenuePoint } from "../dashboardData";
 import { formatNumber } from "../utils";
 
 const TEAL = "#2f7d73";
 const GOLD = "#d9a441";
 
-export function Sparkline({ values, color = TEAL }: { values: number[]; color?: string }) {
-  const safe = values.length ? values : [0, 0];
-  const max = Math.max(1, ...safe);
-  const points = safe.map((value, index) => `${(index / Math.max(1, safe.length - 1)) * 120},${34 - (value / max) * 28}`).join(" ");
-  return <svg className="mq-modern-sparkline" viewBox="0 0 120 36" preserveAspectRatio="none" aria-hidden="true"><polyline points={points} fill="none" stroke={color} strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" /></svg>;
+/** Catmull-Rom style smoothing so KPI sparklines read as a calm trend, not jagged noise. */
+function smoothPath(points: Array<[number, number]>) {
+  if (!points.length) return "";
+  if (points.length === 1) return `M${points[0][0].toFixed(2)} ${points[0][1].toFixed(2)}`;
+  let d = `M${points[0][0].toFixed(2)} ${points[0][1].toFixed(2)}`;
+  for (let index = 0; index < points.length - 1; index += 1) {
+    const p0 = points[index - 1] ?? points[index];
+    const p1 = points[index];
+    const p2 = points[index + 1];
+    const p3 = points[index + 2] ?? p2;
+    const c1x = p1[0] + (p2[0] - p0[0]) / 6;
+    const c1y = Math.max(2, p1[1] + (p2[1] - p0[1]) / 6);
+    const c2x = p2[0] - (p3[0] - p1[0]) / 6;
+    const c2y = Math.max(2, p2[1] - (p3[1] - p1[1]) / 6);
+    d += ` C${c1x.toFixed(2)} ${c1y.toFixed(2)}, ${c2x.toFixed(2)} ${c2y.toFixed(2)}, ${p2[0].toFixed(2)} ${p2[1].toFixed(2)}`;
+  }
+  return d;
 }
 
-export function MetricCard({ label, value, icon: Icon, tone = "violet", delta, footer, trend, color, deltaTone }: {
+export function Sparkline({ values, color = TEAL, tone = "light", label = "Trend over the selected period" }: { values: number[]; color?: string; tone?: "light" | "dark"; label?: string }) {
+  const rawId = useId();
+  const id = rawId.replace(/:/g, "");
+  const safe = values.length ? values : [0, 0];
+  const max = Math.max(1, ...safe);
+  const width = 240;
+  const height = 56;
+  const padX = 4;
+  const points: Array<[number, number]> = safe.map((value, index) => [
+    padX + (index / Math.max(1, safe.length - 1)) * (width - padX * 2),
+    8 + (1 - value / max) * (height - 14),
+  ]);
+  const line = smoothPath(points);
+  const last = points[points.length - 1];
+  const area = `${line} L${last[0].toFixed(2)} ${height} L${points[0][0].toFixed(2)} ${height} Z`;
+  return <div className={`mq-spark${tone === "dark" ? " mq-spark--dark" : ""}`} role="img" aria-label={label}>
+    <svg viewBox={`0 0 ${width} ${height}`} preserveAspectRatio="none" aria-hidden="true">
+      <defs>
+        <linearGradient id={`spark-${id}`} x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stopColor={color} stopOpacity={tone === "dark" ? ".46" : ".26"} />
+          <stop offset="100%" stopColor={color} stopOpacity="0" />
+        </linearGradient>
+      </defs>
+      <path d={area} fill={`url(#spark-${id})`} />
+      <path d={line} fill="none" stroke={color} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" vectorEffect="non-scaling-stroke" />
+    </svg>
+    <i className="mq-spark__dot" style={{ left: `${(last[0] / width) * 100}%`, top: `${(last[1] / height) * 100}%`, background: color, boxShadow: `0 0 0 3px ${tone === "dark" ? "#e8c77a3d" : `${color}2e`}` }} />
+  </div>;
+}
+
+/** Daily columns; brightness follows value so the busiest days stand out. */
+export function MiniBars({ values, color = TEAL, label = "Daily values" }: { values: number[]; color?: string; label?: string }) {
+  const safe = values.length ? values : [0];
+  const max = Math.max(1, ...safe);
+  return <div className="mq-minibars" role="img" aria-label={label}>
+    {safe.map((value, index) => {
+      const height = value > 0 ? Math.max(10, (value / max) * 100) : 0;
+      return <i key={index} style={{ height: `${height}%`, background: value > 0 ? color : "#d5ded8", opacity: value > 0 ? 0.42 + 0.58 * (value / max) : 1 }} />;
+    })}
+  </div>;
+}
+
+/** Compact radial gauge for a percentage KPI such as gross margin. */
+export function MiniRing({ percent, color = GOLD, caption, valueLabel, label }: { percent: number; color?: string; caption?: string; valueLabel?: string; label?: string }) {
+  const clamped = Math.max(0, Math.min(100, Number.isFinite(percent) ? percent : 0));
+  const radius = 22;
+  const circumference = 2 * Math.PI * radius;
+  return <div className="mq-miniring">
+    <svg viewBox="0 0 56 56" role="img" aria-label={label || `${clamped.toFixed(1)}%`}>
+      <circle cx="28" cy="28" r={radius} fill="none" stroke="#ece6d8" strokeWidth="6" />
+      <circle cx="28" cy="28" r={radius} fill="none" stroke={color} strokeWidth="6" strokeLinecap="round" strokeDasharray={`${(clamped / 100) * circumference} ${circumference}`} transform="rotate(-90 28 28)" />
+    </svg>
+    <span><b>{valueLabel ?? `${clamped.toFixed(1)}%`}</b>{caption && <small>{caption}</small>}</span>
+  </div>;
+}
+
+export type MetricSegment = { label: string; value: number; color: string };
+
+/** Proportional bar for money that is split between two or three states. */
+export function MiniStack({ segments, label = "Breakdown" }: { segments: MetricSegment[]; label?: string }) {
+  const total = segments.reduce((sum, segment) => sum + Math.max(0, segment.value), 0);
+  return <div className="mq-ministack">
+    <div className="mq-ministack__bar" role="img" aria-label={label}>
+      {total > 0
+        ? segments.filter((segment) => segment.value > 0).map((segment) => <span key={segment.label} style={{ width: `${(Math.max(0, segment.value) / total) * 100}%`, background: segment.color }} />)
+        : <span className="is-empty" />}
+    </div>
+    <div className="mq-ministack__legend">{segments.map((segment) => <span key={segment.label}><i style={{ background: segment.color }} />{segment.label}</span>)}</div>
+  </div>;
+}
+
+export type MetricVisual =
+  | { kind: "area"; values: number[]; color?: string; label?: string }
+  | { kind: "bars"; values: number[]; color?: string; label?: string }
+  | { kind: "stack"; segments: MetricSegment[]; label?: string }
+  | { kind: "ring"; percent: number; color?: string; caption?: string; valueLabel?: string; label?: string };
+
+function MetricVisualView({ visual, fallbackColor, dark }: { visual: MetricVisual; fallbackColor?: string; dark: boolean }) {
+  if (visual.kind === "area") return <Sparkline values={visual.values} color={visual.color ?? fallbackColor} tone={dark ? "dark" : "light"} label={visual.label} />;
+  if (visual.kind === "bars") return <MiniBars values={visual.values} color={visual.color ?? fallbackColor} label={visual.label} />;
+  if (visual.kind === "stack") return <MiniStack segments={visual.segments} label={visual.label} />;
+  return <MiniRing percent={visual.percent} color={visual.color ?? fallbackColor} caption={visual.caption} valueLabel={visual.valueLabel} label={visual.label} />;
+}
+
+export function MetricCard({ label, value, icon: Icon, tone = "violet", delta, footer, trend, color, deltaTone, kicker, visual, featured = false, note }: {
   label: string;
   value: string | number;
   icon: LucideIcon;
@@ -23,11 +120,32 @@ export function MetricCard({ label, value, icon: Icon, tone = "violet", delta, f
   trend?: number[];
   color?: string;
   deltaTone?: "up" | "down" | "flat";
+  kicker?: string;
+  visual?: MetricVisual;
+  featured?: boolean;
+  note?: string;
 }) {
-  return <article className={`mq-modern-metric mq-modern-metric--${tone}`}>
-    <div className="mq-modern-metric__top"><span className="mq-modern-metric__icon"><Icon /></span><span className="mq-modern-metric__label">{label}</span>{delta && <span className={`mq-modern-metric__delta${deltaTone ? ` is-${deltaTone}` : ""}`}>{delta}</span>}</div>
-    <div className="mq-modern-metric__value"><strong>{value}</strong>{footer && <small>{footer}</small>}</div>
-    {trend && <Sparkline values={trend} color={color} />}
+  const resolvedVisual = visual ?? (trend ? { kind: "area" as const, values: trend, color } : undefined);
+  const footerParts = footer ? footer.split(" · ").filter(Boolean) : [];
+  return <article className={`mq-modern-metric mq-modern-metric--${tone}${featured ? " mq-modern-metric--featured" : ""}`}>
+    {featured && <svg className="mq-modern-metric__frond" viewBox="0 0 200 200" aria-hidden="true">
+      <path d="M188 12C134 24 86 54 52 96 38 114 27 137 23 164c23-4 46-15 64-29 42-34 77-74 101-123Z" fill="currentColor" />
+      <path d="M180 20C138 66 100 108 66 152M124 52c-2 14 0 28 6 42M96 78c-2 12 1 24 8 36M150 40c-2 15 1 30 8 44" fill="none" stroke="#071f1c" strokeOpacity=".4" strokeWidth="1.6" strokeLinecap="round" />
+    </svg>}
+    <div className="mq-modern-metric__top">
+      <span className="mq-modern-metric__icon"><Icon /></span>
+      <span className="mq-modern-metric__heading">
+        <span className="mq-modern-metric__label">{label}</span>
+        {kicker && <small className="mq-modern-metric__kicker">{kicker}</small>}
+      </span>
+      {delta && <span className={`mq-modern-metric__delta${deltaTone ? ` is-${deltaTone}` : ""}`} title={note || "Change versus the previous period"}>
+        {deltaTone === "up" ? <TrendingUp aria-hidden="true" /> : deltaTone === "down" ? <TrendingDown aria-hidden="true" /> : null}
+        {delta}
+      </span>}
+    </div>
+    <div className="mq-modern-metric__value"><strong>{value}</strong></div>
+    {footerParts.length > 0 && <p className="mq-modern-metric__footer">{footerParts.map((part, index) => <span key={index}>{part}</span>)}</p>}
+    {resolvedVisual && <div className="mq-modern-metric__visual"><MetricVisualView visual={resolvedVisual} fallbackColor={color} dark={featured} /></div>}
   </article>;
 }
 

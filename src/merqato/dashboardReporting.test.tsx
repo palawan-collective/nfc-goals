@@ -2,7 +2,7 @@ import { act, fireEvent, render, screen, waitFor } from "@testing-library/react"
 import { MemoryRouter } from "react-router-dom";
 import { createDemoData } from "./demo";
 import {
-  buildActivitySeries, buildEventsCsv, buildExcelWorkbook, buildWorkbookSheets, compareSummary,
+  buildActivitySeries, buildEventsCsv, buildExcelWorkbook, buildRevenueSeries, buildWorkbookSheets, compareSummary,
   getCategoryPerformance, getChannelMix, getGuestInsights, getInventoryInsights, getOrderStatusMix,
   getPeriodSummary, getProductInsights, getReportMetrics, getRoomInsights, resolveWindow,
 } from "./dashboardData";
@@ -13,7 +13,7 @@ import { BookingsManager, InquiriesManager, MenuManager, OrdersManager } from ".
 import { FeedbackManager, PromotionsManager, ReportsManager, StaffManager, TagsManager } from "./components/DashboardManagersMore";
 import DashboardPage from "./pages/DashboardPage";
 import { DataTable } from "./components/DashboardVisuals";
-import { downloadFile } from "./utils";
+import { downloadFile, formatPeso } from "./utils";
 
 vi.mock("./utils", async (importOriginal) => {
   const actual = await importOriginal<typeof import("./utils")>();
@@ -128,6 +128,34 @@ describe("modern reporting interfaces", () => {
     expect(screen.getByRole("img", { name: "Scans breakdown" })).toBeInTheDocument();
     expect(screen.getByText("Recent activity")).toBeInTheDocument();
     expect(screen.getByText("Order pipeline")).toBeInTheDocument();
+  });
+
+  it("renders the overview KPI cards with dedicated visuals that reconcile with the sample ledger totals", () => {
+    const data = createDemoData();
+    const now = new Date();
+    const summary = getPeriodSummary(data, resolveWindow(30, now));
+    const series = buildRevenueSeries(data, 30, now);
+    const busiest = Math.max(0, ...series.map((point) => point.orders));
+    renderWithWorkspace(<DashboardOverview />);
+
+    const cards = document.querySelectorAll(".mq-modern-metric");
+    expect(cards).toHaveLength(4);
+    expect(cards[0]).toHaveClass("mq-modern-metric--featured");
+    expect(screen.getAllByText("Last 30 days")).toHaveLength(4);
+    expect(screen.getByRole("img", { name: "Daily revenue trend over the last 30 days" })).toBeInTheDocument();
+    expect(screen.getByRole("img", { name: `Gross margin ${summary.margin.toFixed(1)}% after sample item costs` })).toBeInTheDocument();
+    expect(screen.getByRole("img", { name: new RegExp(`${formatPeso(Math.round(summary.collected))} collected and ${formatPeso(Math.round(summary.outstanding))} outstanding`) })).toBeInTheDocument();
+    expect(screen.getByRole("img", { name: `Daily orders over the last 30 days; busiest day ${busiest} orders` })).toBeInTheDocument();
+    expect(cards[0].textContent).toContain(formatPeso(Math.round(summary.revenue)));
+    expect(cards[1].textContent).toContain(formatPeso(Math.round(summary.profit)));
+    expect(cards[1].textContent).toContain(`${summary.margin.toFixed(1)}%`);
+    expect(cards[2].textContent).toContain(formatPeso(Math.round(summary.collected)));
+    expect(cards[2].textContent).toContain(formatPeso(Math.round(summary.outstanding)));
+    expect(cards[3].textContent).toContain(String(summary.orderCount));
+    expect(cards[3].textContent).toContain(`${summary.uniqueGuests} guests`);
+    expect(summary.revenue).toBeCloseTo(series.reduce((sum, point) => sum + point.revenue, 0), 5);
+    expect(summary.profit).toBeCloseTo(series.reduce((sum, point) => sum + point.profit, 0), 5);
+    expect(summary.orderCount - summary.cancelledOrders).toBe(series.reduce((sum, point) => sum + point.orders, 0));
   });
 
   it("switches report ranges and exports the actual workspace events as CSV", () => {
