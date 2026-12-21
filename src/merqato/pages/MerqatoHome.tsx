@@ -1,41 +1,14 @@
-import { useEffect, useRef, useState, type CSSProperties, type ReactElement } from "react";
+import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { Link } from "react-router-dom";
 import {
-  ArrowRight, ArrowUpRight, BarChart3, CalendarCheck, Check, ChevronRight,
-  CircleDollarSign, Clock3, Compass, CreditCard, Facebook, Globe2, Instagram,
-  LayoutDashboard, Menu, MessageCircleMore, MonitorSmartphone, Nfc, QrCode, RotateCw, ShieldCheck,
-  ShoppingBag, Sparkles, Star, Store, Wifi, Zap,
-  type LucideIcon,
+  ArrowRight, ArrowUpRight, BarChart3, CalendarCheck, Check, Compass, Facebook,
+  Globe2, Instagram, LayoutDashboard, Menu, MessageCircleMore, MonitorSmartphone,
+  Nfc, QrCode, RotateCw, ShieldCheck, ShoppingBag, Star, Store, Zap,
 } from "lucide-react";
 import DeviceShowcase from "../components/Showcase";
-import { RewardsFeatureVisual } from "../components/FeatureVisuals";
+import PlatformFeatures from "../components/PlatformFeatures";
 import { MerqatoLogo, PalmMark } from "../components/Brand";
 import { withDemo } from "../utils";
-
-type PlatformFeatureVisual = "rewards";
-
-type PlatformFeature = {
-  icon: LucideIcon;
-  title: string;
-  copy: string;
-  to: string;
-  visual?: PlatformFeatureVisual;
-  image?: string;
-  imageAlt?: string;
-};
-
-const featureVisuals: Record<PlatformFeatureVisual, () => ReactElement> = {
-  rewards: RewardsFeatureVisual,
-};
-
-const features: PlatformFeature[] = [
-  { icon: Menu, title: "Menus, products & services", copy: "A beautiful catalogue with prices, photos and live availability.", image: "/images/merqato/features/menus.jpg", imageAlt: "All-day menu screen with dishes, prices and a scan-to-menu QR code for Table 04", to: "/g/cayo-coco-island-glamping/menu?demo=1" },
-  { icon: ShoppingBag, title: "Orders & bookings", copy: "Let guests order or request a reservation without creating an account.", image: "/images/merqato/features/orders-bookings.jpg", imageAlt: "Order being prepared with its progress and a confirmed lagoon tour booking request", to: "/g/cayo-coco-island-glamping/book?demo=1" },
-  { icon: CreditCard, title: "Flexible payments", copy: "GCash, Maya, QR Ph, Moretta Pay for foreign guests, bank-to-bank transfers, PayPal and payment links.", image: "/images/merqato/features/payments.jpg", imageAlt: "Cayo Coco payments screen showing Moretta Pay for foreign guests, GCash, Maya and QR Ph options", to: "/g/cayo-coco-island-glamping/payments?demo=1" },
-  { icon: Wifi, title: "Guest Wi-Fi", copy: "Share network details securely from one branded destination — one-tap connect and instant QR.", image: "/images/merqato/features/guest-wifi.jpg", imageAlt: "Cayo Coco guest Wi-Fi screen with network name, password, one-tap connect button and join QR code", to: "/g/cayo-coco-island-glamping/wifi?demo=1" },
-  { icon: Sparkles, title: "Promotions & rewards", copy: "Turn one-time guests into regulars with a digital loyalty pass, stamp rewards and polished offers — all in one place.", visual: "rewards", to: "/g/cayo-coco-island-glamping/rewards?demo=1" },
-  { icon: Star, title: "Google reviews & feedback", copy: "Guide guests to your Google Business Profile in four taps — and keep private feedback in one place.", image: "/images/merqato/features/reviews-feedback.jpg", imageAlt: "Cayo Coco review screen with five gold stars, quick-pick highlights and a submit-to-Google button", to: "/g/cayo-coco-island-glamping/feedback?demo=1" },
-];
 
 const templates = [
   { id: "resort", name: "Resorts & Hotels", copy: "Dining, rooms, spa, tours and guest services.", image: "/images/merqato/guest-services.jpg", icon: Compass },
@@ -223,8 +196,6 @@ function useInView<T extends HTMLElement>(threshold = 0.15) {
 }
 
 export default function MerqatoHome() {
-  const { ref: platformRef, inView: platformInView } = useInView<HTMLElement>(0.08);
-  const { ref: featureGridRef, inView: featureGridInView } = useInView<HTMLDivElement>(0.12);
   const { ref: solutionsRef, inView: solutionsInView } = useInView<HTMLElement>(0.08);
   const { ref: howRef, inView: howInView } = useInView<HTMLElement>(0.08);
   const { ref: stepsRef, inView: stepsInView } = useInView<HTMLDivElement>(0.12);
@@ -264,14 +235,7 @@ export default function MerqatoHome() {
         <p>One scan. A complete experience.</p>
       </section>
 
-      <section ref={platformRef} className={`mq-section mq-platform${platformInView ? " is-inview" : ""}`} id="platform">
-        <div className="mq-section__heading"><div><p className="mq-eyebrow">ONE DESTINATION. EVERYTHING CONNECTED.</p><h2>Your business, beautifully<br /><em>within reach.</em></h2></div><p>From the first scan to the next visit, MerQato One brings your customer experience and daily operations together.</p></div>
-        <div ref={featureGridRef} className={`mq-feature-grid${featureGridInView ? " is-inview" : ""}`}>{features.map(({ icon: Icon, title, copy, visual, image, imageAlt, to }, index) => {
-          const Visual = visual ? featureVisuals[visual] : null;
-          return <Link to={to} key={title} className="mq-feature-card" style={{ "--i": index } as CSSProperties} onPointerMove={(event) => { const rect = event.currentTarget.getBoundingClientRect(); event.currentTarget.style.setProperty("--mx", `${(((event.clientX - rect.left) / rect.width) * 100).toFixed(1)}%`); event.currentTarget.style.setProperty("--my", `${(((event.clientY - rect.top) / rect.height) * 100).toFixed(1)}%`); }}><div className={`mq-feature-card__media${Visual ? " mq-feature-card__media--visual" : ""}`}>{Visual ? <Visual /> : image ? <img src={image} alt={imageAlt ?? title} loading="lazy" decoding="async" /> : null}</div><div className="mq-feature-card__body"><div className="mq-feature-card__heading"><span className="mq-feature-card__icon"><Icon /></span><h3>{title}</h3></div><p>{copy}</p><span className="mq-text-link">Explore <ArrowUpRight /></span></div></Link>;
-        })}</div>
-        <div className="mq-platform__note"><span><QrCode /></span><p><b>One code. One permanent address.</b> QR codes and NFC tags point to the same guest destination, so your content can change without reprinting anything.</p><Link to="/onboarding">See how it works <ArrowRight /></Link></div>
-      </section>
+      <PlatformFeatures />
 
       <section ref={solutionsRef} className={`mq-section mq-solutions${solutionsInView ? " is-inview" : ""}`} id="solutions">
         <div className="mq-section__heading"><div><p className="mq-eyebrow">MADE FOR YOUR KIND OF BUSINESS</p><h2>One platform.<br /><em>Endless possibilities.</em></h2></div><p>Start with a thoughtful template, then enable only the features your business needs.</p></div>
