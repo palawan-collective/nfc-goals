@@ -271,6 +271,12 @@
   .mq-vip__member em { letter-spacing: .08em; }
   .mq-rewards-steps { gap: 6px; }
   .mq-rewards-steps > div { padding: 8px 7px; }
+  .mq-wifi-panel { padding: 24px 12px 18px; }
+  .mq-wifi-hero h2 { font-size: 26px; }
+  .mq-wifi-sheet { padding: 10px; }
+  .mq-wifi-field__copy b { font-size: 12.5px; }
+  .mq-wifi-qr { flex-direction: column-reverse; align-items: stretch; text-align: center; }
+  .mq-wifi-qr__code { justify-self: center; align-self: center; }
 }
 @media (prefers-reduced-motion: reduce) {
   .mq-marketing *, .mq-guest-page *, .mq-dashboard *, .mq-master-admin *, .mq-onboarding-page *, .mq-auth-page * { scroll-behavior: auto !important; transition: none !important; animation: none !important; }

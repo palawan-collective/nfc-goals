@@ -7,6 +7,7 @@ import {
   Search, ShieldCheck, Sparkles, Star, Utensils, Wifi, X,
 } from "lucide-react";
 import { toast } from "sonner";
+import { QRCodeSVG } from "qrcode.react";
 import { useWorkspace } from "../WorkspaceContext";
 import { BusinessMark, PalmMark } from "../components/Brand";
 import { GuestRatingPanel, ReviewGuideCard } from "../components/Reviews";
@@ -171,7 +172,7 @@ function GuestSection({ section, business, data, path, demo }: { section: string
       {section === "menu" && <MenuFlow business={business} data={data} path={path} />}
       {section === "book" && <BookingFlow business={business} path={path} />}
       {section === "payments" && <PaymentsFlow business={business} />}
-      {section === "wifi" && <WifiFlow business={business} />}
+      {section === "wifi" && <WifiFlow business={business} path={path} />}
       {section === "rewards" && <RewardsFlow business={business} data={data} path={path} demo={demo} />}
       {section === "feedback" && <FeedbackFlow business={business} path={path} />}
       {section === "contact" && <ContactFlow business={business} />}
@@ -284,10 +285,76 @@ function PaymentCard({ method }: { method: PaymentMethod }) {
   return <article className="mq-payment-card"><div><span className="mq-payment-card__icon"><CreditCard /></span><h2>{method.name}</h2></div><p>{method.instructions}</p><PaymentDetails method={method} /><span className="mq-status-pill">Manual verification</span></article>;
 }
 
-function WifiFlow({ business }: { business: Business }) {
+/** QR payload phones understand natively, so a camera scan joins the network in one tap. */
+export function wifiJoinUri(name: string, password: string) {
+  const escape = (value: string) => value.replace(/([\\;,:"])/g, "\\$1");
+  return `WIFI:T:WPA;S:${escape(name)};P:${escape(password)};;`;
+}
+
+function WifiFlow({ business, path }: { business: Business; path: (section: string) => string }) {
+  const ssid = business.wifiName?.trim() || "";
+  const password = business.wifiPassword?.trim() || "";
+  const ready = Boolean(ssid && password);
+  const starlink = /starlink/i.test(ssid);
   const copy = async (value: string, label: string) => { if (!value) return; await copyText(value); toast.success(`${label} copied`); };
-  const starlink = /starlink/i.test(business.wifiName);
-  return <div className="mq-wifi-flow"><div className="mq-wifi-card"><span className="mq-wifi-card__icon"><Wifi /></span><p className="mq-eyebrow">STAY CONNECTED</p><h2>Guest Wi-Fi</h2><p>Use these details to connect to {business.name}.</p><div className="mq-wifi-detail"><span>Network name</span><b>{business.wifiName || "Ask reception"}</b>{business.wifiName && <button onClick={() => void copy(business.wifiName, "Network name")} aria-label="Copy network name"><Copy /></button>}</div><div className="mq-wifi-detail"><span>Password</span><b>{business.wifiPassword || "Ask reception"}</b>{business.wifiPassword && <button onClick={() => void copy(business.wifiPassword, "Password")} aria-label="Copy password"><Copy /></button>}</div><p><ShieldCheck /> {business.wifiPassword ? "Please do not share these details outside your group." : `Ask reception for the current Wi-Fi password.${starlink ? " Starlink Wi-Fi is available throughout the resort." : ""}`}</p></div></div>;
+  const copyAll = async () => {
+    if (!ready) { toast.error("Ask reception for the current Wi-Fi details."); return; }
+    await copyText(`Network: ${ssid}\nPassword: ${password}`);
+    toast.success("Wi-Fi details copied — open your Wi-Fi settings to join");
+  };
+  return <div className="mq-wifi-flow">
+    <div className="mq-wifi-panel">
+      <svg className="mq-wifi-panel__fronds" viewBox="0 0 420 420" aria-hidden="true">
+        <g fill="currentColor">
+          <path d="M412 8c-52 18-96 46-132 82-22 22-38 48-48 78 32-6 60-20 83-42 36-34 65-76 97-118Z" />
+          <path d="M8 412c18-52 46-96 82-132 22-22 48-38 78-48-6 32-20 60-42 83-34 36-76 65-118 97Z" />
+        </g>
+        <g fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round">
+          <path d="M400 18C330 62 268 112 214 172M262 76c-4 18-2 36 6 53M320 44c-4 20-1 39 8 57M96 404c44-70 94-132 154-186M82 300c18-4 36-2 53 6M50 358c20-4 39-1 57 8" />
+        </g>
+      </svg>
+
+      <div className="mq-wifi-hero">
+        <span className="mq-wifi-ripple" aria-hidden="true"><i /><i /><i /></span>
+        <span className="mq-wifi-hero__icon"><Wifi /></span>
+        <p className="mq-eyebrow">STAY CONNECTED</p>
+        <h2>Guest Wi-Fi</h2>
+        <p>One-tap connection for guests at {business.name} — available resort-wide.</p>
+      </div>
+
+      <div className="mq-wifi-sheet">
+        <div className="mq-wifi-field">
+          <span className="mq-wifi-field__copy"><small>Network name</small><b>{ssid || "Ask reception"}</b></span>
+          {ssid && <button type="button" onClick={() => void copy(ssid, "Network name")} aria-label="Copy network name"><Copy /><span>Copy</span></button>}
+        </div>
+        <div className="mq-wifi-field">
+          <span className="mq-wifi-field__copy"><small>Network password</small><b>{password || "Ask reception"}</b></span>
+          {password && <button type="button" onClick={() => void copy(password, "Password")} aria-label="Copy password"><Copy /><span>Copy</span></button>}
+        </div>
+
+        <button type="button" className="mq-wifi-connect" onClick={() => void copyAll()}>
+          <span><b>Copy &amp; connect</b><small>One tap copies both details</small></span>
+          <ArrowRight />
+        </button>
+
+        {ready && <div className="mq-wifi-qr">
+          <span className="mq-wifi-qr__copy">
+            <b>Scan to connect directly</b>
+            <small>Point your camera at the code to join {ssid} without typing.</small>
+          </span>
+          <span className="mq-wifi-qr__code"><QRCodeSVG value={wifiJoinUri(ssid, password)} size={86} level="M" fgColor="#123b36" bgColor="#ffffff" /></span>
+        </div>}
+      </div>
+
+      <p className="mq-wifi-status"><Check /> {starlink ? "Starlink Wi-Fi is available resort-wide." : "Wi-Fi is available resort-wide."}</p>
+      <p className="mq-wifi-note">{ready ? "No login page and no reception visit needed. Copy the details or scan the code to join, then keep the password within your group." : `Ask reception for the current password.${starlink ? " Starlink Wi-Fi is available resort-wide." : ""}`}</p>
+
+      <div className="mq-wifi-actions">
+        <Link to={path("contact")}><Phone /> Contact reception</Link>
+        {business.googleMapsUrl && <a href={business.googleMapsUrl} target="_blank" rel="noreferrer"><MapPin /> Resort map</a>}
+      </div>
+    </div>
+  </div>;
 }
 
 function RewardsFlow({ business, data, path, demo }: { business: Business; data: ReturnType<typeof useWorkspace>["data"]; path: (section: string) => string; demo: boolean }) {

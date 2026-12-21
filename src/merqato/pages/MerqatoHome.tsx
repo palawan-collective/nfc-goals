@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type CSSProperties } from "react";
+import { useEffect, useRef, useState, type CSSProperties, type ReactElement } from "react";
 import { Link } from "react-router-dom";
 import {
   ArrowRight, ArrowUpRight, BarChart3, CalendarCheck, Check, ChevronRight,
@@ -8,25 +8,34 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import DeviceShowcase from "../components/Showcase";
-import { ReviewFeatureVisual, RewardsFeatureVisual } from "../components/FeatureVisuals";
+import { MenuFeatureVisual, OrdersFeatureVisual, PaymentsFeatureVisual, ReviewFeatureVisual, RewardsFeatureVisual, WifiFeatureVisual } from "../components/FeatureVisuals";
 import { MerqatoLogo, PalmMark } from "../components/Brand";
 import { withDemo } from "../utils";
+
+type PlatformFeatureVisual = "menu" | "orders" | "payments" | "wifi" | "rewards" | "reviews";
 
 type PlatformFeature = {
   icon: LucideIcon;
   title: string;
   copy: string;
   to: string;
-  image?: string;
-  imageAlt?: string;
-  visual?: "reviews" | "rewards";
+  visual: PlatformFeatureVisual;
+};
+
+const featureVisuals: Record<PlatformFeatureVisual, () => ReactElement> = {
+  menu: MenuFeatureVisual,
+  orders: OrdersFeatureVisual,
+  payments: PaymentsFeatureVisual,
+  wifi: WifiFeatureVisual,
+  rewards: RewardsFeatureVisual,
+  reviews: ReviewFeatureVisual,
 };
 
 const features: PlatformFeature[] = [
-  { icon: Menu, title: "Menus, products & services", copy: "A beautiful catalogue with prices, photos and live availability.", image: "/images/merqato/features/menus.jpg", imageAlt: "Digital menu preview with dish photos, prices and a QR code to scan", to: "/g/cayo-coco-island-glamping/menu?demo=1" },
-  { icon: ShoppingBag, title: "Orders & bookings", copy: "Let guests order or request a reservation without creating an account.", image: "/images/merqato/features/orders-bookings.jpg", imageAlt: "Order ticket and booking request previews", to: "/g/cayo-coco-island-glamping/book?demo=1" },
-  { icon: CreditCard, title: "Flexible payments", copy: "GCash, Maya, QR Ph, payment links and bank instructions.", image: "/images/merqato/features/payments.jpg", imageAlt: "Checkout preview with GCash, Maya, QR Ph and card or link options", to: "/g/cayo-coco-island-glamping/payments?demo=1" },
-  { icon: Wifi, title: "Guest Wi-Fi", copy: "Share network details securely from one branded destination.", image: "/images/merqato/features/guest-wifi.jpg", imageAlt: "Guest Wi-Fi access card with network name, password and QR code", to: "/g/cayo-coco-island-glamping/wifi?demo=1" },
+  { icon: Menu, title: "Menus, products & services", copy: "A beautiful catalogue with prices, photos and live availability.", visual: "menu", to: "/g/cayo-coco-island-glamping/menu?demo=1" },
+  { icon: ShoppingBag, title: "Orders & bookings", copy: "Let guests order or request a reservation without creating an account.", visual: "orders", to: "/g/cayo-coco-island-glamping/book?demo=1" },
+  { icon: CreditCard, title: "Flexible payments", copy: "GCash, Maya, QR Ph, payment links and bank instructions.", visual: "payments", to: "/g/cayo-coco-island-glamping/payments?demo=1" },
+  { icon: Wifi, title: "Guest Wi-Fi", copy: "Share network details securely from one branded destination.", visual: "wifi", to: "/g/cayo-coco-island-glamping/wifi?demo=1" },
   { icon: Sparkles, title: "Promotions & rewards", copy: "Turn one-time guests into regulars with a digital loyalty pass, stamp rewards and polished offers — all in one place.", visual: "rewards", to: "/g/cayo-coco-island-glamping/rewards?demo=1" },
   { icon: Star, title: "Google reviews & feedback", copy: "Guide guests to your Google Business Profile in four taps — and keep private feedback in one place.", visual: "reviews", to: "/g/cayo-coco-island-glamping/feedback?demo=1" },
 ];
@@ -260,7 +269,10 @@ export default function MerqatoHome() {
 
       <section ref={platformRef} className={`mq-section mq-platform${platformInView ? " is-inview" : ""}`} id="platform">
         <div className="mq-section__heading"><div><p className="mq-eyebrow">ONE DESTINATION. EVERYTHING CONNECTED.</p><h2>Your business, beautifully<br /><em>within reach.</em></h2></div><p>From the first scan to the next visit, MerQato One brings your customer experience and daily operations together.</p></div>
-        <div ref={featureGridRef} className={`mq-feature-grid${featureGridInView ? " is-inview" : ""}`}>{features.map(({ icon: Icon, title, copy, image, imageAlt, visual, to }, index) => <Link to={to} key={title} className="mq-feature-card" style={{ "--i": index } as CSSProperties} onPointerMove={(event) => { const rect = event.currentTarget.getBoundingClientRect(); event.currentTarget.style.setProperty("--mx", `${(((event.clientX - rect.left) / rect.width) * 100).toFixed(1)}%`); event.currentTarget.style.setProperty("--my", `${(((event.clientY - rect.top) / rect.height) * 100).toFixed(1)}%`); }}><div className={`mq-feature-card__media${visual ? " mq-feature-card__media--visual" : ""}`}>{visual === "reviews" ? <ReviewFeatureVisual /> : visual === "rewards" ? <RewardsFeatureVisual /> : <img src={image} alt={imageAlt} loading="lazy" />}</div><div className="mq-feature-card__body"><div className="mq-feature-card__heading"><span className="mq-feature-card__icon"><Icon /></span><h3>{title}</h3></div><p>{copy}</p><span className="mq-text-link">Explore <ArrowUpRight /></span></div></Link>)}</div>
+        <div ref={featureGridRef} className={`mq-feature-grid${featureGridInView ? " is-inview" : ""}`}>{features.map(({ icon: Icon, title, copy, visual, to }, index) => {
+          const Visual = visual ? featureVisuals[visual] : null;
+          return <Link to={to} key={title} className="mq-feature-card" style={{ "--i": index } as CSSProperties} onPointerMove={(event) => { const rect = event.currentTarget.getBoundingClientRect(); event.currentTarget.style.setProperty("--mx", `${(((event.clientX - rect.left) / rect.width) * 100).toFixed(1)}%`); event.currentTarget.style.setProperty("--my", `${(((event.clientY - rect.top) / rect.height) * 100).toFixed(1)}%`); }}><div className={`mq-feature-card__media${Visual ? " mq-feature-card__media--visual" : ""}`}>{Visual ? <Visual /> : null}</div><div className="mq-feature-card__body"><div className="mq-feature-card__heading"><span className="mq-feature-card__icon"><Icon /></span><h3>{title}</h3></div><p>{copy}</p><span className="mq-text-link">Explore <ArrowUpRight /></span></div></Link>;
+        })}</div>
         <div className="mq-platform__note"><span><QrCode /></span><p><b>One code. One permanent address.</b> QR codes and NFC tags point to the same guest destination, so your content can change without reprinting anything.</p><Link to="/onboarding">See how it works <ArrowRight /></Link></div>
       </section>
 

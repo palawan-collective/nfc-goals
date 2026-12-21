@@ -40,7 +40,7 @@ export function createDemoData(now: Date = new Date()): WorkspaceData {
       googleMapsUrl: cayoCocoGoogle.listingUrl,
       googleReviewUrl: cayoCocoGoogle.reviewUrl,
       wifiName: "Cayo Coco Starlink",
-      wifiPassword: "",
+      wifiPassword: "IslandEscape2026!",
       facebookUrl: "https://www.facebook.com/cayococoresort",
       instagramUrl: "https://www.instagram.com/islandcayococo",
       tripadvisorUrl: "",
