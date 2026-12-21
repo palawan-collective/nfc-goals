@@ -53,6 +53,7 @@ merqato-one/
 |       |-- WorkspaceContext.tsx Demo/live workspace state, browser-local storage, actions
 |       |-- live.ts             Worker API client
 |       |-- payments.ts         Payment method definitions and validation
+|       |-- googleReviews.ts    Google review link normalization and direct-review detection
 |       |-- types.ts            Shared domain types
 |       |-- dashboardData.ts    Analytics selectors, CSV and Excel workbook builders
 |       |-- utils.ts            Slugs, URLs, formatting, demo helpers
@@ -60,7 +61,7 @@ merqato-one/
 |       |-- *.test.ts(x)        Unit and journey tests
 |       |-- components/
 |       |   |-- Brand.tsx, Showcase.tsx, marketing sections and guest hub views
-|       |   |-- Reviews.tsx                 Real Booking.com score panel + branded 4-step review guide
+|       |   |-- Reviews.tsx                 Google-first rating panel + branded Google review guide with QR code
 |       |   |-- FeatureVisuals.tsx         Live generic previews for platform feature cards
 |       |   |-- DashboardVisuals.tsx     SVG chart, metric, donut, progress, table primitives
 |       |   |-- DashboardAnalytics.tsx   Overview/report panels, range tabs, export helpers
@@ -132,7 +133,7 @@ npm run build
 npx wrangler deploy --dry-run
 ```
 
-Current baseline: typecheck passes, 8 test files / 29 tests pass, production build succeeds.
+Current baseline: typecheck passes, 8 test files / 33 tests pass, production build succeeds.
 
 ## Production deployment
 
@@ -155,7 +156,7 @@ Set `MASTER_ADMIN_EMAILS` as a comma-separated list in the Worker environment (o
 
 | Item | Status |
 | --- | --- |
-| Cayo Coco guest hub content, logo and images | Done (official resort website + supplied Booking logo); reviews section shows the real Booking.com score and a branded Booking.com review guide, with a separate private feedback form |
+| Cayo Coco guest hub content, logo and images | Done (official resort website + supplied Booking logo); reviews section shows the real Google rating (4.3/5, 70 reviews) first, the Booking.com score breakdown second, and a branded Google review guide whose button opens Cayo Coco's verified Google review form (`placeid=ChIJ-Zrrz34XtzMRJPi68T3jlIk`), plus a scannable QR code and a separate private feedback form |
 | Cayo Coco owner dashboard (analytics, reports, rooms, stock, payments ledger) | Done with deterministic sample transactional data; dates, costs, rates and stock are sample |
 | Cayo Coco booking/order/feedback/content persistence | Browser-local sample workspace only while `BUILD_OPEN_ACCESS = true` |
 | Worker API routes, auth, D1 schema | Implemented and covered by local API tests |
@@ -173,4 +174,4 @@ Set `MASTER_ADMIN_EMAILS` as a comma-separated list in the Worker environment (o
 - Promotions, rewards, bookings, orders, feedback and loyalty entries are sample workspace data, with sample feedback explicitly labelled.
 - The platform header/marketing page keep Palawan Collective branding and generic sample imagery; Cayo Coco's logo, photography and copy appear only inside the Cayo Coco account (its guest hub and owner workspace).
 - Platform feature-card visuals live in `public/images/merqato/features/` (the Reviews & feedback card uses the live HTML preview in `FeatureVisuals.tsx`) and are built only from generic platform sample assets. Marketing motion (scroll reveal, ambient image drift, hover sheen/spotlight, template reveals, and 3D flip cards for the three “How it works” steps with animated UI previews on the back) is CSS-driven and disabled under `prefers-reduced-motion`; on desktop the steps flip on hover, on touch devices on tap, and via keyboard Enter/Space.
-- The Cayo Coco reviews experience (`components/Reviews.tsx`) uses only verified public data: the 7.8/10 score from 42 Booking.com reviews and its category scores. It does not show invented quotes, the reviewer list, or 5-star claims. The review guide opens Booking.com search for the resort; if a Google review URL is configured in Settings (`googleReviewUrl`), the guide switches to Google and star steps instead.
+- The reviews experience (`components/Reviews.tsx`) uses only verified public data: Google Business Profile rating 4.3/5 from 70 reviews and the 7.8/10 Booking.com score from 42 stays with its category scores. It does not show invented quotes, the reviewer list, or 5-star claims on Cayo Coco. **Google is the primary review channel for every business and the final button opens Google, never Booking.com:** Cayo Coco ships with its verified Google review form link (`https://search.google.com/local/writereview?placeid=ChIJ-Zrrz34XtzMRJPi68T3jlIk`) derived from the Maps place ID. Any owner can paste a Google review link (`https://g.page/r/…/review`, a `writereview?placeid=…` link, or a Google Maps link containing a `place_id:ChIJ…`) in Dashboard → Settings → Google reviews; place links are converted to a one-tap review form link automatically. That guide also shows a scannable QR code (SVG, download from Settings) that opens the same link from another device. When no Google link is saved, the guide opens the saved Google Maps listing or a real Google Maps search for the business and says so. No fake on-site review form is shown — reviews are always submitted on Google's own form. No unverified review deep link is invented.

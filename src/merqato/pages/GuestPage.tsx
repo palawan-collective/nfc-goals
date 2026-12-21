@@ -115,7 +115,7 @@ function CayoCocoReviews({ business, path }: { business: Business; path: (sectio
     <section className="mq-guest-reviews" aria-label="Reviews and feedback">
       <p className="mq-eyebrow">REVIEWS &amp; FEEDBACK</p>
       <h2>What guests are saying</h2>
-      <p className="mq-guest-reviews__lead">Real scores from our Booking.com listing — and a quick guide to leaving your own review.</p>
+      <p className="mq-guest-reviews__lead">Rated 4.3 out of 5 from 70 Google reviews and 7.8/10 from 42 Booking.com stays — plus one-tap instructions to leave your own Google review.</p>
       <GuestRatingPanel compact />
       <ReviewGuideCard business={business} feedbackPath={path("feedback")} headingLevel="h3" />
     </section>
@@ -140,7 +140,7 @@ function GuestHome({ business, data, path, activePromotion }: { business: Busine
     { label: "Rewards & Offers", icon: Sparkles, to: "rewards", show: business.features.includes("rewards") || business.features.includes("promotions") },
     { label: "Guest Wi-Fi", icon: Wifi, to: "wifi", show: Boolean(business.wifiName) },
     { label: "Contact Reception", icon: Phone, to: "contact", show: true },
-    { label: "Google Reviews", icon: Star, href: business.googleReviewUrl, show: Boolean(business.googleReviewUrl) },
+    { label: "Google Reviews", icon: Star, to: "feedback", show: true },
     { label: "Find Us", icon: MapPin, to: "contact", show: true },
   ].filter((item) => item.show);
   return (
@@ -154,7 +154,7 @@ function GuestHome({ business, data, path, activePromotion }: { business: Busine
         <div className="mq-guest-feature-grid">{cards.map(({ label, image, icon: Icon, to }) => <Link to={path(to)} className="mq-guest-feature" key={label} style={{ backgroundImage: `linear-gradient(0deg, rgba(3,18,24,.78), rgba(3,18,24,.04) 72%), url(${image})` }}><span className="mq-guest-feature__icon"><Icon /></span><b>{label}</b><ChevronRight /></Link>)}</div>
         {cayo && <CayoCocoStay />}
         {cayo && <CayoCocoReviews business={business} path={path} />}
-        <section className="mq-guest-more"><h2>Everything else you need</h2><div>{more.map(({ label, icon: Icon, to, href }) => href ? <a key={label} href={href} target="_blank" rel="noreferrer"><Icon /><span>{label}</span><ChevronRight /></a> : <Link key={label} to={path(to!)}><Icon /><span>{label}</span><ChevronRight /></Link>)}</div></section>
+        <section className="mq-guest-more"><h2>Everything else you need</h2><div>{more.map(({ label, icon: Icon, to }) => <Link key={label} to={path(to!)}><Icon /><span>{label}</span><ChevronRight /></Link>)}</div></section>
         {activePromotion && <Link to={path("rewards")} className="mq-guest-promotion" style={{ backgroundImage: `linear-gradient(90deg, rgba(5,25,30,.82), rgba(5,25,30,.18)), url(${activePromotion.imageUrl})` }}><div><small>SPECIAL OFFER</small><strong>{activePromotion.title}</strong><span>{activePromotion.description}</span><b>View offer <ArrowRight /></b></div></Link>}
         <div className="mq-guest-social"><GuestBrandMark business={business} className="mq-guest-social__logo" /><span>Stay connected with us</span><div>{business.facebookUrl && <a href={business.facebookUrl} target="_blank" rel="noreferrer" aria-label="Facebook"><Facebook /></a>}{business.instagramUrl && <a href={business.instagramUrl} target="_blank" rel="noreferrer" aria-label="Instagram"><Instagram /></a>}{business.tripadvisorUrl && <a href={business.tripadvisorUrl} target="_blank" rel="noreferrer" aria-label="Tripadvisor"><CircleDollarSign /></a>}</div></div>
       </div>
@@ -320,7 +320,7 @@ function FeedbackFlow({ business, path }: { business: Business; path: (section: 
           <label>Your rating<span className="mq-rv-rating-input"><span className="mq-star-input">{[1, 2, 3, 4, 5].map((value) => <button type="button" key={value} className={value <= rating ? "is-active" : ""} onClick={() => setRating(value)} aria-label={`${value} stars`}><Star /></button>)}</span><em>{ratingWords[rating]}</em></span></label>
           <label>Your name<input required value={name} onChange={(event) => setName(event.target.value)} placeholder="Name or initials" /></label>
           <label>Your feedback<textarea required value={message} onChange={(event) => setMessage(event.target.value)} placeholder="Tell us what worked well or what we could improve…" /></label>
-          <p className="mq-form-note"><ShieldCheck /> Private by default. {isCayoCoco(business.slug) ? "Public guest reviews for Cayo Coco are collected on Booking.com." : business.googleReviewUrl ? "For a public review, open the Review guide tab." : "Public review instructions are available from reception."}</p>
+          <p className="mq-form-note"><ShieldCheck /> Private by default. For a public Google review, open the Review guide tab.</p>
           {error && <p className="mq-form-error">{error}</p>}
           <button className="mq-primary-button" disabled={busy}>{busy ? "Sending…" : "Send private feedback"}<ArrowRight /></button>
         </form>)}

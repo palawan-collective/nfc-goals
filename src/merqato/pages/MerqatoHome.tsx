@@ -28,7 +28,7 @@ const features: PlatformFeature[] = [
   { icon: CreditCard, title: "Flexible payments", copy: "GCash, Maya, QR Ph, payment links and bank instructions.", image: "/images/merqato/features/payments.jpg", imageAlt: "Checkout preview with GCash, Maya, QR Ph and card or link options", to: "/g/cayo-coco-island-glamping/payments?demo=1" },
   { icon: Wifi, title: "Guest Wi-Fi", copy: "Share network details securely from one branded destination.", image: "/images/merqato/features/guest-wifi.jpg", imageAlt: "Guest Wi-Fi access card with network name, password and QR code", to: "/g/cayo-coco-island-glamping/wifi?demo=1" },
   { icon: Sparkles, title: "Promotions & rewards", copy: "Keep guests informed and give them a reason to return.", image: "/images/merqato/features/promotions-rewards.jpg", imageAlt: "Promotion ticket and loyalty stamp card preview", to: "/g/cayo-coco-island-glamping/rewards?demo=1" },
-  { icon: Star, title: "Reviews & feedback", copy: "Guide guests to public reviews and keep private feedback in one place.", visual: "reviews", to: "/g/cayo-coco-island-glamping/feedback?demo=1" },
+  { icon: Star, title: "Google reviews & feedback", copy: "Guide guests to your Google Business Profile in four taps — and keep private feedback in one place.", visual: "reviews", to: "/g/cayo-coco-island-glamping/feedback?demo=1" },
 ];
 
 const templates = [

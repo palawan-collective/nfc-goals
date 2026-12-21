@@ -1,4 +1,5 @@
 import type { BusinessTemplate, WorkspaceData } from "./types";
+import { cayoCocoGoogle } from "./cayoCoco";
 import { buildSampleLedger, sampleTagScanCounts } from "./sampleLedger";
 
 export const demoBusinessId = "10000000-0000-4000-8000-000000000001";
@@ -36,8 +37,8 @@ export function createDemoData(now: Date = new Date()): WorkspaceData {
       phone: "+63 956 912 7483",
       email: "hello@cayococoisland.com",
       address: "Sitio Talisay, Barangonan Island, Linapacan, 5314 Palawan, Philippines",
-      googleMapsUrl: "https://www.google.com/maps/search/?api=1&query=Barangonan+Island+Linapacan+Palawan",
-      googleReviewUrl: "",
+      googleMapsUrl: cayoCocoGoogle.listingUrl,
+      googleReviewUrl: cayoCocoGoogle.reviewUrl,
       wifiName: "Cayo Coco Starlink",
       wifiPassword: "",
       facebookUrl: "https://www.facebook.com/cayococoresort",

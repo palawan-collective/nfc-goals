@@ -1,24 +1,12 @@
 import { Link } from "react-router-dom";
-import { ArrowUpRight, MessageCircle, Search, Star } from "lucide-react";
-import { cayoCocoBookingRating, isCayoCoco } from "../cayoCoco";
+import { QRCodeSVG } from "qrcode.react";
+import { ArrowUpRight, MessageCircle, Search, Smartphone, Star } from "lucide-react";
+import { cayoCocoBookingRating, cayoCocoGoogle } from "../cayoCoco";
 import type { Business } from "../types";
+import { googleMapsSearchUrl, isDirectGoogleReviewUrl, isGoogleLink, normalizeGoogleReviewUrl } from "../googleReviews";
 import { PalmMark } from "./Brand";
 
-/** Real Booking.com search entry for the resort. No unverified listing or review deep link is invented. */
-export const CAYO_COCO_BOOKING_SEARCH = "https://www.booking.com/searchresults.html?ss=Cayo+Coco+Island+Glamping";
-
-type ReviewChannel = {
-  name: string;
-  href: string;
-  cta: string;
-  scoreStyle: "stars" | "booking";
-};
-
-type GuideStep = {
-  art: "search" | "listing" | "score" | "stars" | "post";
-  title: string;
-  copy: string;
-};
+export { googleMapsSearchUrl } from "../googleReviews";
 
 export function bookingVerdict(score: number) {
   if (score >= 9) return "Exceptional";
@@ -28,80 +16,182 @@ export function bookingVerdict(score: number) {
   return "Guest score";
 }
 
-function reviewChannel(business: Business): ReviewChannel | null {
-  if (business.googleReviewUrl) {
-    return { name: "Google", href: business.googleReviewUrl, cta: "Open Google reviews", scoreStyle: "stars" };
-  }
-  if (isCayoCoco(business.slug)) {
-    return { name: "Booking.com", href: CAYO_COCO_BOOKING_SEARCH, cta: "Open Booking.com", scoreStyle: "booking" };
-  }
-  return null;
+/** Multicolour Google "G" mark used in the review guide and rating panel. */
+export function GoogleGlyph({ className }: { className?: string }) {
+  return (
+    <svg className={className} viewBox="0 0 48 48" aria-hidden="true">
+      <path fill="#FFC107" d="M43.6 20.5H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.9 1.2 8 3.1l5.7-5.7C34.1 6.1 29.3 4 24 4 12.9 4 4 12.9 4 24s8.9 20 20 20 20-8.9 20-20c0-1.3-.1-2.3-.4-3.5z" />
+      <path fill="#FF3D00" d="M6.3 14.7l6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.9 1.2 8 3.1l5.7-5.7C34.1 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z" />
+      <path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-7.9l-6.5 5C9.5 39.6 16.2 44 24 44z" />
+      <path fill="#1976D2" d="M43.6 20.5H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C37 39.2 44 34 44 24c0-1.3-.1-2.3-.4-3.5z" />
+    </svg>
+  );
 }
 
-function buildSteps(channel: ReviewChannel | null): GuideStep[] {
-  const site = channel?.name;
-  const stars = channel?.scoreStyle === "stars";
+type ReviewMode = "direct" | "listing" | "search";
+
+type ReviewChannel = {
+  name: string;
+  href: string;
+  cta: string;
+  mode: ReviewMode;
+};
+
+type GuideStep = {
+  art: "search" | "listing" | "cta" | "account" | "stars" | "post";
+  title: string;
+  copy: string;
+};
+
+function reviewChannel(business: Business): ReviewChannel {
+  const saved = normalizeGoogleReviewUrl(business.googleReviewUrl || "");
+  if (saved && isDirectGoogleReviewUrl(saved)) {
+    return { name: "Google", href: saved, cta: "Write a Google review", mode: "direct" };
+  }
+  if (saved && isGoogleLink(saved)) {
+    return { name: "Google", href: saved, cta: "Open our Google listing", mode: "listing" };
+  }
+  const maps = business.googleMapsUrl && isGoogleLink(business.googleMapsUrl)
+    ? normalizeGoogleReviewUrl(business.googleMapsUrl)
+    : googleMapsSearchUrl(business);
+  return { name: "Google Maps", href: maps, cta: "Open us on Google Maps", mode: "search" };
+}
+
+function buildSteps(business: Business, channel: ReviewChannel): GuideStep[] {
+  if (channel.mode === "direct") {
+    return [
+      {
+        art: "cta",
+        title: "Tap the review button",
+        copy: `One tap opens Google's review form for ${business.name} — no searching.`,
+      },
+      {
+        art: "account",
+        title: "Choose your Google account",
+        copy: "Pick the account on your phone. Already signed in? You go straight to the form.",
+      },
+      {
+        art: "stars",
+        title: "Tap your rating",
+        copy: "Choose 1 to 5 stars for your stay.",
+      },
+      {
+        art: "post",
+        title: "Write and post",
+        copy: "Share a few words, then tap Post. Your review appears on Google right away.",
+      },
+    ];
+  }
+  if (channel.mode === "listing") {
+    return [
+      {
+        art: "listing",
+        title: "Open our Google listing",
+        copy: `Tap the button below to open ${business.name} on Google.`,
+      },
+      {
+        art: "cta",
+        title: "Tap Write a review",
+        copy: "The button sits under the star rating on our listing.",
+      },
+      {
+        art: "stars",
+        title: "Tap your rating",
+        copy: "Choose 1 to 5 stars for your stay.",
+      },
+      {
+        art: "post",
+        title: "Write and post",
+        copy: "Share a few words, then tap Post.",
+      },
+    ];
+  }
   return [
     {
       art: "search",
-      title: site ? `Open ${site}` : "Open our review page",
-      copy: site ? `On your phone, open ${site} and search for us.` : "Scan the review QR at reception to open our page.",
+      title: "Open Google Maps",
+      copy: `On your phone, open Google Maps and search for ${business.name}.`,
     },
     {
       art: "listing",
-      title: "Find our listing",
-      copy: "Select our business and open the Reviews tab.",
+      title: "Open the Reviews tab",
+      copy: "Select our listing, then tap Reviews — or Write a review.",
     },
     {
-      art: stars ? "stars" : "score",
-      title: "Rate your stay",
-      copy: stars ? "Tap the stars that match your experience." : "Tap the score that matches your experience, from 1 to 10.",
+      art: "stars",
+      title: "Tap your rating",
+      copy: "Choose the stars that match your experience.",
     },
     {
       art: "post",
       title: "Write and post",
-      copy: "Share a few words about your stay and tap Post.",
+      copy: "Share a few words about your stay, then tap Post.",
     },
   ];
 }
 
-/** Real Booking.com score summary for Cayo Coco. No sample quotes or invented testimonials. */
-export function GuestRatingPanel({ compact = false }: { compact?: boolean }) {
-  const rating = cayoCocoBookingRating;
-  const numeric = Number(rating.score);
+function Stars({ value, outOf = 5 }: { value: number; outOf?: number }) {
+  const pct = Math.max(0, Math.min(100, (value / outOf) * 100));
   return (
-    <article className={`mq-rv-rating${compact ? " mq-rv-rating--compact" : ""}`} aria-label="Booking.com guest rating">
-      <header className="mq-rv-rating__head">
-        <span className="mq-rv-rating__eyebrow">GUEST RATING</span>
-        <span className="mq-rv-rating__source">{rating.source} · {rating.count} reviews</span>
-      </header>
-      <div className="mq-rv-rating__main">
-        <div className="mq-rv-rating__score"><strong>{rating.score}</strong><small>/10</small></div>
-        <div className="mq-rv-rating__verdict">
-          <b>{bookingVerdict(numeric)}</b>
-          <p>Based on {rating.count} verified stays on {rating.source}.</p>
-        </div>
-      </div>
-      <div className="mq-rv-rating__rows" role="list" aria-label="Category scores">
-        {rating.categories.map((item) => (
-          <div className="mq-rv-rating__row" role="listitem" key={item.label}>
-            <span className="mq-rv-rating__label">{item.label}</span>
-            <span className="mq-rv-rating__bar" aria-hidden="true"><i style={{ width: `${Math.min(100, Number(item.score) * 10)}%` }} /></span>
-            <b className="mq-rv-rating__value">{item.score}</b>
+    <span className="mq-rv-stars" role="img" aria-label={`${value} out of ${outOf} stars`}>
+      <span className="mq-rv-stars__base">{[0, 1, 2, 3, 4].map((index) => <Star key={index} />)}</span>
+      <span className="mq-rv-stars__fill" style={{ width: `${pct}%` }} aria-hidden="true">{[0, 1, 2, 3, 4].map((index) => <Star key={index} />)}</span>
+    </span>
+  );
+}
+
+/**
+ * Real review scores for Cayo Coco: Google Business Profile first (4.3/5 from 70 reviews),
+ * then the Booking.com score breakdown (7.8/10 from 42 stays). No sample quotes or invented stats.
+ */
+export function GuestRatingPanel({ compact = false, showBooking = true }: { compact?: boolean; showBooking?: boolean }) {
+  const g = cayoCocoGoogle;
+  const b = cayoCocoBookingRating;
+  const numeric = Number(b.score);
+  return (
+    <article className={`mq-rv-rating${compact ? " mq-rv-rating--compact" : ""}`} aria-label="Google and Booking.com guest ratings">
+      <section className="mq-rv-rating__google" aria-label="Google rating">
+        <header className="mq-rv-rating__head">
+          <span className="mq-rv-rating__eyebrow"><GoogleGlyph /> GOOGLE RATING</span>
+          <span className="mq-rv-rating__source">Google · {g.count} reviews</span>
+        </header>
+        <div className="mq-rv-rating__main">
+          <div className="mq-rv-rating__score mq-rv-rating__score--google"><strong>{g.score}</strong><small>/{g.outOf}</small></div>
+          <div className="mq-rv-rating__verdict">
+            <Stars value={Number(g.score)} outOf={g.outOf} />
+            <p><b>{g.score} out of {g.outOf}</b> from {g.count} Google reviews</p>
           </div>
-        ))}
-      </div>
-      {!compact && <p className="mq-rv-rating__foot">Scores are shown as published on our Booking.com listing. Public reviews are collected and verified by Booking.com.</p>}
+          <a className="mq-rv-rating__out" href={g.listingUrl} target="_blank" rel="noreferrer">View <ArrowUpRight /></a>
+        </div>
+      </section>
+      {showBooking && (
+        <section className="mq-rv-rating__booking" aria-label="Booking.com score">
+          <header className="mq-rv-rating__booking-head">
+            <span className="mq-rv-rating__booking-title"><small>BOOKING.COM SCORE</small><span>{b.count} verified stays</span></span>
+            <span className="mq-rv-rating__booking-score"><b>{b.score}</b><small>/10</small></span>
+            <span className="mq-rv-rating__booking-verdict"><b>{bookingVerdict(numeric)}</b><small>Guest score</small></span>
+          </header>
+          <div className="mq-rv-rating__rows" role="list" aria-label="Booking.com category scores">
+            {b.categories.map((item) => (
+              <div className="mq-rv-rating__row" role="listitem" key={item.label}>
+                <span className="mq-rv-rating__label">{item.label}</span>
+                <span className="mq-rv-rating__bar" aria-hidden="true"><i style={{ width: `${Math.min(100, Number(item.score) * 10)}%` }} /></span>
+                <b className="mq-rv-rating__value">{item.score}</b>
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
+      {!compact && <p className="mq-rv-rating__foot">Google and Booking.com scores are shown as published on our listings. Public reviews are collected and verified by each platform.</p>}
     </article>
   );
 }
 
-function StepArt({ art, business, channel }: { art: GuideStep["art"]; business: Business; channel: ReviewChannel | null }) {
-  const rating = cayoCocoBookingRating;
+function StepArt({ art, business, channel }: { art: GuideStep["art"]; business: Business; channel: ReviewChannel }) {
   if (art === "search") {
     return (
       <div className="mq-rv-art mq-rv-art--search" aria-hidden="true">
-        <span className="mq-rv-art__chrome"><i /><i /><i /><em>{channel?.name ?? "Review page"}</em></span>
+        <span className="mq-rv-art__chrome"><i /><i /><i /><em>{channel.name}</em></span>
         <span className="mq-rv-art__field"><Search /><span>{business.name}</span></span>
       </div>
     );
@@ -113,42 +203,48 @@ function StepArt({ art, business, channel }: { art: GuideStep["art"]; business: 
         <div className="mq-rv-art__listing">
           {business.logoUrl ? <img src={business.logoUrl} alt="" /> : <span className="mq-rv-art__fallback"><PalmMark /></span>}
           <span className="mq-rv-art__name"><b>{business.name}</b><small>{business.location}</small></span>
-          {isCayoCoco(business.slug)
-            ? <em>{rating.score}</em>
-            : <em className="mq-rv-art__star"><Star /></em>}
+          <em className="mq-rv-art__star"><Star /></em>
         </div>
       </div>
     );
   }
-  if (art === "score") {
+  if (art === "cta") {
     return (
-      <div className="mq-rv-art mq-rv-art--score" aria-hidden="true">
-        <div className="mq-rv-art__scale">
-          {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((value) => <i key={value} className={value <= 8 ? "is-on" : ""}>{value}</i>)}
-        </div>
-        <span className="mq-rv-art__caption"><b>8</b> Good · tap to select</span>
+      <div className="mq-rv-art mq-rv-art--cta" aria-hidden="true">
+        <div className="mq-rv-art__stars mq-rv-art__stars--ghost">{[1, 2, 3, 4, 5].map((value) => <Star key={value} />)}</div>
+        <span className="mq-rv-art__btn"><GoogleGlyph /> Write a review</span>
+      </div>
+    );
+  }
+  if (art === "account") {
+    return (
+      <div className="mq-rv-art mq-rv-art--account" aria-hidden="true">
+        <div className="mq-rv-art__acct"><span className="mq-rv-art__g"><GoogleGlyph /></span><span><b>Choose an account</b><small>to continue to Google</small></span></div>
+        <span className="mq-rv-art__acct-row"><i />You · signed in on this phone</span>
       </div>
     );
   }
   if (art === "stars") {
     return (
       <div className="mq-rv-art mq-rv-art--stars" aria-hidden="true">
-        <div className="mq-rv-art__stars">{[1, 2, 3, 4, 5].map((value) => <Star key={value} className={value <= 4 ? "is-on" : ""} />)}</div>
-        <span className="mq-rv-art__caption">Tap to rate</span>
+        <div className="mq-rv-art__stars">{[1, 2, 3, 4, 5].map((value) => <Star key={value} className="is-on" />)}</div>
+        <span className="mq-rv-art__caption">Tap the stars to rate</span>
       </div>
     );
   }
   return (
     <div className="mq-rv-art mq-rv-art--post" aria-hidden="true">
       <span className="mq-rv-art__note"><i /><i /><i /></span>
-      <span className="mq-rv-art__post">Post review</span>
+      <span className="mq-rv-art__post">Post</span>
     </div>
   );
 }
 
 /**
- * Branded public-review instruction card. Uses the business's own logo, colours and
- * honest channel wording (Google when a review URL is configured, Booking.com for Cayo Coco).
+ * Branded public-review instruction card. Google is the primary destination for every business.
+ * When the owner saves a direct Google review link in Settings, the final button opens Google's
+ * review form in one tap. Without one, the guide opens the saved Google link or a real Google Maps
+ * search for the business, and says so.
  */
 export function ReviewGuideCard({
   business,
@@ -162,7 +258,7 @@ export function ReviewGuideCard({
   headingLevel?: "h2" | "h3";
 }) {
   const channel = reviewChannel(business);
-  const steps = buildSteps(channel);
+  const steps = buildSteps(business, channel);
   const Heading = headingLevel;
   return (
     <article className="mq-rv-guide">
@@ -171,12 +267,16 @@ export function ReviewGuideCard({
           ? <img className="mq-rv-guide__logo" src={business.logoUrl} alt="" />
           : <span className="mq-rv-guide__logo mq-rv-guide__logo--fallback"><PalmMark /></span>}
         <div className="mq-rv-guide__title">
-          <small>GUEST REVIEW GUIDE</small>
+          <small>GOOGLE REVIEW GUIDE</small>
           <Heading>Share your stay</Heading>
         </div>
-        <span className="mq-rv-guide__badge">4 steps</span>
+        <span className="mq-rv-guide__badge">{channel.mode === "direct" ? "1 tap" : "4 steps"}</span>
       </header>
-      <p className="mq-rv-guide__lead">A public review takes about a minute — and helps future guests find {business.name}.</p>
+      <p className="mq-rv-guide__lead">
+        {channel.mode === "direct"
+          ? `The button below opens Google's review form for ${business.name}. It takes about a minute and helps future guests find us.`
+          : `A Google review takes about a minute — and helps future guests find ${business.name}.`}
+      </p>
       <ol className="mq-rv-guide__steps">
         {steps.map((step, index) => (
           <li className="mq-rv-step" key={step.title}>
@@ -188,9 +288,29 @@ export function ReviewGuideCard({
         ))}
       </ol>
       <footer className="mq-rv-guide__foot">
-        {channel && <a className="mq-rv-guide__cta" href={channel.href} target="_blank" rel="noreferrer">{channel.cta} <ArrowUpRight /></a>}
+        <a className={`mq-rv-guide__cta${channel.mode === "direct" ? " mq-rv-guide__cta--google" : ""}`} href={channel.href} target="_blank" rel="noreferrer">
+          {channel.mode === "direct" ? <GoogleGlyph /> : null}
+          {channel.cta}
+          <ArrowUpRight />
+        </a>
+        {channel.mode === "direct" && <span className="mq-rv-guide__meta">Opens Google · 1–5 stars</span>}
         {showFeedbackLink && feedbackPath && <Link className="mq-rv-guide__link" to={feedbackPath}><MessageCircle /> Send private feedback instead</Link>}
       </footer>
+      <div className="mq-rv-qr">
+        <div className="mq-rv-qr__code" aria-hidden="true">
+          <QRCodeSVG value={channel.href} size={92} level="M" fgColor="#163b3d" bgColor="#ffffff" />
+        </div>
+        <div className="mq-rv-qr__text">
+          <b><Smartphone /> {channel.mode === "direct" ? "Scan to review from another device" : channel.mode === "listing" ? "Scan to open our Google listing" : "Scan to find us on Google Maps"}</b>
+          <span>
+            {channel.mode === "direct"
+              ? "Point your phone camera at the code — it opens the same Google review form for this stay."
+              : channel.mode === "listing"
+                ? "Point your phone camera at the code to open our Google listing, then tap “Write a review”."
+                : "Point your phone camera at the code to open Google Maps on your phone."}
+          </span>
+        </div>
+      </div>
     </article>
   );
 }

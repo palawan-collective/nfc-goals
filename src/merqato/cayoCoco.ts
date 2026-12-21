@@ -88,6 +88,32 @@ export type BookingRating = {
   recentReviewers: string[];
 };
 
+export type GoogleRating = {
+  source: string;
+  score: string;
+  outOf: number;
+  count: number;
+  placeId: string;
+  /** Direct Google review form link for this listing (verified via the Maps place ID). */
+  reviewUrl: string;
+  /** Canonical Google Maps listing for this place ID. */
+  listingUrl: string;
+};
+
+/**
+ * Real Google Business Profile data for Cayo Coco - Island Glamping
+ * (Google Maps place ID ChIJ-Zrrz34XtzMRJPi68T3jlIk, rating 4.3 from 70 reviews).
+ */
+export const cayoCocoGoogle: GoogleRating = {
+  source: "Google",
+  score: "4.3",
+  outOf: 5,
+  count: 70,
+  placeId: "ChIJ-Zrrz34XtzMRJPi68T3jlIk",
+  reviewUrl: "https://search.google.com/local/writereview?placeid=ChIJ-Zrrz34XtzMRJPi68T3jlIk",
+  listingUrl: "https://www.google.com/maps/place/?q=place_id:ChIJ-Zrrz34XtzMRJPi68T3jlIk",
+};
+
 export const cayoCocoBookingRating: BookingRating = {
   score: "7.8",
   count: 42,

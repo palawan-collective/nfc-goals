@@ -962,3 +962,31 @@
   .mq-operations-bar .mq-range-tabs { width: 100%; justify-content: space-between; }
   .mq-operations-bar .mq-range-tabs button { flex: 1; padding-inline: 8px; }
 }
+
+/* Google review link settings */
+.mq-settings-review > label { display: flex; flex-direction: column; gap: 7px; }
+.mq-settings-review > label > small { color: #6c7a75; font-size: 10px; line-height: 1.55; }
+.mq-review-link-status { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-top: 12px; }
+.mq-review-link-status > span { border-radius: 8px; background: #f2f5ef; padding: 8px 11px; color: #5f746f; font-size: 10px; line-height: 1.5; }
+.mq-review-link-status .mq-secondary-button { min-height: 36px; padding: 8px 12px; font-size: 10px; }
+
+/* Google review link settings */
+.mq-settings-review > label { display: flex; flex-direction: column; gap: 7px; }
+.mq-settings-review > label > small { color: #6c7a75; font-size: 10px; line-height: 1.55; }
+.mq-review-finder { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-top: 11px; }
+.mq-review-finder > span { flex: 1 1 220px; color: #6c7a75; font-size: 9.5px; line-height: 1.5; }
+.mq-review-link-status { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-top: 11px; }
+.mq-review-link-status > span { border-radius: 8px; background: #f2f5ef; padding: 8px 11px; color: #5f746f; font-size: 10px; line-height: 1.5; }
+.mq-review-link-status > span.is-ready { display: inline-flex; align-items: center; gap: 6px; background: #e7f3ee; color: #1e5a4e; font-weight: 700; }
+.mq-review-link-status > span.is-ready svg { width: 13px; height: 13px; }
+.mq-review-link-status .mq-secondary-button { min-height: 36px; padding: 8px 12px; font-size: 10px; }
+
+/* Google review QR and share tools */
+.mq-settings-review > label > small b { color: #2f5f57; }
+.mq-review-qr { display: flex; flex-wrap: wrap; align-items: center; gap: 14px 16px; margin-top: 14px; border: 1px solid #e3e8e0; border-radius: 12px; background: #fbfcf9; padding: 13px 14px; }
+.mq-review-qr__code { display: grid; flex: 0 0 auto; place-items: center; border: 1px solid #e3e8e0; border-radius: 10px; background: #fff; padding: 7px; line-height: 0; }
+.mq-review-qr__info { min-width: 0; flex: 1 1 220px; }
+.mq-review-qr__info > b { display: block; color: #163b3d; font-size: 11px; }
+.mq-review-qr__info > span { display: block; margin-top: 3px; color: #5f746f; font-size: 10px; line-height: 1.55; }
+.mq-review-qr__actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+.mq-review-qr__actions .mq-secondary-button { min-height: 36px; padding: 8px 12px; font-size: 10px; }

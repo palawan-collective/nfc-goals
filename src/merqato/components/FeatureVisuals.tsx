@@ -26,18 +26,18 @@ export function ReviewFeatureVisual() {
           </li>
           <li>
             <i>2</i>
-            <span><b>Find your business</b><small>Public listing and Reviews tab</small></span>
+            <span><b>Find your Google listing</b><small>Open the Reviews tab</small></span>
           </li>
           <li>
             <i>3</i>
-            <span><b>Tap a rating</b><small>Stars for Google, score for Booking</small></span>
+            <span><b>Tap your stars</b><small>Rate the visit from 1 to 5</small></span>
           </li>
           <li>
             <i>4</i>
             <span><b>Write and post</b><small>A few honest words is plenty</small></span>
           </li>
         </ol>
-        <span className="mq-fv-guide__cta">Open review page</span>
+        <span className="mq-fv-guide__cta">Open Google review page</span>
       </div>
 
       <div className="mq-fv-card mq-fv-private">
@@ -51,7 +51,7 @@ export function ReviewFeatureVisual() {
         <span className="mq-fv-private__cta">Send privately</span>
       </div>
 
-      <span className="mq-fv__pill"><Star /> Public + private</span>
+      <span className="mq-fv__pill"><Star /> Google + private</span>
     </div>
   );
 }

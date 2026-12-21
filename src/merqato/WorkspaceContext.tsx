@@ -9,6 +9,7 @@ import type {
   NewOrder, Order, OrderItem, Promotion, QrTag, RoomType, StaffInvitation, StaffMember, WorkspaceData,
 } from "./types";
 import { sampleProductById, sampleProductByName } from "./sampleLedger";
+import { normalizeGoogleReviewUrl } from "./googleReviews";
 import { makeId, slugify, uuid } from "./utils";
 
 const STORAGE_KEY = "merqato-one-demo-v2";
@@ -63,6 +64,18 @@ function readDemo(): WorkspaceData {
         // Replace those with the richer sample ledger so every panel reconciles.
         const outdatedDemo = parsed.business.id === demoBusinessId && (!Array.isArray(parsed.rooms) || !Array.isArray(parsed.inventory) || parsed.orders.length < 50);
         if (outdatedDemo) return createDemoData();
+        // Backfill the verified Cayo Coco Google Business Profile links for workspaces
+        // saved before the Google review guide existed (only when untouched by the owner).
+        const legacyCoco = parsed.business.id === demoBusinessId &&
+          !parsed.business.googleReviewUrl &&
+          parsed.business.googleMapsUrl === "https://www.google.com/maps/search/?api=1&query=Barangonan+Island+Linapacan+Palawan";
+        if (legacyCoco) {
+          const fresh = createDemoData().business!;
+          return {
+            ...parsed,
+            business: { ...parsed.business, googleReviewUrl: fresh.googleReviewUrl, googleMapsUrl: fresh.googleMapsUrl },
+          };
+        }
         return parsed;
       }
     }
@@ -218,13 +231,16 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
 
   const updateBusiness = useCallback(async (patch: Partial<Business>) => {
     if (!data.business) throw new Error("No business selected.");
+    const cleanPatch = typeof patch.googleReviewUrl === "string"
+      ? { ...patch, googleReviewUrl: normalizeGoogleReviewUrl(patch.googleReviewUrl) }
+      : patch;
     if (mode === "demo") {
-      setData((current) => ({ ...current, business: { ...current.business!, ...patch }, metrics: { ...current.metrics } }));
+      setData((current) => ({ ...current, business: { ...current.business!, ...cleanPatch }, metrics: { ...current.metrics } }));
       return;
     }
-    const updated = { ...data.business, ...patch };
+    const updated = { ...data.business, ...cleanPatch };
     await live.saveBusiness(updated);
-    if (patch.paymentMethods) await live.savePaymentMethods(updated.id, patch.paymentMethods);
+    if (cleanPatch.paymentMethods) await live.savePaymentMethods(updated.id, cleanPatch.paymentMethods);
     await loadLive();
   }, [data.business, loadLive, mode]);
 
