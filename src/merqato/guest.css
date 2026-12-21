@@ -145,45 +145,29 @@
 .mq-pay-card.is-selected { border-color: #d6a83e; background: linear-gradient(180deg, #fffdf8, #fdf9ee); box-shadow: 0 0 0 1px #d6a83e55, 0 18px 34px -22px #0d303440; }
 .mq-pay-card__select { display: flex; width: 100%; align-items: flex-start; gap: 12px; background: none; padding: 15px 14px; text-align: left; cursor: pointer; }
 .mq-pay-card__select:focus-visible { outline: 2px solid var(--guest-accent, #d6a83e); outline-offset: -2px; border-radius: 13px; }
-.mq-pay-card__tile { display: grid; width: 48px; height: 48px; flex: 0 0 auto; place-items: center; align-content: center; gap: 2px; border: 1px solid #e7e1d1; border-radius: 11px; background: linear-gradient(160deg, #fbf7ec, #f3edda); color: #1c4f47; }
-.mq-pay-card__tile > svg { width: 20px; height: 20px; }
-.mq-pay-card__tile > small { color: #8a7b52; font-size: 6.5px; font-weight: 800; letter-spacing: .05em; text-transform: uppercase; }
-.mq-pay-tile__wallets { display: flex; align-items: center; gap: 3px; }
-.mq-pay-tile__wallets b { display: grid; width: 15px; height: 15px; place-items: center; border-radius: 50%; color: #fff; font-size: 8px; font-weight: 800; }
-.mq-pay-tile__wallets b:first-child { background: #007dfe; }
-.mq-pay-tile__wallets b:nth-child(2) { background: #12b76a; }
-.mq-pay-tile__wallets svg { width: 14px; height: 14px; color: #1a2b6c; }
-.mq-pay-tile__paypal { font-size: 11px; font-weight: 800; letter-spacing: 0; }
-.mq-pay-tile__paypal b { color: #003087; font-style: italic; }
-.mq-pay-tile__paypal i { color: #009cde; font-style: italic; }
+.mq-pay-card__select--static { cursor: default; }
+.mq-pay-card__tile { display: grid; width: 52px; height: 52px; flex: 0 0 auto; place-items: center; align-content: center; gap: 3px; overflow: hidden; border: 1px solid #e7e1d1; border-radius: 12px; background: linear-gradient(160deg, #fbf7ec, #f3edda); color: #1c4f47; }
+.mq-pay-card__tile > svg { width: 22px; height: 22px; }
+.mq-pay-card__tile--img { display: block; border: 0; background: none; object-fit: contain; mix-blend-mode: multiply; }
+.mq-pay-tile-logo { width: 38px; height: auto; mix-blend-mode: multiply; }
+.mq-pay-tile-wallets { display: flex; flex-direction: column; align-items: center; gap: 3px; }
+.mq-pay-tile-wallets > span { display: flex; align-items: center; gap: 3px; }
+.mq-pay-tile-wallets img { height: 11px; width: auto; mix-blend-mode: multiply; }
+.mq-pay-tile-wallets .mq-pay-tile-wallets__app { height: 15px; width: 15px; }
 .mq-pay-card__body { display: flex; min-width: 0; flex: 1; flex-direction: column; align-items: flex-start; gap: 7px; }
 .mq-pay-card__title-row { display: flex; flex-wrap: wrap; align-items: center; gap: 7px; }
 .mq-pay-card__title { color: #163b3d; font-family: var(--guest-heading, "Playfair Display"), Georgia, serif; font-size: 13px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; }
 .mq-pay-badge { display: inline-flex; align-items: center; gap: 4px; border-radius: 999px; background: #e4efe6; padding: 3px 8px; color: #2f7a52; font-size: 7.5px; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; }
 .mq-pay-badge svg { width: 9px; height: 9px; stroke-width: 3; }
 .mq-pay-card__copy { color: #71807e; font-size: 10.5px; line-height: 1.55; }
-.mq-pay-marks { display: flex; flex-wrap: wrap; gap: 6px; }
-.mq-pay-mark { display: inline-flex; align-items: center; gap: 2px; border: 1px solid #e6e9f2; border-radius: 6px; background: #f4f6fb; padding: 3px 7px; font-size: 8.5px; font-weight: 800; line-height: 1; }
-.mq-pay-mark--qrph { border-color: #d5dcf3; background: #eef2fb; color: #1a2b6c; }
-.mq-pay-mark--gcash { border-color: #cfe4fe; background: #e8f2fe; color: #007dfe; }
-.mq-pay-mark--maya { border-color: #c9ecd9; background: #e6f7ee; color: #12905c; font-style: normal; }
-.mq-pay-mark--paypal { border-color: #d3e0f7; background: #eef3fc; font-style: italic; }
-.mq-pay-mark--paypal b { color: #003087; font-style: italic; }
-.mq-pay-mark--paypal i { color: #009cde; font-style: italic; }
-.mq-pay-mark--visa { border-color: #d5dcf3; background: #eef2fb; color: #1a1f71; font-style: italic; letter-spacing: .04em; }
-.mq-pay-mark--mastercard { border-color: #eee4da; background: #faf6f1; padding: 2px 5px; }
+.mq-pay-marks { display: flex; flex-wrap: wrap; align-items: center; gap: 9px; }
+.mq-pay-mark { height: 19px; width: auto; mix-blend-mode: multiply; }
 .mq-pay-card__tag { align-self: flex-start; border-radius: 999px; background: #f9edd7; padding: 4px 9px; color: #a36a18; font-size: 8px; font-weight: 800; }
-.mq-pay-card__check { display: grid; width: 20px; height: 20px; flex: 0 0 auto; place-items: center; align-self: center; border: 1.5px solid #d4dbd4; border-radius: 50%; color: transparent; transition: background .3s, border-color .3s, color .3s; }
-.mq-pay-card__check.is-on { border-color: #2f7a52; background: #2f7a52; color: #fff; }
-.mq-pay-card__check svg { width: 11px; height: 11px; stroke-width: 3; }
 .mq-pay-card__details { border-top: 1px dashed #e6dfcf; background: #fbfaf5; padding: 14px; }
 .mq-pay-method + .mq-pay-method { margin-top: 13px; border-top: 1px solid #edf0ed; padding-top: 12px; }
 .mq-pay-method__name { display: block; margin-bottom: 4px; color: #163b3d; font-size: 11px; }
 .mq-pay-method > p { margin: 0 0 8px; color: #71807e; font-size: 10px; line-height: 1.6; }
 .mq-pay-fallback { margin: 0; color: #71807e; font-size: 10px; line-height: 1.65; }
-.mq-pay-amount { display: flex; align-items: center; justify-content: space-between; margin-top: 16px; border: 1px solid #e7e1d1; border-radius: 12px; background: #fffdf7; padding: 13px 16px; }
-.mq-pay-amount span { color: #71807e; font-size: 9px; font-weight: 800; letter-spacing: .12em; text-transform: uppercase; }
-.mq-pay-amount strong { color: #163b3d; font-family: var(--guest-heading, "Playfair Display"), Georgia, serif; font-size: 22px; }
 .mq-pay-proceed { display: flex; width: 100%; align-items: center; justify-content: center; gap: 8px; margin-top: 16px; border: 0; border-radius: 999px; background: linear-gradient(180deg, #1c4f47, #123b36); padding: 15px 18px; color: #fff; font-size: 12px; font-weight: 800; letter-spacing: .12em; text-transform: uppercase; box-shadow: 0 0 0 2px #d6a83e4d, 0 16px 30px -14px #123b3699; cursor: pointer; transition: transform .35s, box-shadow .35s; }
 .mq-pay-proceed:hover { transform: translateY(-2px); box-shadow: 0 0 0 2px #d6a83e80, 0 22px 38px -14px #123b36b3; }
 .mq-pay-proceed:focus-visible { outline: 2px solid var(--guest-accent, #d6a83e); outline-offset: 3px; }

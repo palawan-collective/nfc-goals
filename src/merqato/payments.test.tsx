@@ -136,4 +136,24 @@ describe("MerQato payment destination setup", () => {
     expect(screen.queryByRole("heading", { name: "Maya" })).not.toBeInTheDocument();
     expect(screen.queryByText(/Demo placeholder only/)).not.toBeInTheDocument();
   }, 15000);
+
+  it("presents the Cayo Coco payments page as a visual showcase with the real brand logos", async () => {
+    render(<MemoryRouter initialEntries={["/g/cayo-coco-island-glamping/payments?demo=1"]}>
+      <WorkspaceProvider>
+        <Routes>
+          <Route path="/g/:slug/*" element={<GuestPage />} />
+        </Routes>
+      </WorkspaceProvider>
+    </MemoryRouter>);
+
+    expect(await screen.findByRole("heading", { name: "Choose how to pay" })).toBeInTheDocument();
+    // Visual showcase: fixed sample total, no interactive payment chooser
+    expect(screen.getByRole("button", { name: /Proceed to pay ₱1,240/ })).toBeInTheDocument();
+    expect(screen.queryByRole("radio")).not.toBeInTheDocument();
+    expect(screen.queryByText(/Demo placeholder only/)).not.toBeInTheDocument();
+    // The real brand logos are shown (QR Ph, GCash, Maya acceptance marks)
+    expect(screen.getByAltText("QR Ph")).toBeInTheDocument();
+    expect(screen.getByAltText("GCash")).toBeInTheDocument();
+    expect(screen.getByAltText("Maya")).toBeInTheDocument();
+  }, 15000);
 });
