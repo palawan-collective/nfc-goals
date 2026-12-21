@@ -1,0 +1,17 @@
+# MerQato One
+
+MerQato One is a multi-business platform for Palawan resorts, hotels, restaurants, cafés, tours and service businesses.
+
+## Platform
+- One owner account can manage multiple isolated business workspaces.
+- Each business has a permanent guest address at go.merqato.digital/{slug}.
+- Guests can browse menus, request bookings, view payment instructions and leave private feedback without creating an account.
+- Owners can manage menus, orders, bookings, promotions, QR/NFC displays, payments, reports and staff access.
+
+## Public links
+- [Platform home](https://merqato.digital/): platform overview and business templates
+- [Get started](https://merqato.digital/onboarding): create a business workspace
+- [Owner dashboard](https://merqato.digital/dashboard): secure workspace access
+
+## Contact
+Email: hello@merqato.digital

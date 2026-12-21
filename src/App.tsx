@@ -1,0 +1,101 @@
+import { lazy, Suspense, useEffect, useLayoutEffect } from "react";
+import { BrowserRouter, Route, Routes, useLocation } from "react-router-dom";
+import { Toaster as Sonner } from "@/components/ui/sonner";
+import { Toaster } from "@/components/ui/toaster";
+import { TooltipProvider } from "@/components/ui/tooltip";
+import { ThemeProvider } from "@/lib/theme-provider";
+import { WorkspaceProvider } from "./merqato/WorkspaceContext";
+
+const MerqatoHome = lazy(() => import("./merqato/pages/MerqatoHome"));
+const GuestPage = lazy(() => import("./merqato/pages/GuestPage"));
+const DashboardPage = lazy(() => import("./merqato/pages/DashboardPage"));
+const OnboardingPage = lazy(() => import("./merqato/pages/OnboardingPage"));
+const MasterAdminPage = lazy(() => import("./merqato/pages/MasterAdminPage"));
+const NotFound = lazy(() => import("./merqato/pages/NotFound"));
+
+function isGoHost(hostname = window.location.hostname) {
+  return hostname === "go.merqato.digital" || hostname.endsWith(".go.merqato.digital");
+}
+
+function RouteScrollReset() {
+  const { pathname, search } = useLocation();
+  useLayoutEffect(() => {
+    window.scrollTo({ top: 0, left: 0, behavior: "instant" });
+  }, [pathname, search]);
+  return null;
+}
+
+function SearchMeta() {
+  const { pathname } = useLocation();
+  useEffect(() => {
+    const host = isGoHost() ? "go.merqato.digital" : "merqato.digital";
+    const url = `https://${host}` + (pathname === "/" ? "/" : pathname.replace(/\/+$/, ""));
+    const section = pathname.startsWith("/dashboard")
+      ? "Owner dashboard"
+      : pathname === "/onboarding"
+        ? "Get started"
+        : pathname.startsWith("/g/") || isGoHost()
+          ? "Guest experience"
+          : pathname === "/master-admin"
+            ? "Platform administration"
+            : "Your business, in your control";
+    document.title = `MerQato One | ${section}`;
+    const ogTitle = document.head.querySelector<HTMLMetaElement>('meta[property="og:title"]');
+    if (ogTitle) ogTitle.content = document.title;
+    let canonical = document.head.querySelector<HTMLLinkElement>('link[rel="canonical"]');
+    if (!canonical) {
+      canonical = document.createElement("link");
+      canonical.rel = "canonical";
+      document.head.appendChild(canonical);
+    }
+    canonical.href = url;
+    const social = document.head.querySelector<HTMLMetaElement>('meta[property="og:url"]');
+    if (social) social.content = url;
+  }, [pathname]);
+  return null;
+}
+
+function AppContent() {
+  const goHost = isGoHost();
+  return (
+    <div className="min-h-screen flex flex-col mq-app-main">
+      <WorkspaceProvider>
+        <main className="flex-1">
+          <Suspense fallback={<div className="route-loading" role="status">Loading MerQato One…</div>}>
+            <Routes>
+              {goHost ? (
+                <Route path="/:slug/*" element={<GuestPage />} />
+              ) : (
+                <>
+                  <Route path="/" element={<MerqatoHome />} />
+                  <Route path="/merqato" element={<MerqatoHome />} />
+                  <Route path="/onboarding" element={<OnboardingPage />} />
+                  <Route path="/dashboard/*" element={<DashboardPage />} />
+                  <Route path="/master-admin" element={<MasterAdminPage />} />
+                  <Route path="/g/:slug/*" element={<GuestPage />} />
+                </>
+              )}
+              <Route path="*" element={<NotFound />} />
+            </Routes>
+          </Suspense>
+        </main>
+      </WorkspaceProvider>
+    </div>
+  );
+}
+
+const App = () => (
+  <ThemeProvider>
+    <TooltipProvider>
+      <Toaster />
+      <Sonner />
+      <BrowserRouter>
+        <RouteScrollReset />
+        <SearchMeta />
+        <AppContent />
+      </BrowserRouter>
+    </TooltipProvider>
+  </ThemeProvider>
+);
+
+export default App;
