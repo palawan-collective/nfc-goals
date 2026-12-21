@@ -1,132 +1,173 @@
 # MerQato One
 
-MerQato One is a multi-tenant business platform for Palawan resorts, hotels,
-restaurants, cafés, tours and service businesses. One link per business gives
-guests the menu, bookings, payments, guest services and feedback, and gives
-the owner one dashboard.
+MerQato One is a multi-tenant guest-experience and business-workspace platform for Palawan resorts, hotels, restaurants, cafés, tours and service businesses. A React single-page app and same-origin Cloudflare Worker API ship together as one Worker deployment.
 
-The site, guest pages and API are served from one Cloudflare Worker with
-static assets, so the frontend and ` /api` are same-origin.
+The first live account is **Cayo Coco Island Glamping** on Barangonan Island, Linapacan, Palawan. Its guest hub uses the resort's real logo, photography, rooms, dining, services, contacts and Booking.com rating taken from the official resort site (`https://cayococoisland.com/`) and the supplied Booking.com listing details. Booking, order, feedback, loyalty and scan activity shown in the build workspace is clearly labelled sample data.
 
 ## Tech stack
 
 | Layer | Technology |
 | --- | --- |
-| Frontend | React 18 + TypeScript + Vite, React Router |
-| Styling | Tailwind CSS (shadcn/ui primitives in `src/components/ui`) |
-| Backend | Cloudflare Workers (`worker/src`) |
-| Database | Cloudflare D1 (SQLite), schema in `worker/migrations` |
-| File storage | Cloudflare R2 binding `FILES` (declared, not used yet — images are URLs for now) |
-| Auth | Email/password accounts, PBKDF2-hashed passwords, `HttpOnly` cookie sessions (D1 `sessions` table) |
-| Tests | Vitest + Testing Library (frontend/demo flows) |
+| Front-end | React 18.3 + TypeScript 5.8 |
+| Build tool | Vite 5 with SWC React plugin |
+| Routing | react-router-dom 6 |
+| Styling | Tailwind CSS 3.4, PostCSS, custom CSS layers in `src/merqato/*.css` |
+| UI and icons | Radix UI primitives, shadcn conventions, Lucide React |
+| Charts | Custom inline SVG charts (`DashboardVisuals.tsx`) with no chart runtime dependency in the owner workspace |
+| Notifications | Sonner |
+| API and hosting | Cloudflare Workers + static assets, Wrangler 4 |
+| Data | Cloudflare D1 (SQLite) and R2 object storage |
+| Tests | Vitest 3, jsdom, Testing Library, jest-dom |
+| Lint | ESLint 9 + TypeScript ESLint |
 
-Requires Node.js 22 (see `.nvmrc`).
-
-## Repository layout
+## Code tree
 
 ```
-src/
-  App.tsx                  Routes (main host + go.merqato.digital guest host)
-  main.tsx                 Entry point, global CSS
-  merqato/
-    WorkspaceContext.tsx   Single state layer: demo mode (mock) or live API mode
-    live.ts                Typed client for every /api endpoint
-    demo.ts                Mock/demo dataset used when ?demo=1
-    types.ts, utils.ts, payments.ts, dashboardData.ts
-    components/            Dashboard managers, visuals, payment editor, brand
-    pages/                 MerqatoHome, GuestPage, DashboardPage,
-                           OnboardingPage, MasterAdminPage, NotFound
-  components/ui/           shadcn/ui primitives (mostly unused by the app UI)
-  hooks/, lib/             Toast hook, theme provider, cn() helper
-  test/                    Vitest setup
-worker/
-  src/index.ts             Worker router: auth + all /api/* endpoints
-  src/lib.ts               D1 helpers, session cookies, mappers, permissions
-  migrations/0001_init.sql D1 schema (users, businesses, members, orders, ...)
-public/                    Static assets (images, robots.txt, sitemap.xml)
-docs/API.md                Endpoint map
-wrangler.toml              Worker + D1 + R2 + assets configuration
+merqato-one/
+|-- index.html                  Page shell, fonts, SEO/OG metadata, favicon
+|-- package.json                Scripts and dependencies
+|-- vite.config.ts              Vite dev server on :8080, /api proxy to Worker :8787
+|-- vitest.config.ts            jsdom test config (url http://localhost:3000)
+|-- wrangler.toml               Worker, static assets, D1, R2, x.merqato.digital route
+|-- .dev.vars.example           Non-secret local Worker variables example
+|-- worker/
+|   |-- src/index.ts            Worker fetch handler: /api routes, static assets fallback
+|   |-- src/lib.ts              Session, auth, D1 and API helpers
+|   `-- migrations/0001_init.sql D1 schema
+|-- public/
+|   |-- favicon.png, apple-touch-icon.png, robots.txt, sitemap.xml, llms.txt
+|   `-- images/
+|       |-- brand/              Palawan Collective platform marks
+|       |-- cayo-coco/          Official Cayo Coco logo and resort photography
+|       `-- merqato/            Generic template photography
+|-- src/
+|   |-- App.tsx                 Route table
+|   |-- main.tsx                Entry + CSS imports
+|   |-- test/setup.ts           Storage polyfill and matchMedia mock
+|   `-- merqato/
+|       |-- buildMode.ts        BUILD_OPEN_ACCESS switch (browser-local build mode)
+|       |-- cayoCoco.ts         Real Cayo Coco content: rooms, services, rating, transport
+|       |-- businessTime.ts     UTC+8 Palawan business-day keys, bounds and labels
+|       |-- demo.ts             Demo workspace data (Cayo Coco account + templates)
+|       |-- sampleLedger.ts     Deterministic 90-day sample orders, scans, rooms, stock
+|       |-- WorkspaceContext.tsx Demo/live workspace state, browser-local storage, actions
+|       |-- live.ts             Worker API client
+|       |-- payments.ts         Payment method definitions and validation
+|       |-- types.ts            Shared domain types
+|       |-- dashboardData.ts    Analytics selectors, CSV and Excel workbook builders
+|       |-- utils.ts            Slugs, URLs, formatting, demo helpers
+|       |-- *.css               merqato, guest, dashboard, admin, responsive layers
+|       |-- *.test.ts(x)        Unit and journey tests
+|       |-- components/
+|       |   |-- Brand.tsx, Showcase.tsx, marketing sections and guest hub views
+|       |   |-- DashboardVisuals.tsx     SVG chart, metric, donut, progress, table primitives
+|       |   |-- DashboardAnalytics.tsx   Overview/report panels, range tabs, export helpers
+|       |   |-- DashboardOverview.tsx    Overview page and digital hub manager
+|       |   |-- DashboardManagers.tsx    Menu, orders (+ front-desk charge), bookings, inquiries
+|       |   |-- DashboardManagersMore.tsx Payments/ledger, Wi-Fi, promotions, feedback,
+|       |   |                             QR/NFC, reports, staff, settings, rooms, stock
+|       |   `-- DashboardSections.tsx    Dashboard section router
+|       `-- pages/
+|           |-- MerqatoHome.tsx       Platform marketing page
+|           |-- OnboardingPage.tsx    Template-based business setup
+|           |-- GuestPage.tsx         Guest hub (home, menu, book, payments, Wi-Fi, rewards, feedback, contact)
+|           |-- DashboardPage.tsx     Owner workspace
+|           |-- MasterAdminPage.tsx   Platform administration
+|           `-- NotFound.tsx
+`-- roadmap.md
 ```
-
-## Local development (mock / demo data)
-
-There are two ways to run the app locally — no production logins or secrets
-are needed for either:
-
-1. **Demo mode (all mock data, no backend needed)**
-   Open <http://localhost:8080/?demo=1> (or `/dashboard?demo=1`,
-   `/g/island-escape?demo=1`). Data comes from `src/merqato/demo.ts` and is
-   kept in browser `localStorage`. Nothing is sent to a server.
-
-2. **Live mode (local Worker + local D1 simulation)**
-   This exercises the real API endpoints against a throwaway local database:
-
-   ```sh
-   npm install
-   cp .dev.vars.example .dev.vars   # local-only vars, gitignored
-
-   # 1. Create the local database tables (once)
-   npm run db:migrate
-
-   # 2. Terminal A — Worker API on port 8787
-   npm run dev:worker
-
-   # 3. Terminal B — Vite app on port 8080 (proxies /api to the Worker)
-   npm run dev
-   ```
-
-   Then open <http://localhost:8080>. Create a test account on the sign-in
-   page, onboard a business, publish it, and visit `/g/{slug}`. The local
-   database lives in `.wrangler/state/` and can be deleted any time to reset.
 
 ## Routes
 
-- `/` — platform marketing site
-- `/onboarding` — template-based business creation
-- `/dashboard` — owner/staff workspace (sections: hub, menu, orders,
-  bookings, inquiries, payments, wifi, promotions, feedback, tags,
-  reports, staff, settings)
-- `/master-admin` — platform administration
-- `/g/{slug}` — guest destination on the main host
-- `go.merqato.digital/{slug}` — permanent guest destination (QR/NFC)
+| Path | Purpose |
+| --- | --- |
+| `/` | Platform marketing page with device showcase, animated feature previews, flip-card “How it works” steps and templates |
+| `/onboarding` | Create a business workspace from a template |
+| `/dashboard/*` | Owner/staff workspace: overview, hub, menu & catalog, stock & supplies, orders, bookings, rooms & rates, inquiries, payments, Wi-Fi, promotions, feedback/loyalty, QR/NFC tags, reports, staff, settings |
+| `/g/:slug` | Public guest hub; Cayo Coco account: `/g/cayo-coco-island-glamping` |
+| `/master-admin` | Platform-wide administration |
 
-See [docs/API.md](docs/API.md) for the full endpoint list.
+Guest hub sub-routes are `menu`, `book`, `payments`, `wifi`, `rewards`, `feedback` and `contact`. On `go.merqato.digital` the same hub is served at `/:slug`.
+
+## Build-stage access
+
+`src/merqato/buildMode.ts` sets `BUILD_OPEN_ACCESS = true`. While true:
+
+- The app opens directly into the browser-local workspace on the Cayo Coco account.
+- No sign-in or live API call is required for the UI.
+- Workspace edits persist in `localStorage` under `merqato-one-demo-v2`.
+- The Worker API and its authentication remain intact; the build UI simply does not call them.
+
+Set `BUILD_OPEN_ACCESS = false` to restore live sign-in and D1-backed workspaces.
+
+## Owner workspace data model and analytics
+
+- **One source of truth.** Orders carry line items with unit price, optional sample unit cost/category, payment method, payment status, order status, channel, room and refund fields. Payment ledger rows, KPIs, charts and exports are derived from those orders rather than stored twice.
+- **Shared selector layer.** `dashboardData.ts` resolves the selected period (7/30/90 days), previous-period comparisons, revenue/profit series, category/product performance, room occupancy/ADR/RevPAR, guest repeat rates, stock value/restock suggestions and booking patterns. Every dashboard view and export reads the same selectors, so changing the date range recomputes all panels.
+- **Palawan business time.** Reporting groups dates in UTC+8 using `businessTime.ts`; UTC timestamps near midnight are attributed to the correct local business day.
+- **Working CRUD in build mode.** `WorkspaceContext.tsx` exposes `markOrderPaid`, `refundOrder`, `recordCharge` (front-desk charge with multiple lines), `saveRoomType` and `saveInventoryItem`, each with validation and browser-local persistence under `merqato-one-demo-v2`. Stored workspaces from earlier builds are replaced with the current sample dataset when rooms, stock or the sample order history are missing.
+- **Exports.** Orders, bookings, payments, rooms, stock and analytics panels export CSV. Reports also build a multi-sheet Excel 2003 XML workbook (`Summary`, `Daily sales`, `Transactions`, `Products`, `Guests`, `Bookings`, `Rooms`, `Inventory`, recent scans) with no extra dependency.
+- **Rooms & Rates and Stock & Supplies** are first-class dashboard sections, feeding overview occupancy, stock alerts and restock suggestions.
+- **Sample provenance.** For the Cayo Coco account, room types, unit counts, nightly rates/costs, stock items, prices/costs, orders, payments, bookings, scans, loyalty and feedback are deterministic sample data anchored to the current date. Real resort identity, menu, services, contacts, Wi-Fi network name and imagery remain the official Cayo Coco content; sample transactions and sample feedback are labelled as sample throughout the UI.
+
+## Local development
+
+```sh
+npm install
+npm run db:migrate        # local D1 schema (only needed for Worker API work)
+npm run dev:worker        # Worker + local D1/R2 on http://127.0.0.1:8787
+npm run dev               # Vite app on http://127.0.0.1:8080 (proxies /api)
+```
+
+To bind Vite to loopback only, run `npm run dev -- --host 127.0.0.1 --port 5173 --strictPort`.
 
 ## Verification
 
 ```sh
 npm run typecheck
-npm run lint
 npm test
 npm run build
-npx wrangler deploy --dry-run   # needs dist/ from the build above
+npx wrangler deploy --dry-run
 ```
 
-CI (`.github/workflows/ci.yml`) runs the same checks on every push/PR.
+Current baseline: typecheck passes, 7 test files / 26 tests pass, production build succeeds.
 
-## Production
+## Production deployment
 
-1. Create a D1 database named `merqato-one` and an R2 bucket named
-   `merqato-one-files`.
-2. Replace `REPLACE_WITH_D1_DATABASE_ID` in `wrangler.toml` with the D1 id.
-3. Build, migrate the remote database, then deploy:
+`wrangler.toml` is configured for:
 
-   ```sh
-   npm run build
-   npx wrangler d1 migrations apply merqato-one --remote
-   npx wrangler deploy
-   ```
+- Worker `merqato-one`
+- D1 database `merqato-one` (`cefb7f65-0124-443a-b31c-bb17b4cb16c7`)
+- R2 bucket `merqato-one-files`
+- Custom domain `x.merqato.digital` (`workers_dev = true`)
+- Static assets from `./dist`, SPA fallback, Worker first on `/api/*`
 
-4. Point the production hostnames at the Worker and configure
-   `go.merqato.digital` for guest destinations.
+```sh
+npm run deploy
+npx wrangler d1 migrations apply merqato-one --remote
+```
 
-Do not deploy before applying migrations — the API expects the tables.
+Set `MASTER_ADMIN_EMAILS` as a comma-separated list in the Worker environment (or a secret) when admin access is needed. Never commit API keys, `.dev.vars`, or customer data.
 
-## Notes
+## Integration status
 
-- The API checks workspace membership server-side for every owner mutation.
-- Public guest endpoints only serve published businesses.
-- Manual payments are never auto-confirmed: a submitted reference moves an
-  order to `pending_verification` for staff to check.
-- Keep secrets in Cloudflare Worker secrets / `.dev.vars` (gitignored),
-  never in the browser bundle or Git.
+| Item | Status |
+| --- | --- |
+| Cayo Coco guest hub content, logo and images | Done (official resort website + supplied Booking logo) |
+| Cayo Coco owner dashboard (analytics, reports, rooms, stock, payments ledger) | Done with deterministic sample transactional data; dates, costs, rates and stock are sample |
+| Cayo Coco booking/order/feedback/content persistence | Browser-local sample workspace only while `BUILD_OPEN_ACCESS = true` |
+| Worker API routes, auth, D1 schema | Implemented and covered by local API tests |
+| Remote D1 | Schema migrated; no live business row seeded yet |
+| R2 bucket | Configured in `wrangler.toml`; not used by build-stage UI |
+| `MASTER_ADMIN_EMAILS` | Empty; set before using live master admin |
+| Live sign-in | Implemented; bypassed while build mode is on |
+| Cayo Coco Booking.com public review text | Not imported; only supplied score, category scores and reviewer names are shown |
+| Wi-Fi password | Not published; hub shows "Ask reception" for Starlink Wi-Fi |
+
+## Data notes
+
+- Real resort facts come from `cayococoisland.com` and the Booking.com listing details: location, contacts, rooms, included meals, restaurant/bar/spa/tours, prices published by the resort, transfer guidance and guest rating.
+- Only priced menu items are individually orderable (extra breakfast at PHP 300 each, with one complimentary breakfast included). Included full-board meals and bar drinks are displayed as included or "Ask at the bar" and cannot be ordered.
+- Promotions, rewards, bookings, orders, feedback and loyalty entries are sample workspace data, with sample feedback explicitly labelled.
+- The platform header/marketing page keep Palawan Collective branding and generic sample imagery; Cayo Coco's logo, photography and copy appear only inside the Cayo Coco account (its guest hub and owner workspace).
+- Platform feature-card visuals live in `public/images/merqato/features/` and are built only from generic platform sample assets. Marketing motion (scroll reveal, ambient image drift, hover sheen/spotlight, template reveals, and 3D flip cards for the three “How it works” steps with animated UI previews on the back) is CSS-driven and disabled under `prefers-reduced-motion`; on desktop the steps flip on hover, on touch devices on tap, and via keyboard Enter/Space.

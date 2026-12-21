@@ -1,7 +1,7 @@
 import { useState, type FormEvent, type ReactNode } from "react";
 import { Link, useLocation } from "react-router-dom";
 import {
-  BarChart3, Bell, CalendarDays, ChevronDown, CircleAlert, LayoutDashboard,
+  BarChart3, BedDouble, Bell, Boxes, CalendarDays, ChevronDown, CircleAlert, LayoutDashboard,
   LogOut, Menu, MessageSquareText, QrCode, Settings, ShoppingBag, Star, Store,
   UserRound, Users, WalletCards, Wifi, X,
 } from "lucide-react";
@@ -9,14 +9,17 @@ import { useWorkspace } from "../WorkspaceContext";
 import { BusinessMark, MerqatoLogo, PalmMark } from "../components/Brand";
 import DashboardSections from "../components/DashboardSections";
 import { withDemo } from "../utils";
+import { BUILD_OPEN_ACCESS } from "../buildMode";
 import * as live from "../live";
 
 const nav = [
   { label: "Overview", path: "/dashboard", icon: LayoutDashboard },
   { label: "My Digital Hub", path: "/dashboard/hub", icon: QrCode },
   { label: "Menu & Catalog", path: "/dashboard/menu", icon: Menu },
+  { label: "Stock & Supplies", path: "/dashboard/inventory", icon: Boxes },
   { label: "Orders", path: "/dashboard/orders", icon: ShoppingBag },
   { label: "Bookings", path: "/dashboard/bookings", icon: CalendarDays },
+  { label: "Rooms & Rates", path: "/dashboard/rooms", icon: BedDouble },
   { label: "Inquiries", path: "/dashboard/inquiries", icon: MessageSquareText },
   { label: "Payments", path: "/dashboard/payments", icon: WalletCards },
   { label: "Guest Wi-Fi", path: "/dashboard/wifi", icon: Wifi },
@@ -80,7 +83,7 @@ export default function DashboardPage() {
   if (state === "loading") return <div className="mq-dashboard-loading" role="status"><MerqatoLogo /><span className="mq-modern-loading-spinner" aria-hidden="true" /><p>Loading your workspace…</p></div>;
   if (state === "error") return <div className="mq-dashboard-loading" role="alert"><CircleAlert /><h1>We couldn’t load the dashboard</h1><p>{error}</p><button className="mq-secondary-button" onClick={() => window.location.reload()}>Try again</button></div>;
   if (state === "onboarding" || (authenticated && !data.business)) {
-    return <div className="mq-dashboard-loading"><Store /><h1>Let’s create your digital home</h1><p>Your account is ready. Set up your first MerQato One business to continue.</p><Link className="mq-primary-button" to="/onboarding">Create a business</Link>{mode === "demo" && <button onClick={startLive}>Use live sign in</button>}</div>;
+    return <div className="mq-dashboard-loading"><Store /><h1>Let’s create your digital home</h1><p>Your account is ready. Set up your first MerQato One business to continue.</p><Link className="mq-primary-button" to="/onboarding">Create a business</Link>{mode === "demo" && !BUILD_OPEN_ACCESS && <button onClick={startLive}>Use live sign in</button>}</div>;
   }
   if (!authenticated && mode === "live") return <div className="mq-dashboard-loading"><UserRound /><h1>Sign in required</h1><Link to="/dashboard">Go to sign in</Link></div>;
   return <DashboardShell />;
@@ -116,13 +119,13 @@ function DashboardShell() {
     {mobileOpen && <button className="mq-dashboard-scrim" aria-label="Close navigation" onClick={() => setMobileOpen(false)} />}
     <aside className={`mq-dashboard-sidebar ${mobileOpen ? "is-open" : ""}`}>
       <div className="mq-dashboard-sidebar__top"><Link to={link("/dashboard")}><MerqatoLogo light /></Link><button onClick={() => setMobileOpen(false)} aria-label="Close menu"><X /></button></div>
-      <div className="mq-business-switcher"><BusinessMark image={business.heroImageUrl} name={business.name} /><div><strong>{business.name}</strong><select aria-label="Switch business" value={business.id} onChange={(event) => selectBusiness(event.target.value)}>{ownerBusinesses.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}{!ownerBusinesses.length && <option value={business.id}>{business.name}</option>}</select></div><ChevronDown /></div><Link to={link("/onboarding")} className="mq-new-business-link">+ New business</Link>
+      <div className="mq-business-switcher"><BusinessMark image={business.logoUrl || business.heroImageUrl} name={business.name} /><div><strong>{business.name}</strong><select aria-label="Switch business" value={business.id} onChange={(event) => selectBusiness(event.target.value)}>{ownerBusinesses.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}{!ownerBusinesses.length && <option value={business.id}>{business.name}</option>}</select></div><ChevronDown /></div><Link to={link("/onboarding")} className="mq-new-business-link">+ New business</Link>
       <nav className="mq-dashboard-nav" aria-label="Owner dashboard">{nav.map(({ label, path, icon: Icon }) => <Link key={path} to={link(path)} className={current.path === path ? "is-active" : ""} onClick={() => setMobileOpen(false)}><Icon /><span>{label}</span>{label === "Orders" && data.orders.filter((order) => order.orderStatus === "pending").length > 0 && <i>{data.orders.filter((order) => order.orderStatus === "pending").length}</i>}</Link>)}</nav>
-      <div className="mq-sidebar-bottom"><Link to={link(`/g/${business.slug}`)} target="_blank"><Store /> View guest hub <span>↗</span></Link><button onClick={async () => { if (demo) startLive(); else await signOut(); }}><LogOut /> {demo ? "Exit demo" : "Sign out"}</button></div>
+      <div className="mq-sidebar-bottom"><Link to={link(`/g/${business.slug}`)} target="_blank"><Store /> View guest hub <span>↗</span></Link>{!BUILD_OPEN_ACCESS && <button onClick={async () => { if (demo) startLive(); else await signOut(); }}><LogOut /> {demo ? "Exit demo" : "Sign out"}</button>}</div>
     </aside>
     <div className="mq-dashboard-main">
-      <header className="mq-dashboard-topbar"><button className="mq-dashboard-menu" onClick={() => setMobileOpen(true)} aria-label="Open navigation"><Menu /></button><div className="mq-dashboard-topbar__business"><BusinessMark image={business.heroImageUrl} name={business.name} /><div><strong>{business.name} <span className={business.published ? "mq-published" : "mq-draft"}>{business.published ? "Published" : "Draft"}</span></strong><small>{business.category} · {business.location}</small></div></div><div className="mq-dashboard-topbar__actions"><Link to={link("/dashboard/reports")} className="mq-dashboard-report-shortcut"><BarChart3 /><span>View reports</span></Link><div className="mq-popover-wrap"><button className="mq-icon-button" onClick={() => setNotificationsOpen((open) => !open)} aria-label="Notifications"><Bell />{recent.length > 0 && <i />}</button>{notificationsOpen && <div className="mq-popover mq-notifications"><strong>Recent activity</strong>{recent.map((item) => <div key={item.id}><span /><p><b>{item.title}</b><small>{item.note}</small></p><time>{new Date(item.time).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}</time></div>)}</div>}</div><div className="mq-popover-wrap"><button className="mq-avatar-button" onClick={() => setProfileOpen((open) => !open)}><BusinessMark image={business.heroImageUrl} name="Owner" /><ChevronDown /></button>{profileOpen && <div className="mq-popover mq-profile-menu"><strong>{business.name}</strong><span>{demo ? "Demo workspace" : "Authorized staff workspace"}</span><Link to={link("/dashboard/settings")}>Workspace settings</Link>{demo ? <button onClick={startLive}>Use live sign in</button> : <button onClick={() => void signOut()}>Sign out</button>}</div>}</div></div></header>
-      <main className="mq-dashboard-content"><div className="mq-dashboard-content__heading"><div><p className="mq-eyebrow">MERQATO ONE / {current.label.toUpperCase()}</p><h1>{current.label}</h1></div><Link to={link(`/g/${business.slug}`)} target="_blank" className="mq-secondary-button">View live guest page <span>↗</span></Link></div><DashboardSections section={section} /></main>
+      <header className="mq-dashboard-topbar"><button className="mq-dashboard-menu" onClick={() => setMobileOpen(true)} aria-label="Open navigation"><Menu /></button><div className="mq-dashboard-topbar__business"><BusinessMark image={business.logoUrl || business.heroImageUrl} name={business.name} /><div><strong>{business.name} <span className={business.published ? "mq-published" : "mq-draft"}>{business.published ? "Published" : "Draft"}</span></strong><small>{business.category} · {business.location}</small></div></div><div className="mq-dashboard-topbar__actions"><Link to={link("/dashboard/reports")} className="mq-dashboard-report-shortcut"><BarChart3 /><span>View reports</span></Link><div className="mq-popover-wrap"><button className="mq-icon-button" onClick={() => setNotificationsOpen((open) => !open)} aria-label="Notifications"><Bell />{recent.length > 0 && <i />}</button>{notificationsOpen && <div className="mq-popover mq-notifications"><strong>Recent activity</strong>{recent.map((item) => <div key={item.id}><span /><p><b>{item.title}</b><small>{item.note}</small></p><time>{new Date(item.time).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}</time></div>)}</div>}</div><div className="mq-popover-wrap"><button className="mq-avatar-button" onClick={() => setProfileOpen((open) => !open)}><BusinessMark image={business.logoUrl || business.heroImageUrl} name="Owner" /><ChevronDown /></button>{profileOpen && <div className="mq-popover mq-profile-menu"><strong>{business.name}</strong><span>{BUILD_OPEN_ACCESS ? "Build workspace" : demo ? "Demo workspace" : "Authorized staff workspace"}</span><Link to={link("/dashboard/settings")}>Workspace settings</Link>{!BUILD_OPEN_ACCESS && (demo ? <button onClick={startLive}>Use live sign in</button> : <button onClick={() => void signOut()}>Sign out</button>)}</div>}</div></div></header>
+      <main className="mq-dashboard-content"><div className="mq-dashboard-content__heading"><div><p className="mq-eyebrow">OWNER WORKSPACE / {current.label.toUpperCase()}</p><h1>{current.label}</h1></div><Link to={link(`/g/${business.slug}`)} target="_blank" className="mq-secondary-button">View live guest page <span>↗</span></Link></div><DashboardSections section={section} /></main>
     </div>
   </div>;
 }

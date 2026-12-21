@@ -10,39 +10,35 @@
   .mq-recent-activity > div:last-child { max-height: none; }
   .mq-tag-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .mq-master-template-grid { grid-template-columns: repeat(2, 1fr); }
-  .mq-showcase { height: 510px; }
-  .mq-dashboard-mock { height: 360px; }
-  .mq-guest-mock { min-height: 460px; }
-  .mq-guest-mock__hero { height: 155px; }
-  .mq-guest-mock__cards > div { height: 65px; }
-  .mq-guest-mock__more { display: none; }
+  .mq-showcase { width: min(100% - 48px, 1000px); }
+  .mq-hero__brand .mq-logo__img { height: 80px; }
 }
 @media (max-width: 960px) {
   .mq-marketing-nav { width: calc(100% - 40px); }
   .mq-marketing-nav nav { display: none; }
   .mq-hero__inner { width: calc(100% - 40px); }
-  .mq-hero { min-height: 700px; }
+  .mq-hero { min-height: 730px; }
   .mq-hero__copy { margin-top: 45px; }
   .mq-hero__features { gap: 20px; }
-  .mq-showcase { width: calc(100% - 40px); height: 440px; margin-top: -65px; }
-  .mq-laptop { width: 82%; }
-  .mq-dashboard-mock { height: 310px; }
-  .mq-dashboard-mock__sidebar { width: 23%; }
-  .mq-dashboard-mock__profile { margin-top: 35px; }
-  .mq-dashboard-mock__metrics > div { min-height: 57px; }
-  .mq-dashboard-mock__grid { grid-template-columns: 1fr; }
-  .mq-dashboard-mock .mq-recent { display: none; }
-  .mq-quick { margin-top: 7px; }
-  .mq-tablet { width: 32%; }
-  .mq-phone { right: 20%; width: 20%; }
-  .mq-showcase__caption { display: none; }
+  .mq-showcase { width: calc(100% - 40px); margin-top: -66px; padding-bottom: 22px; }
+  .mq-laptop { width: 84%; }
+  .mq-laptop__lid { border-width: 7px; border-bottom-width: 10px; border-radius: 13px 13px 4px 4px; }
+  .mq-laptop__base { height: 12px; }
+  .mq-tablet { width: 28%; bottom: 10px; }
+  .mq-tablet__frame { border-width: 6px; border-radius: 16px; }
+  .mq-hero__brand .mq-logo__img { height: 74px; }
   .mq-promise-strip { width: calc(100% - 40px); flex-wrap: wrap; }
   .mq-promise-strip > p { display: none; }
   .mq-section { width: calc(100% - 40px); padding: 75px 0; }
   .mq-section__heading { align-items: flex-start; flex-direction: column; gap: 20px; }
   .mq-feature-grid { grid-template-columns: repeat(2, 1fr); }
   .mq-template-grid { grid-template-columns: repeat(2, 1fr); }
-  .mq-how { grid-template-columns: 1fr; gap: 45px; }
+  .mq-how__heading { margin-bottom: 36px; }
+  .mq-how__aside { max-width: 520px; align-items: flex-start; text-align: left; }
+  .mq-step-cards { grid-template-columns: 1fr; gap: 16px; }
+  .mq-flip-card { --flip-h: 372px; }
+  .mq-flip-card__mock { max-width: 520px; }
+  .mq-flip-card__back-copy { max-width: 560px; }
   .mq-story__copy { padding: 45px 35px; }
   .mq-story__copy h2 { font-size: 32px; }
   .mq-footer { padding-inline: 25px; }
@@ -68,67 +64,46 @@
 }
 @media (max-width: 720px) {
   .mq-marketing-nav { height: 72px; }
+  .mq-marketing-nav__brand .mq-logo__img { height: 44px; }
   .mq-marketing-nav__actions { display: none; }
-  .mq-mobile-menu { display: block; }
-  .mq-hero { min-height: 670px; background-position: 62% center; }
+  .mq-mobile-menu { display: grid; width: 40px; height: 40px; place-items: center; border: 1px solid #ffffff30; border-radius: 9px; background: #ffffff10; }
+  .mq-mobile-menu svg { width: 19px; height: 19px; }
+  .mq-mobile-links { top: 64px; right: 16px; width: min(260px, calc(100% - 32px)); gap: 0; padding: 8px; box-shadow: 0 18px 40px #041a1f55; }
+  .mq-mobile-links a { border-radius: 7px; padding: 11px 12px; font-size: 12px; font-weight: 600; }
+  .mq-mobile-links a:last-child { margin-top: 6px; background: #e87556; text-align: center; }
+  .mq-hero { min-height: 640px; background-position: 62% center; }
   .mq-hero__shade { background: linear-gradient(90deg, #082a30ed, #0a303b99), linear-gradient(0deg, #082a30dd, transparent 75%); }
-  .mq-hero__inner { padding-top: 55px; }
-  .mq-hero__copy { margin-top: 60px; }
-  .mq-hero__copy h1 { font-size: 49px; }
-  .mq-hero__copy > p { font-size: 14px; }
-  .mq-hero__features { display: grid; grid-template-columns: repeat(2, 1fr); gap: 18px; margin-top: 55px; }
-  .mq-showcase { height: 350px; margin-top: -35px; }
-  .mq-laptop { width: 95%; }
-  .mq-laptop__lid { border-width: 5px; border-bottom-width: 7px; border-radius: 9px; }
-  .mq-dashboard-mock { height: 230px; }
-  .mq-dashboard-mock__sidebar { padding: 8px 5px; }
-  .mq-dashboard-mock__brand { padding-bottom: 7px; }
-  .mq-dashboard-mock__business { padding: 4px; }
-  .mq-dashboard-mock__sidebar nav { margin-top: 7px; gap: 1px; }
-  .mq-dashboard-mock__sidebar nav span { padding: 4px; font-size: 5px; }
-  .mq-dashboard-mock__profile { display: none; }
-  .mq-dashboard-mock__main > header { height: 33px; padding: 0 7px; }
-  .mq-dashboard-mock__tools > span, .mq-dashboard-mock__tools > svg { display: none; }
-  .mq-dashboard-mock__content { padding: 7px; }
-  .mq-dashboard-mock__metrics { gap: 4px; }
-  .mq-dashboard-mock__metrics > div { min-height: 48px; padding: 4px; }
-  .mq-dashboard-mock__metrics .mq-metric-icon { width: 11px; height: 11px; }
-  .mq-dashboard-mock__metrics small { font-size: 4px; }
-  .mq-dashboard-mock__metrics strong { font-size: 9px; }
-  .mq-dashboard-mock__metrics em { display: none; }
-  .mq-dashboard-mock__grid { margin-top: 4px; }
-  .mq-dashboard-mock .mq-activity-chart { height: 105px; }
-  .mq-dashboard-mock .mq-activity-chart > svg { height: 75px; }
-  .mq-quick { display: none; }
-  .mq-tablet { right: 0; bottom: 0; width: 37%; }
-  .mq-tablet__frame { border-width: 5px; border-radius: 12px; }
-  .mq-phone { right: 29%; bottom: -5px; width: 23%; }
-  .mq-phone__frame { border-width: 5px; border-radius: 17px; }
-  .mq-guest-mock { min-height: 350px; }
-  .mq-guest-mock__status { height: 13px; font-size: 4px; }
-  .mq-guest-mock__hero { height: 115px; padding: 7px; }
-  .mq-guest-mock__business > svg { width: 14px; }
-  .mq-guest-mock__business strong { font-size: 6px; }
-  .mq-guest-mock__business small { font-size: 3px; }
-  .mq-guest-mock__language { top: 8px; right: 7px; font-size: 4px; }
-  .mq-guest-mock__hero h3 { bottom: 25px; left: 7px; font-size: 13px; }
-  .mq-guest-mock__hero > p { bottom: 7px; left: 7px; font-size: 4px; }
-  .mq-guest-mock__cards { gap: 3px; padding: 4px; }
-  .mq-guest-mock__cards > div { height: 48px; padding: 4px; }
-  .mq-guest-mock__cards span { width: 11px; height: 11px; font-size: 6px; }
-  .mq-guest-mock__cards b { bottom: 4px; left: 4px; font-size: 5px; }
-  .mq-guest-mock__cards i { right: 4px; bottom: 4px; }
-  .mq-guest-mock__footer { margin: 4px 6px; padding-top: 4px; font-size: 4px; }
-  .mq-guest-mock__powered { padding: 4px; font-size: 4px; }
+  .mq-hero__inner { padding-top: 42px; }
+  .mq-hero__brand { gap: 12px 14px; }
+  .mq-hero__brand .mq-logo__img { height: 66px; }
+  .mq-hero__copy { margin-top: 38px; }
+  .mq-hero__copy h1 { font-size: clamp(39px, 10.5vw, 49px); }
+  .mq-hero__copy > p { margin-top: 18px; font-size: 14px; }
+  .mq-hero__ctas { gap: 18px 22px; margin-top: 26px; }
+  .mq-hero__features { display: grid; grid-template-columns: repeat(2, 1fr); gap: 16px 18px; margin-top: 42px; }
+  .mq-showcase { width: calc(100% - 32px); margin-top: -24px; padding-bottom: 20px; }
+  .mq-laptop { width: 88%; }
+  .mq-laptop__lid { border-width: 5px; border-bottom-width: 7px; border-radius: 9px 9px 3px 3px; }
+  .mq-laptop__base { height: 9px; }
+  .mq-laptop__base span { height: 4px; }
+  .mq-tablet { width: 32%; bottom: 9px; }
+  .mq-tablet__frame { border-width: 5px; border-radius: 13px; }
+  .mq-footer .mq-logo__img { height: 58px; }
   .mq-promise-strip { display: grid; grid-template-columns: repeat(2, 1fr); gap: 17px; padding: 23px 0; }
   .mq-section { padding: 58px 0; }
   .mq-section__heading h2, .mq-how h2, .mq-story h2, .mq-cta h2 { font-size: 35px; }
   .mq-feature-grid, .mq-template-grid { grid-template-columns: 1fr; }
-  .mq-feature-card { min-height: 205px; }
   .mq-template-card { height: 260px; }
   .mq-platform__note { align-items: flex-start; flex-wrap: wrap; padding: 16px; }
   .mq-platform__note p { flex-basis: calc(100% - 55px); }
   .mq-platform__note a { margin-left: 54px; }
+  .mq-flip-card { --flip-h: 468px; }
+  .mq-flip-card__face { padding: 21px 21px 19px; }
+  .mq-flip-card__main h3 { font-size: 26px; }
+  .mq-flip-card__back-copy h3 { font-size: 19px; }
+  .mq-flip-card__mock { max-width: none; }
+  .mq-flip-card__watermark { right: -2px; font-size: 164px; }
+  .mq-step-mock__feed { width: 108px; }
   .mq-solutions { padding-inline: 20px; }
   .mq-story { grid-template-columns: 1fr; }
   .mq-story__image { min-height: 300px; }
@@ -203,6 +178,28 @@
   .mq-master-topbar h1 { font-size: 20px; }
 }
 @media (max-width: 540px) {
+  .mq-marketing-nav { width: calc(100% - 32px); }
+  .mq-hero { min-height: 580px; }
+  .mq-hero__inner { width: calc(100% - 32px); padding-top: 34px; }
+  .mq-hero__brand { gap: 10px 12px; }
+  .mq-hero__brand .mq-logo__img { height: 58px; }
+  .mq-hero__copy { margin-top: 30px; }
+  .mq-hero__copy h1 { font-size: 40px; letter-spacing: -.055em; }
+  .mq-hero__copy > p { font-size: 13px; line-height: 1.6; }
+  .mq-hero__ctas a { font-size: 11px; }
+  .mq-hero__features { gap: 14px; margin-top: 34px; }
+  .mq-hero__features span { font-size: 9px; }
+  .mq-showcase { width: calc(100% - 24px); margin-top: -16px; padding-bottom: 16px; }
+  .mq-laptop { width: 88%; }
+  .mq-laptop__lid { border-width: 4px; border-bottom-width: 6px; }
+  .mq-laptop__base { height: 8px; }
+  .mq-tablet { width: 34%; bottom: 8px; }
+  .mq-tablet__frame { border-width: 4px; border-radius: 11px; }
+  .mq-promise-strip { width: calc(100% - 32px); }
+  .mq-section { width: calc(100% - 32px); }
+  .mq-solutions { padding-inline: 16px; }
+  .mq-footer { padding-inline: 18px; }
+  .mq-footer .mq-logo__img { height: 54px; }
   .mq-app-main { background: #f8f7f2; }
   .mq-guest-page { width: 100%; box-shadow: none; }
   .mq-guest-hero { min-height: 315px; }
@@ -249,6 +246,21 @@
   .mq-success-actions { flex-direction: column; width: 100%; }
   .mq-success-actions > * { width: 100%; }
 }
+/* Cayo Coco owner workspace refinements (kept last so they win over legacy dashboard rules). */
+@media (max-width: 960px) {
+  .mq-modern-panel.mq-panel > header { padding: 0; }
+  .mq-modern-panel.mq-panel > .mq-section-title { padding: 0; }
+  .mq-orders-table .mq-data-table__head, .mq-orders-table .mq-data-table__row { min-width: 890px; }
+  .mq-rooms-table .mq-data-table__head, .mq-rooms-table .mq-data-table__row { min-width: 880px; }
+  .mq-stock-table .mq-data-table__head, .mq-stock-table .mq-data-table__row { min-width: 920px; }
+}
+@media (max-width: 720px) {
+  .mq-modern-panel.mq-panel > header { flex-wrap: wrap; }
+  .mq-dashboard-content { padding: 16px 12px; }
+  .mq-overview-toolbar .mq-range-tabs { width: 100%; justify-content: space-between; }
+  .mq-overview-toolbar .mq-range-tabs button { flex: 1; padding-inline: 8px; }
+  .mq-stock-counts { flex-wrap: wrap; }
+}
 @media (prefers-reduced-motion: reduce) {
-  .mq-marketing *, .mq-guest-page *, .mq-dashboard *, .mq-master-admin *, .mq-onboarding-page *, .mq-auth-page * { scroll-behavior: auto !important; transition: none !important; }
+  .mq-marketing *, .mq-guest-page *, .mq-dashboard *, .mq-master-admin *, .mq-onboarding-page *, .mq-auth-page * { scroll-behavior: auto !important; transition: none !important; animation: none !important; }
 }

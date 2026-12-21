@@ -2,19 +2,27 @@ import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from "re
 import { Link } from "react-router-dom";
 import { QRCodeSVG } from "qrcode.react";
 import {
-  ArrowDownToLine, ArrowRight, ArrowUpRight, BarChart3, CalendarDays, Check,
-  CheckCircle2, CircleDollarSign, Copy, Edit3, ExternalLink, FileText, MessageSquareText, Minus,
-  Plus, QrCode, ShieldCheck, Star, Store, Users, Wifi, X,
+  ArrowDownToLine, ArrowRight, BarChart3, BedDouble, Boxes, CalendarDays, Check, CheckCircle2, CircleDollarSign,
+  Clock3, Copy, Edit3, ExternalLink, FileSpreadsheet, MessageSquareText, Minus, Package, Plus, QrCode, Search,
+  ShieldCheck, ShoppingBag, Star, Store, Users, WalletCards, Wifi,
 } from "lucide-react";
 import { toast } from "sonner";
 import { useWorkspace } from "../WorkspaceContext";
+import { BUILD_OPEN_ACCESS } from "../buildMode";
 import { createPaymentMethod, ensurePaymentMethodTemplates, isPaymentMethodConfigured, paymentMethodErrors } from "../payments";
-import type { Business, LoyaltyMember, PaymentMethod, Promotion, QrTag, StaffMember } from "../types";
+import type { Business, InventoryItem, PaymentMethod, RoomType, StaffMember } from "../types";
 import { copyText, downloadFile, formatNumber, formatPeso, permanentGuestUrl, relativeTime, uuid, withDemo } from "../utils";
 import { EmptyState, Modal, SectionTitle, StatusBadge } from "./DashboardManagers";
 import PaymentMethodsEditor from "./PaymentMethodsEditor";
-import { ActivityChart, DataTable, DonutChart, MetricCard, ProgressList } from "./DashboardVisuals";
-import { buildActivitySeries, getChannelMix, getOrderStatusMix, getReportMetrics } from "../dashboardData";
+import { DataTable, DonutChart, MetricCard, ProgressList } from "./DashboardVisuals";
+import {
+  ActivityPanel, CategoryPanel, ChannelPanel, GuestPanel, InventoryPanel, PatternPanel, ProductPanel,
+  RangeTabs, RecentOrdersTable, RevenuePanel, RoomPanel, deltaText, deltaTone, exportCsv,
+} from "./DashboardAnalytics";
+import {
+  buildEventsCsv, buildExcelWorkbook, buildLedger, buildWorkbookSheets, compareSummary, getInventoryInsights,
+  getOrderStatusMix, getPaymentMix, getRoomInsights, getWindowTransactions, resolveWindow,
+} from "../dashboardData";
 
 export function PaymentsManager() {
   const { data, updateBusiness, mode } = useWorkspace();
@@ -22,6 +30,15 @@ export function PaymentsManager() {
   const [methods, setMethods] = useState<PaymentMethod[]>(() => ensurePaymentMethodTemplates(business.paymentMethods));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [days, setDays] = useState(30);
+  const now = useMemo(() => new Date(), []);
+  const window = useMemo(() => resolveWindow(days, now), [days, now]);
+  const ledger = useMemo(() => getWindowTransactions(data, window).filter((transaction) => transaction.orderStatus !== "cancelled"), [data, window]);
+  const paymentMix = useMemo(() => getPaymentMix(data, window), [data, window]);
+  const collected = ledger.filter((transaction) => transaction.paymentStatus === "paid").reduce((sum, transaction) => sum + transaction.total, 0);
+  const outstanding = ledger.filter((transaction) => transaction.paymentStatus === "pending" || transaction.paymentStatus === "pending_verification" || transaction.paymentStatus === "failed").reduce((sum, transaction) => sum + transaction.total, 0);
+  const verifying = ledger.filter((transaction) => transaction.paymentStatus === "pending_verification");
+  const refunds = useMemo(() => buildLedger(data).filter((transaction) => inWindowText(transaction.createdAt, window)).reduce((sum, transaction) => sum + (transaction.refundedAmount ?? 0), 0), [data, window]);
 
   useEffect(() => {
     setMethods(ensurePaymentMethodTemplates(business.paymentMethods));
@@ -57,16 +74,60 @@ export function PaymentsManager() {
   };
 
   const addCustom = () => setMethods((current) => [...current, createPaymentMethod("custom")]);
-  const pending = data.orders.filter((order) => order.paymentStatus !== "paid");
+  const pending = data.orders
+    .filter((order) => order.orderStatus !== "cancelled" && ["pending", "pending_verification", "failed"].includes(order.paymentStatus))
+    .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
   const readyCount = methods.filter((method) => method.enabled && isPaymentMethodConfigured(method) && !method.isPlaceholder).length;
+  const cards = [
+    { label: "Collected", value: formatPeso(Math.round(collected)), icon: WalletCards, tone: "teal" as const, footer: `${days}-day paid orders` },
+    { label: "Outstanding", value: formatPeso(Math.round(outstanding)), icon: Clock3, tone: "amber" as const, footer: `${pending.length} open payments` },
+    { label: "Awaiting verification", value: formatNumber(verifying.length), icon: ShieldCheck, tone: "blue" as const, footer: `${formatPeso(Math.round(verifying.reduce((sum, transaction) => sum + transaction.total, 0)))} in references` },
+    { label: "Refunds", value: formatPeso(Math.round(refunds)), icon: CircleDollarSign, tone: "violet" as const, footer: "Cancelled and refunded orders" },
+  ];
+  const exportLedger = () => exportCsv(`cayo-coco-payments-${days}d.csv`, [
+    ["Reference", "Created", "Guest", "Method", "Total", "Payment status", "Paid at", "Refunded"],
+    ...ledger.map((transaction) => [transaction.reference, transaction.createdAt, transaction.customerName, transaction.paymentMethod, transaction.total, transaction.paymentStatus, transaction.paidAt ?? "", transaction.refundedAmount ?? ""]),
+  ], "Payment ledger exported");
 
   return <div className="mq-manager">
-    <SectionTitle title="Payments" description="Set each business payment destination explicitly, then review manual payment requests." action={<button className="mq-secondary-button" onClick={addCustom}><Plus /> Add custom method</button>} />
-    <div className="mq-payment-setup-summary"><ShieldCheck /><div><b>{readyCount} payment {readyCount === 1 ? "method" : "methods"} ready</b><p>Only enabled, configured methods appear to guests. Demo placeholders are never real destinations.</p></div><button className="mq-primary-button" disabled={busy} onClick={() => void save()}>{busy ? "Saving…" : "Save payment settings"}<Check /></button></div>
-    {error && <p className="mq-form-error mq-payment-setup-error">{error}</p>}
-    <PaymentMethodsEditor methods={methods} onChange={setMethods} />
-    <section className="mq-panel mq-verification-queue"><header><div><h2>Awaiting payment verification</h2><p>These orders have not been marked as paid.</p></div><span>{pending.length}</span></header>{pending.slice(0, 5).map((order) => <div key={order.id}><span><b>{order.reference}</b><small>{order.customerName} · {order.paymentMethod}</small></span><StatusBadge status={order.paymentStatus} /><b>{formatPeso(order.total)}</b><Link to={withDemo("/dashboard/orders", mode === "demo")}>Review <ArrowRight /></Link></div>)}{!pending.length && <p className="mq-muted-copy">No payment requests are waiting.</p>}</section>
+    <SectionTitle title="Payments" description="Reconcile collected, outstanding and refunded payments, then set each business payment destination explicitly." action={<button className="mq-secondary-button" onClick={addCustom}><Plus /> Add custom method</button>} />
+
+    <section className="mq-payments-ledger">
+      <div className="mq-operations-bar"><RangeTabs days={days} onChange={setDays} label="Payments reporting period" /><button type="button" className="mq-secondary-button" onClick={exportLedger}><ArrowDownToLine /> Export ledger</button></div>
+      <div className="mq-modern-metric-grid">{cards.map((card) => <MetricCard key={card.label} {...card} />)}</div>
+      <div className="mq-modern-report-grid">
+        <section className="mq-panel mq-modern-panel"><header><div><p className="mq-eyebrow">METHODS</p><h2>Revenue by payment method</h2><p>Non-cancelled orders in the last {days} days · Cash at the resort and PayPal settle at the end of the stay.</p></div></header><DonutChart items={paymentMix} label="Revenue" valueFormatter={(value) => `₤${Math.round(value / 1000)}k`.replace("₤", "₱")} /></section>
+        <section className="mq-panel mq-modern-panel mq-verification-queue"><header><div><p className="mq-eyebrow">VERIFY</p><h2>Awaiting payment verification</h2><p>These orders have not been marked as paid. Open an order to send a reference or mark it paid.</p></div><span>{pending.length}</span></header>
+          {pending.slice(0, 5).map((order) => <div key={order.id}><span><b>{order.reference}</b><small>{order.customerName} · {order.paymentMethod} · {order.paymentStatus.replace(/_/g, " ")}</small></span><StatusBadge status={order.paymentStatus} /><b>{formatPeso(order.total)}</b><Link to={withDemo("/dashboard/orders", mode === "demo")}>Review <ArrowRight /></Link></div>)}
+          {!pending.length && <p className="mq-muted-copy">No payment requests are waiting.</p>}
+        </section>
+      </div>
+      <section className="mq-panel mq-modern-panel">
+        <header><div><p className="mq-eyebrow">LEDGER</p><h2>Payment ledger</h2><p>Derived from orders in the selected period, including refunds and unpaid balances.</p></div><Link to={withDemo("/dashboard/orders", mode === "demo")}>Open orders <ArrowRight /></Link></header>
+        <DataTable columns={[
+          { key: "ref", header: "Reference", render: (transaction) => <span className="mq-modern-table__stack"><b>{transaction.reference}</b><small>{transaction.customerName}</small></span> },
+          { key: "method", header: "Method", render: (transaction) => transaction.paymentMethod },
+          { key: "total", header: "Total", render: (transaction) => <b>{formatPeso(transaction.total)}</b> },
+          { key: "status", header: "Payment", render: (transaction) => <StatusBadge status={transaction.paymentStatus} /> },
+          { key: "paid", header: "Paid", render: (transaction) => transaction.paidAt ? <time>{relativeTime(transaction.paidAt)}</time> : <small>Unpaid</small> },
+          { key: "when", header: "Ordered", render: (transaction) => <time>{relativeTime(transaction.createdAt)}</time> },
+        ]} rows={ledger.slice(0, 40)} getRowKey={(transaction) => transaction.id} empty={<div className="mq-modern-empty"><WalletCards /><p>No payments in this period</p><span>Paid and unpaid orders will be listed here.</span></div>} />
+        {ledger.length > 40 && <p className="mq-muted-copy mq-payments-ledger__note">Showing the 40 most recent payments of {ledger.length} in this period. Export the ledger for the full list.</p>}
+      </section>
+    </section>
+
+    <div className="mq-payment-setup-block">
+      <header className="mq-subsection-head"><p className="mq-eyebrow">PAYMENT METHODS</p><h2>Accepted payment methods</h2><p>Only enabled, configured methods appear to guests. Demo placeholders are never real destinations.</p></header>
+      <div className="mq-payment-setup-summary"><ShieldCheck /><div><b>{readyCount} payment {readyCount === 1 ? "method" : "methods"} ready</b><p>Only enabled, configured methods appear to guests. Demo placeholders are never real destinations.</p></div><button className="mq-primary-button" disabled={busy} onClick={() => void save()}>{busy ? "Saving…" : "Save payment settings"}<Check /></button></div>
+      {error && <p className="mq-form-error mq-payment-setup-error">{error}</p>}
+      <PaymentMethodsEditor methods={methods} onChange={setMethods} />
+    </div>
   </div>;
+}
+
+function inWindowText(value: string, window: { startMs: number; endMs: number }) {
+  const time = new Date(value).getTime();
+  return Number.isFinite(time) && time >= window.startMs && time < window.endMs;
 }
 
 export function WifiManager() {
@@ -82,17 +143,17 @@ export function WifiManager() {
 export function PromotionsManager() {
   const { data, savePromotion, mode } = useWorkspace();
   const business = data.business!;
-  const [editor, setEditor] = useState<Promotion | null>(null);
+  const [editor, setEditor] = useState<import("../types").Promotion | null>(null);
   const [busy, setBusy] = useState(false);
-  const openNew = () => setEditor({ id: uuid(), businessId: business.id, title: "", description: "", imageUrl: "/images/merqato/tours-lagoon.jpg", active: true, displayOrder: data.promotions.length + 1 });
+  const openNew = () => setEditor({ id: uuid(), businessId: business.id, title: "", description: "", imageUrl: business.heroImageUrl || "/images/merqato/tours-lagoon.jpg", active: true, displayOrder: data.promotions.length + 1 });
   const cards = [
-    { label: "All promotions", value: formatNumber(data.promotions.length), icon: Star, tone: "violet" as const, footer: "Offers and announcements" },
+    { label: "All promotions", value: formatNumber(data.promotions.length), icon: Star, tone: "teal" as const, footer: "Offers and announcements" },
     { label: "Visible now", value: formatNumber(data.promotions.filter((item) => item.active).length), icon: CheckCircle2, tone: "teal" as const, footer: "Published to guests" },
     { label: "Hidden drafts", value: formatNumber(data.promotions.filter((item) => !item.active).length), icon: ExternalLink, tone: "blue" as const, footer: "Not on the guest hub" },
     { label: "Scheduled", value: formatNumber(data.promotions.filter((item) => item.startDate || item.endDate).length), icon: CalendarDays, tone: "amber" as const, footer: "Date-bounded offers" },
   ];
   const save = async (event: FormEvent) => { event.preventDefault(); if (!editor) return; setBusy(true); try { await savePromotion(editor); toast.success("Promotion saved"); setEditor(null); } catch (cause) { toast.error(cause instanceof Error ? cause.message : "Unable to save promotion"); } finally { setBusy(false); } };
-    return <div className="mq-manager"><SectionTitle title="Promotions & Announcements" description="Publish offers and updates directly to the guest experience." action={<button className="mq-primary-button" onClick={openNew}><Plus /> New promotion</button>} /><div className="mq-modern-metric-grid">{cards.map((card) => <MetricCard key={card.label} {...card} />)}</div><div className="mq-promotion-grid">{data.promotions.map((promotion) => <article className="mq-promotion-card" key={promotion.id}><div className="mq-promotion-card__image" style={{ backgroundImage: `url(${promotion.imageUrl})` }}><span className={promotion.active ? "mq-published" : "mq-draft"}>{promotion.active ? "Live" : "Hidden"}</span></div><div><p className="mq-eyebrow">PROMOTION</p><h3>{promotion.title}</h3><p>{promotion.description}</p><div><button className="mq-secondary-button" onClick={() => setEditor(promotion)}><Edit3 /> Edit</button><button className={`mq-toggle ${promotion.active ? "is-on" : ""}`} onClick={async () => { try { await savePromotion({ ...promotion, active: !promotion.active }); toast.success(promotion.active ? "Promotion hidden" : "Promotion published"); } catch (cause) { toast.error(cause instanceof Error ? cause.message : "Unable to update"); } }} aria-label={`${promotion.active ? "Hide" : "Publish"} promotion`}><i /></button></div></div></article>)}</div>{!data.promotions.length && <EmptyState icon={<Star />} title="No promotions yet" copy="Create an offer or announcement for your guests." action={<button className="mq-primary-button" onClick={openNew}>Create promotion</button>} />}{editor && <Modal title={editor.title ? "Edit promotion" : "New promotion"} onClose={() => setEditor(null)} wide><form className="mq-editor-form" onSubmit={save}><div className="mq-editor-image"><img src={editor.imageUrl} alt="" /><label>Image URL<input value={editor.imageUrl} onChange={(event) => setEditor({ ...editor, imageUrl: event.target.value })} /></label></div><label>Title<input required value={editor.title} onChange={(event) => setEditor({ ...editor, title: event.target.value })} placeholder="e.g. 20% off island tours" /></label><label>Description<textarea required value={editor.description} onChange={(event) => setEditor({ ...editor, description: event.target.value })} /></label><div className="mq-form-grid"><label>Display order<input type="number" min="0" value={editor.displayOrder} onChange={(event) => setEditor({ ...editor, displayOrder: Number(event.target.value) })} /></label><label className="mq-checkbox-label"><input type="checkbox" checked={editor.active} onChange={(event) => setEditor({ ...editor, active: event.target.checked })} /> Visible to guests</label></div><div className="mq-modal-actions"><button type="button" className="mq-secondary-button" onClick={() => setEditor(null)}>Cancel</button><button className="mq-primary-button" disabled={busy}>{busy ? "Saving…" : "Save promotion"}<Check /></button></div></form></Modal>}</div>;
+  return <div className="mq-manager"><SectionTitle title="Promotions & Announcements" description="Publish offers and updates directly to the guest experience." action={<button className="mq-primary-button" onClick={openNew}><Plus /> New promotion</button>} /><div className="mq-modern-metric-grid">{cards.map((card) => <MetricCard key={card.label} {...card} />)}</div><div className="mq-promotion-grid">{data.promotions.map((promotion) => <article className="mq-promotion-card" key={promotion.id}><div className="mq-promotion-card__image" style={{ backgroundImage: `url(${promotion.imageUrl})` }}><span className={promotion.active ? "mq-published" : "mq-draft"}>{promotion.active ? "Live" : "Hidden"}</span></div><div><p className="mq-eyebrow">PROMOTION</p><h3>{promotion.title}</h3><p>{promotion.description}</p><div><button className="mq-secondary-button" onClick={() => setEditor(promotion)}><Edit3 /> Edit</button><button className={`mq-toggle ${promotion.active ? "is-on" : ""}`} onClick={async () => { try { await savePromotion({ ...promotion, active: !promotion.active }); toast.success(promotion.active ? "Promotion hidden" : "Promotion published"); } catch (cause) { toast.error(cause instanceof Error ? cause.message : "Unable to update"); } }} aria-label={`${promotion.active ? "Hide" : "Publish"} promotion`}><i /></button></div></div></article>)}</div>{!data.promotions.length && <EmptyState icon={<Star />} title="No promotions yet" copy="Create an offer or announcement for your guests." action={<button className="mq-primary-button" onClick={openNew}>Create promotion</button>} />}{editor && <Modal title={editor.title ? "Edit promotion" : "New promotion"} onClose={() => setEditor(null)} wide><form className="mq-editor-form" onSubmit={save}><div className="mq-editor-image"><img src={editor.imageUrl} alt="" /><label>Image URL<input value={editor.imageUrl} onChange={(event) => setEditor({ ...editor, imageUrl: event.target.value })} /></label></div><label>Title<input required value={editor.title} onChange={(event) => setEditor({ ...editor, title: event.target.value })} placeholder="e.g. 20% off island tours" /></label><label>Description<textarea required value={editor.description} onChange={(event) => setEditor({ ...editor, description: event.target.value })} /></label><div className="mq-form-grid"><label>Display order<input type="number" min="0" value={editor.displayOrder} onChange={(event) => setEditor({ ...editor, displayOrder: Number(event.target.value) })} /></label><label className="mq-checkbox-label"><input type="checkbox" checked={editor.active} onChange={(event) => setEditor({ ...editor, active: event.target.checked })} /> Visible to guests</label></div><div className="mq-modal-actions"><button type="button" className="mq-secondary-button" onClick={() => setEditor(null)}>Cancel</button><button className="mq-primary-button" disabled={busy}>{busy ? "Saving…" : "Save promotion"}<Check /></button></div></form></Modal>}</div>;
 }
 
 export function FeedbackManager() {
@@ -100,34 +161,35 @@ export function FeedbackManager() {
   const [tab, setTab] = useState<"feedback" | "loyalty">("feedback");
   const averageRating = data.feedback.length ? data.feedback.reduce((sum, item) => sum + item.rating, 0) / data.feedback.length : 0;
   const cards = tab === "feedback" ? [
-    { label: "All feedback", value: formatNumber(data.feedback.length), icon: MessageSquareText, tone: "violet" as const, footer: "Public and private" },
+    { label: "All feedback", value: formatNumber(data.feedback.length), icon: MessageSquareText, tone: "teal" as const, footer: "Public and private" },
     { label: "Average rating", value: averageRating.toFixed(1), icon: Star, tone: "amber" as const, footer: "Out of 5 stars" },
     { label: "Needs attention", value: formatNumber(data.feedback.filter((item) => item.status === "new").length), icon: Edit3, tone: "blue" as const, footer: "New customer messages" },
     { label: "Replied", value: formatNumber(data.feedback.filter((item) => item.status === "replied").length), icon: CheckCircle2, tone: "teal" as const, footer: "Responses completed" },
   ] : [
-    { label: "Loyalty members", value: formatNumber(data.loyalty.length), icon: Users, tone: "violet" as const, footer: "Active reward accounts" },
+    { label: "Loyalty members", value: formatNumber(data.loyalty.length), icon: Users, tone: "teal" as const, footer: "Active reward accounts" },
     { label: "Stamps issued", value: formatNumber(data.loyalty.reduce((sum, member) => sum + member.stamps, 0)), icon: Star, tone: "amber" as const, footer: "Across all members" },
     { label: "Active members", value: formatNumber(data.loyalty.filter((member) => member.active).length), icon: CheckCircle2, tone: "teal" as const, footer: "Currently enrolled" },
     { label: "Inactive members", value: formatNumber(data.loyalty.filter((member) => !member.active).length), icon: Users, tone: "blue" as const, footer: "Not collecting stamps" },
   ];
-  return <div className="mq-manager"><SectionTitle title="Feedback & Loyalty" description="Respond to customers and manage their rewards." /><div className="mq-modern-metric-grid">{cards.map((card) => <MetricCard key={card.label} {...card} />)}</div><div className="mq-filter-tabs"><button className={tab === "feedback" ? "is-active" : ""} onClick={() => setTab("feedback")}>Customer feedback <span>{data.feedback.length}</span></button><button className={tab === "loyalty" ? "is-active" : ""} onClick={() => setTab("loyalty")}>Loyalty members <span>{data.loyalty.length}</span></button></div>{tab === "feedback" ? <div className="mq-inquiry-list">{data.feedback.map((item) => <article className="mq-inquiry-card" key={item.id}><div className="mq-inquiry-card__head"><span className="mq-avatar-circle">{item.name.charAt(0)}</span><div><b>{item.name}</b><span>{relativeTime(item.createdAt)} · {item.isPrivate ? "Private" : "Public"}</span></div><span className="mq-stars">{Array.from({ length: item.rating }, (_, index) => <Star key={index} />)}</span><StatusBadge status={item.status} /></div><p>{item.message}</p><div className="mq-inquiry-card__actions"><button className="mq-secondary-button" onClick={() => void updateFeedbackStatus(item.id, "read")}>Mark read</button><button className="mq-secondary-button" onClick={() => void updateFeedbackStatus(item.id, "replied")}>Mark replied</button></div></article>)}{!data.feedback.length && <EmptyState icon={<MessageSquareText />} title="No feedback yet" copy="Private guest comments will appear here." />}</div> : <div className="mq-loyalty-list">{data.loyalty.map((member) => <article className="mq-loyalty-card" key={member.id}><span className="mq-avatar-circle">{member.name.charAt(0)}</span><div><h3>{member.name}</h3><p>{member.phone} · {member.rewardCode}</p></div><div className="mq-stamp-control"><button onClick={() => void updateLoyaltyStamps(member.id, Math.max(0, member.stamps - 1))}><Minus /></button><span><b>{member.stamps}</b><small>stamps</small></span><button onClick={() => void updateLoyaltyStamps(member.id, member.stamps + 1)}><Plus /></button></div><StatusBadge status={member.active ? "active" : "inactive"} /></article>)}{!data.loyalty.length && <EmptyState icon={<Star />} title="No loyalty members yet" copy="Member stamps and reward codes will appear here." />}</div>}</div>;
+  return <div className="mq-manager"><SectionTitle title="Feedback & Loyalty" description="Respond to guests and manage their rewards. Sample feedback entries are labelled." /><div className="mq-modern-metric-grid">{cards.map((card) => <MetricCard key={card.label} {...card} />)}</div><div className="mq-filter-tabs"><button className={tab === "feedback" ? "is-active" : ""} onClick={() => setTab("feedback")}>Customer feedback <span>{data.feedback.length}</span></button><button className={tab === "loyalty" ? "is-active" : ""} onClick={() => setTab("loyalty")}>Loyalty members <span>{data.loyalty.length}</span></button></div>{tab === "feedback" ? <div className="mq-inquiry-list">{data.feedback.map((item) => <article className="mq-inquiry-card" key={item.id}><div className="mq-inquiry-card__head"><span className="mq-avatar-circle">{item.name.charAt(0)}</span><div><b>{item.name}</b><span>{relativeTime(item.createdAt)} · {item.isPrivate ? "Private" : "Public"}{item.sample ? " · sample feedback" : ""}</span></div><span className="mq-stars">{Array.from({ length: item.rating }, (_, index) => <Star key={index} />)}</span><StatusBadge status={item.status} /></div><p>{item.message}</p><div className="mq-inquiry-card__actions"><button className="mq-secondary-button" onClick={() => void updateFeedbackStatus(item.id, "read")}>Mark read</button><button className="mq-secondary-button" onClick={() => void updateFeedbackStatus(item.id, "replied")}>Mark replied</button></div></article>)}{!data.feedback.length && <EmptyState icon={<MessageSquareText />} title="No feedback yet" copy="Private guest comments will appear here." />}</div> : <div className="mq-loyalty-list">{data.loyalty.map((member) => <article className="mq-loyalty-card" key={member.id}><span className="mq-avatar-circle">{member.name.charAt(0)}</span><div><h3>{member.name}</h3><p>{member.phone} · {member.rewardCode}</p></div><div className="mq-stamp-control"><button onClick={() => void updateLoyaltyStamps(member.id, Math.max(0, member.stamps - 1))}><Minus /></button><span><b>{member.stamps}</b><small>stamps</small></span><button onClick={() => void updateLoyaltyStamps(member.id, member.stamps + 1)}><Plus /></button></div><StatusBadge status={member.active ? "active" : "inactive"} /></article>)}{!data.loyalty.length && <EmptyState icon={<Star />} title="No loyalty members yet" copy="Member stamps and reward codes will appear here." />}</div>}</div>;
 }
 
 export function TagsManager() {
   const { data, saveTag, mode } = useWorkspace();
   const business = data.business!;
   const demo = mode === "demo";
-  const [editor, setEditor] = useState<QrTag | null>(null);
+  const [editor, setEditor] = useState<import("../types").QrTag | null>(null);
   const [busy, setBusy] = useState(false);
   const openNew = () => setEditor({ id: uuid(), businessId: business.id, label: "", location: "", tagKey: `tag-${Math.random().toString(36).slice(2, 8)}`, active: true, scanCount: 0 });
+  const recordedScans = data.scans.length || data.tags.reduce((sum, tag) => sum + tag.scanCount, 0);
   const cards = [
-    { label: "Digital displays", value: formatNumber(data.tags.length), icon: QrCode, tone: "violet" as const, footer: "QR and NFC destinations" },
+    { label: "Digital displays", value: formatNumber(data.tags.length), icon: QrCode, tone: "teal" as const, footer: "QR and NFC destinations" },
     { label: "Active displays", value: formatNumber(data.tags.filter((tag) => tag.active).length), icon: CheckCircle2, tone: "teal" as const, footer: "Accepting guest scans" },
-    { label: "Recorded scans", value: formatNumber(data.tags.reduce((sum, tag) => sum + tag.scanCount, 0)), icon: BarChart3, tone: "blue" as const, footer: "Across tagged displays" },
+    { label: "Recorded scans", value: formatNumber(recordedScans), icon: BarChart3, tone: "blue" as const, footer: "Across tagged displays" },
     { label: "Locations", value: formatNumber(new Set(data.tags.map((tag) => tag.location).filter(Boolean)).size), icon: Store, tone: "amber" as const, footer: "Tables, rooms and more" },
   ];
   const save = async (event: FormEvent) => { event.preventDefault(); if (!editor) return; setBusy(true); try { await saveTag(editor); toast.success("QR / NFC destination saved"); setEditor(null); } catch (cause) { toast.error(cause instanceof Error ? cause.message : "Unable to save tag"); } finally { setBusy(false); } };
-  const download = (tag: QrTag) => { const svg = document.getElementById(`mq-tag-qr-${tag.id}`); if (!svg) return; downloadFile(new XMLSerializer().serializeToString(svg), `${business.slug}-${tag.tagKey}-qr.svg`, "image/svg+xml"); toast.success("QR code downloaded"); };
+  const download = (tag: import("../types").QrTag) => { const svg = document.getElementById(`mq-tag-qr-${tag.id}`); if (!svg) return; downloadFile(new XMLSerializer().serializeToString(svg), `${business.slug}-${tag.tagKey}-qr.svg`, "image/svg+xml"); toast.success("QR code downloaded"); };
   return <div className="mq-manager"><SectionTitle title="QR & NFC Displays" description="Create a destination for tables, rooms, reception and other locations." action={<button className="mq-primary-button" onClick={openNew}><Plus /> Add display</button>} /><div className="mq-modern-metric-grid">{cards.map((card) => <MetricCard key={card.label} {...card} />)}</div><div className="mq-tag-grid">{data.tags.map((tag) => { const url = permanentGuestUrl(business, tag); return <article className="mq-tag-card" key={tag.id}><div className="mq-tag-card__qr"><QRCodeSVG id={`mq-tag-qr-${tag.id}`} value={url} size={126} level="M" fgColor="#102a2e" bgColor="#ffffff" /><span className={tag.active ? "mq-published" : "mq-draft"}>{tag.active ? "Active" : "Inactive"}</span></div><div className="mq-tag-card__info"><p className="mq-eyebrow">{tag.location || "DIGITAL DISPLAY"}</p><h3>{tag.label}</h3><p><QrCode />{formatNumber(tag.scanCount)} scans</p><span>go.merqato.digital/{business.slug}?tag={tag.tagKey}</span><div><button className="mq-secondary-button" onClick={() => void copyText(url).then(() => toast.success("QR link copied"))}><Copy /> QR link</button><button className="mq-secondary-button" onClick={() => void copyText(permanentGuestUrl(business, tag, "nfc")).then(() => toast.success("NFC link copied"))}><Copy /> NFC link</button><button className="mq-secondary-button" onClick={() => download(tag)}><ArrowDownToLine /> QR</button><button className="mq-icon-button" onClick={() => setEditor(tag)} aria-label={`Edit ${tag.label}`}><Edit3 /></button></div></div></article>; })}</div>{!data.tags.length && <EmptyState icon={<QrCode />} title="No QR / NFC displays yet" copy="Create your first destination for a table, room or reception desk." action={<button className="mq-primary-button" onClick={openNew}>Add display</button>} />}<section className="mq-panel mq-nfc-note"><ShieldCheck /><div><h3>One URL for QR and NFC</h3><p>Print the QR code or encode the same <b>go.merqato.digital/{business.slug}?tag=…</b> URL on an NFC tag. Updating the business content never requires reprinting the tag.</p></div></section>{editor && <Modal title={editor.label ? "Edit QR / NFC display" : "Add QR / NFC display"} onClose={() => setEditor(null)}><form className="mq-editor-form" onSubmit={save}><label>Display name<input required value={editor.label} onChange={(event) => setEditor({ ...editor, label: event.target.value })} placeholder="e.g. Table 12" /></label><label>Location<input value={editor.location} onChange={(event) => setEditor({ ...editor, location: event.target.value })} placeholder="e.g. Pool restaurant" /></label><label>Tag key<input required aria-label="Tag key" value={editor.tagKey} onChange={(event) => setEditor({ ...editor, tagKey: event.target.value.toLowerCase().replace(/[^a-z0-9-]/g, "-") })} /><small>This key is included in the permanent URL.</small></label><label className="mq-checkbox-label"><input type="checkbox" checked={editor.active} onChange={(event) => setEditor({ ...editor, active: event.target.checked })} /> Accept scans</label><div className="mq-modal-actions"><button type="button" className="mq-secondary-button" onClick={() => setEditor(null)}>Cancel</button><button className="mq-primary-button" disabled={busy}>{busy ? "Saving…" : "Save display"}<Check /></button></div></form></Modal>}</div>;
 }
 
@@ -136,53 +198,187 @@ export function ReportsManager() {
   const demo = mode === "demo";
   const [range, setRange] = useState("30");
   const days = Number(range) || 30;
-  const series = useMemo(() => buildActivitySeries(data, days, demo), [data, days, demo]);
-  const metrics = getReportMetrics(data);
-  const channelMix = getChannelMix(data, demo);
-  const statusMix = getOrderStatusMix(data);
-  const recentOrders = [...data.orders].sort((a, b) => b.createdAt.localeCompare(a.createdAt)).slice(0, 8);
-  const recentScans = [...data.scans].sort((a, b) => b.createdAt.localeCompare(a.createdAt)).slice(0, 8);
+  const now = useMemo(() => new Date(), []);
+  const window = useMemo(() => resolveWindow(days, now), [days, now]);
+  const comparison = useMemo(() => compareSummary(data, window), [data, window]);
+  const summary = comparison.current;
+  const statusMix = useMemo(() => getOrderStatusMix(data, window), [data, window]);
+  const recentScans = useMemo(() => [...data.scans].sort((a, b) => b.createdAt.localeCompare(a.createdAt)).slice(0, 8), [data.scans]);
 
-  const exportCsv = () => {
-    const rows = [
-      ["Date", "Type", "Reference", "Detail"],
-      ...data.scans.map((scan) => [scan.createdAt, "scan", scan.tagKey || "home", scan.source === "nfc" ? "NFC tap" : "QR scan"]),
-      ...data.orders.map((order) => [order.createdAt, "order", order.reference, `${order.customerName} · ${formatPeso(order.total)} · ${order.paymentStatus}`]),
-      ...data.bookings.map((booking) => [booking.createdAt, "booking", booking.id, `${booking.guestName} · ${booking.service}`]),
-      ...data.feedback.map((item) => [item.createdAt, "feedback", item.id, `${item.name} · ${item.rating} stars`]),
-    ];
-    downloadFile(rows.map((row) => row.map((cell) => `"${String(cell).replace(/"/g, '""')}"`).join(",")).join("\n"), `merqato-report-${new Date().toISOString().slice(0, 10)}.csv`, "text/csv");
+  const exportEventsCsv = () => {
+    downloadFile(buildEventsCsv(data), `merqato-report-${new Date().toISOString().slice(0, 10)}.csv`, "text/csv");
     toast.success("Report exported");
   };
+  const exportExcel = () => {
+    downloadFile(buildExcelWorkbook(buildWorkbookSheets(data, window, now)), `cayo-coco-report-${window.endKey}.xls`, "application/vnd.ms-excel");
+    toast.success("Excel workbook exported");
+  };
   const cards = [
-    { label: "Guest scans", value: formatNumber(metrics.scans), icon: QrCode, tone: "violet" as const, delta: demo ? "Sample" : "Live", footer: "QR and NFC discovery", trend: series.map((point) => point.scans), color: "#6c5ce7" },
-    { label: "Order value", value: formatPeso(metrics.orderValue), icon: CircleDollarSign, tone: "teal" as const, delta: `${formatPeso(metrics.paidValue)} paid`, footer: `${metrics.pendingPayments} awaiting verification`, trend: series.map((point) => point.orders), color: "#20b8a6" },
-    { label: "Bookings", value: formatNumber(metrics.bookings), icon: CalendarDays, tone: "amber" as const, delta: demo ? "Sample" : "Live", footer: "Service requests", trend: series.map((point) => point.bookings), color: "#f4b942" },
-    { label: "Scan → order", value: `${metrics.scanToOrder.toFixed(1)}%`, icon: BarChart3, tone: "blue" as const, delta: "Conversion", footer: "Across the selected workspace", trend: series.map((point) => point.scans ? (point.orders / point.scans) * 100 : 0), color: "#3b82f6" },
+    { label: "Revenue", value: formatPeso(Math.round(summary.revenue)), icon: CircleDollarSign, tone: "teal" as const, delta: deltaText(comparison.delta.revenue), deltaTone: deltaTone(comparison.delta.revenue), footer: `${summary.orderCount} orders · avg ${formatPeso(Math.round(summary.averageOrder))}` },
+    { label: "Gross profit", value: formatPeso(Math.round(summary.profit)), icon: BarChart3, tone: "amber" as const, delta: deltaText(comparison.delta.profit), deltaTone: deltaTone(comparison.delta.profit), footer: `${summary.margin.toFixed(1)}% margin after sample costs` },
+    { label: "Collected", value: formatPeso(Math.round(summary.collected)), icon: WalletCards, tone: "blue" as const, delta: deltaText(comparison.delta.collected), deltaTone: deltaTone(comparison.delta.collected), footer: `${formatPeso(Math.round(summary.outstanding))} outstanding` },
+    { label: "Orders", value: formatNumber(summary.orderCount), icon: ShoppingBag, tone: "violet" as const, delta: deltaText(comparison.delta.orders), deltaTone: deltaTone(comparison.delta.orders), footer: `${summary.uniqueGuests} guests · ${summary.returningGuests} returning` },
   ];
 
   return <div className="mq-manager mq-modern-reports">
-    <SectionTitle title="Reports & Activity" description="A clear, visual view of discovery, demand and fulfillment." action={<div className="mq-modern-report-actions"><select aria-label="Activity chart range" title="Activity chart date range" value={range} onChange={(event) => setRange(event.target.value)}><option value="7">Last 7 days</option><option value="30">Last 30 days</option><option value="90">Last 90 days</option></select><button className="mq-secondary-button" onClick={exportCsv} title="Export all workspace events"><ArrowDownToLine /> Export CSV</button></div>} />
-    <div className="mq-modern-report-note"><span><BarChart3 /></span><div><b>{demo ? "Exploring with sample data" : "Your live workspace report"}</b><p>{demo ? "Replace the demo workspace with live data to see your own trends." : `${data.feedback.filter((item) => item.status === "new").length} new feedback items · ${metrics.pendingPayments} payments awaiting verification`}</p></div><span className={demo ? "mq-modern-sample" : "mq-modern-live"}><i />{demo ? "Demo" : "Live"}</span></div>
+    <SectionTitle title="Reports & Activity" description="Profitability, stays, guests and stock — derived from the same workspace records and business-time dates." action={<div className="mq-modern-report-actions"><select aria-label="Activity chart range" title="Activity chart date range" value={range} onChange={(event) => setRange(event.target.value)}><option value="7">Last 7 days</option><option value="30">Last 30 days</option><option value="90">Last 90 days</option></select><button className="mq-secondary-button" onClick={exportEventsCsv} title="Export all workspace events"><ArrowDownToLine /> Export CSV</button><button className="mq-secondary-button" onClick={exportExcel} title="Export a multi-sheet Excel workbook"><FileSpreadsheet /> Export Excel</button></div>} />
+    <div className="mq-modern-report-note"><span><BarChart3 /></span><div><b>{demo ? "Exploring with sample data" : "Your live workspace report"}</b><p>{demo ? "Replace the demo workspace with live data to see your own trends. Every transaction, cost, room and stock figure below is sample data." : `${data.feedback.filter((item) => item.status === "new").length} new feedback items · ${summary.pendingVerification} payments awaiting verification`}</p></div><span className={demo ? "mq-modern-sample" : "mq-modern-live"}><i />{demo ? "Demo" : "Live"}</span></div>
     <div className="mq-modern-metric-grid">{cards.map((card) => <MetricCard key={card.label} {...card} />)}</div>
-    <div className="mq-modern-report-grid">
-      <section className="mq-panel mq-modern-panel"><header><div><p className="mq-eyebrow">TREND</p><h2>Activity over time</h2><p>Scans and orders for the last {days} days.</p></div></header><ActivityChart series={series} demo={demo} /></section>
-      <section className="mq-panel mq-modern-panel"><header><div><p className="mq-eyebrow">DISCOVERY</p><h2>How guests arrive</h2><p>QR codes versus NFC taps.</p></div></header><DonutChart items={channelMix} label="Scans" /></section>
-    </div>
+
+    <RevenuePanel data={data} window={window} now={now} />
+    <ActivityPanel data={data} window={window} demo={demo} now={now} />
+    <ChannelPanel data={data} window={window} />
+
     <div className="mq-modern-report-grid mq-modern-report-grid--tables">
-      <section className="mq-panel mq-modern-panel"><header><div><p className="mq-eyebrow">ORDERS</p><h2>Recent orders</h2><p>Latest order requests and payment states.</p></div><Link to={withDemo("/dashboard/orders", mode === "demo")}>View all <ArrowRight /></Link></header><DataTable columns={[
-        { key: "order", header: "Order", render: (order) => <div className="mq-modern-table__stack"><b>{order.reference}</b><small>{relativeTime(order.createdAt)}</small></div> },
-        { key: "customer", header: "Customer", render: (order) => <div className="mq-modern-table__stack"><b>{order.customerName}</b><small>{order.customerPhone}</small></div> },
-        { key: "total", header: "Total", render: (order) => <b>{formatPeso(order.total)}</b> },
-        { key: "status", header: "Payment", render: (order) => <StatusBadge status={order.paymentStatus} /> },
-      ]} rows={recentOrders} getRowKey={(order) => order.id} empty={<div className="mq-modern-empty"><FileText /><p>No orders yet</p><span>New order requests will appear here.</span></div>} /></section>
-      <section className="mq-panel mq-modern-panel"><header><div><p className="mq-eyebrow">PIPELINE</p><h2>Order health</h2><p>Current fulfillment status.</p></div></header><ProgressList items={statusMix} /><div className="mq-modern-report-callout"><MessageSquareText /><span><b>{data.feedback.filter((item) => item.status === "new").length} new feedback items</b><small>Review private guest inquiries from the Feedback section.</small></span></div></section>
+      <section className="mq-panel mq-modern-panel"><header><div><p className="mq-eyebrow">ORDERS</p><h2>Recent orders</h2><p>Latest orders in the last {days} days with estimated profit.</p></div><Link to={withDemo("/dashboard/orders", demo)}>View all <ArrowRight /></Link></header><RecentOrdersTable data={data} window={window} limit={8} /></section>
+      <section className="mq-panel mq-modern-panel"><header><div><p className="mq-eyebrow">PIPELINE</p><h2>Order health</h2><p>Fulfillment status across the selected period.</p></div></header><ProgressList items={statusMix} /><div className="mq-modern-report-callout"><MessageSquareText /><span><b>{summary.cancelledOrders} cancelled · {summary.cancellationRate.toFixed(1)}% cancellation rate</b><small>{summary.feedbackCount} feedback items in this period · average rating {summary.averageRating ? summary.averageRating.toFixed(1) : "—"}.</small></span></div></section>
     </div>
-    <section className="mq-panel mq-modern-panel mq-modern-report-table"><header><div><p className="mq-eyebrow">DISCOVERY LOG</p><h2>Recent scans</h2><p>QR and NFC activity from your permanent destinations.</p></div></header><DataTable columns={[
-      { key: "source", header: "Source", render: (scan) => <span className="mq-modern-source"><QrCode />{scan.source === "nfc" ? "NFC tap" : "QR scan"}</span> },
-      { key: "destination", header: "Destination", render: (scan) => <div className="mq-modern-table__stack"><b>{scan.tagKey || "Digital hub"}</b><small>{scan.tagId || "Permanent link"}</small></div> },
-      { key: "when", header: "When", render: (scan) => <time>{relativeTime(scan.createdAt)}</time> },
-    ]} rows={recentScans} getRowKey={(scan) => scan.id} empty={<div className="mq-modern-empty"><QrCode /><p>No scans yet</p><span>Share your guest link to start collecting activity.</span></div>} /></section>
+
+    <CategoryPanel data={data} window={window} />
+    <ProductPanel data={data} window={window} />
+    <RoomPanel data={data} window={window} now={now} />
+    <GuestPanel data={data} window={window} />
+    <PatternPanel data={data} window={window} now={now} />
+    <InventoryPanel data={data} />
+
+    <section className="mq-panel mq-modern-panel mq-modern-report-table">
+      <header><div><p className="mq-eyebrow">DISCOVERY LOG</p><h2>Recent scans</h2><p>QR and NFC activity from your permanent destinations.</p></div></header>
+      <DataTable columns={[
+        { key: "source", header: "Source", render: (scan) => <span className="mq-modern-source"><QrCode />{scan.source === "nfc" ? "NFC tap" : "QR scan"}</span> },
+        { key: "destination", header: "Destination", render: (scan) => <span className="mq-modern-table__stack"><b>{scan.tagKey || "Digital hub"}</b><small>{scan.tagId || "Permanent link"}</small></span> },
+        { key: "when", header: "When", render: (scan) => <time>{relativeTime(scan.createdAt)}</time> },
+      ]} rows={recentScans} getRowKey={(scan) => scan.id} empty={<div className="mq-modern-empty"><QrCode /><p>No scans yet</p><span>Share your guest link to start collecting activity.</span></div>} />
+    </section>
+  </div>;
+}
+
+export function RoomsManager() {
+  const { data, saveRoomType, mode } = useWorkspace();
+  const business = data.business!;
+  const [editor, setEditor] = useState<RoomType | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [days, setDays] = useState(30);
+  const now = useMemo(() => new Date(), []);
+  const window = useMemo(() => resolveWindow(days, now), [days, now]);
+  const insights = useMemo(() => getRoomInsights(data, window, now), [data, window, now]);
+  const cards = [
+    { label: "Room types", value: formatNumber(insights.rooms.length), icon: BedDouble, tone: "teal" as const, footer: `${insights.totalUnits} rooms in total` },
+    { label: "Occupied tonight", value: `${insights.occupiedTonight}/${insights.totalUnits}`, icon: CalendarDays, tone: "blue" as const, footer: `${insights.occupancyTonight.toFixed(0)}% occupancy tonight` },
+    { label: "Period occupancy", value: `${insights.occupancy.toFixed(1)}%`, icon: BarChart3, tone: "violet" as const, footer: `${formatNumber(insights.nightsSold)} room nights in ${days} days` },
+    { label: "ADR / RevPAR", value: formatPeso(Math.round(insights.adr)), icon: CircleDollarSign, tone: "amber" as const, footer: `${formatPeso(Math.round(insights.revPar))} RevPAR · ${formatPeso(insights.revenue)} room revenue` },
+  ];
+  const exportRooms = () => exportCsv(`cayo-coco-rooms-${days}d.csv`, [
+    ["Room type", "Units", "Nightly rate", "Nightly cost", "Nights sold", "Occupancy %", "ADR", "RevPAR", "Room revenue", "Occupied tonight"],
+    ...insights.rooms.map((room) => [room.name, room.units, room.nightlyRate, room.nightlyCost, room.nightsSold, Math.round(room.occupancy * 10) / 10, Math.round(room.adr), Math.round(room.revPar), room.stayRevenue, room.occupiedTonight]),
+  ], "Rooms exported");
+  const openNew = () => setEditor({ id: uuid(), businessId: business.id, name: "", units: 1, nightlyRate: 0, nightlyCost: 0, sample: true });
+  const save = async (event: FormEvent) => {
+    event.preventDefault(); if (!editor) return; setBusy(true);
+    try { await saveRoomType(editor); toast.success("Room type saved"); setEditor(null); }
+    catch (cause) { toast.error(cause instanceof Error ? cause.message : "Unable to save room type"); }
+    finally { setBusy(false); }
+  };
+  return <div className="mq-manager">
+    <SectionTitle title="Rooms & Rates" description="Room types, unit counts and nightly rates used for occupancy, ADR and RevPAR. Rates, costs and unit counts here are sample data." action={<div className="mq-section-actions"><button className="mq-secondary-button" onClick={openNew}><Plus /> Add room type</button></div>} />
+    <div className="mq-modern-metric-grid">{cards.map((card) => <MetricCard key={card.label} {...card} />)}</div>
+    <div className="mq-operations-bar"><RangeTabs days={days} onChange={setDays} label="Rooms reporting period" /><button type="button" className="mq-secondary-button" onClick={exportRooms}><ArrowDownToLine /> Export CSV</button></div>
+    {insights.rooms.length ? <div className="mq-data-table mq-rooms-table">
+      <div className="mq-data-table__head"><span>Room type</span><span>Units</span><span>Rate / night</span><span>Occupied tonight</span><span>Occupancy ({days}d)</span><span>ADR</span><span>RevPAR</span><span /></div>
+      {insights.rooms.map((room) => <div className="mq-data-table__row" key={room.id}>
+        <div><b>{room.name}</b><small>Cost {formatPeso(room.nightlyCost)} / night · {room.nightsSold} nights sold</small></div>
+        <b>{room.units}</b>
+        <b>{formatPeso(room.nightlyRate)}</b>
+        <span>{room.occupiedTonight}/{room.units}</span>
+        <span className="mq-share-cell"><span><i style={{ width: `${Math.min(100, room.occupancy)}%`, background: "#2f7d73" }} /></span><small>{room.occupancy.toFixed(1)}%</small></span>
+        <span>{formatPeso(Math.round(room.adr))}</span>
+        <span>{formatPeso(Math.round(room.revPar))}</span>
+        <button className="mq-icon-button" onClick={() => setEditor(room)} aria-label={`Edit ${room.name}`}><Edit3 /></button>
+      </div>)}
+    </div> : <EmptyState icon={<BedDouble />} title="No room types yet" copy="Add room types with their unit counts and nightly rates to track occupancy and RevPAR." action={<button className="mq-primary-button" onClick={openNew}><Plus /> Add room type</button>} />}
+    {editor && <Modal title={editor.name ? `Edit ${editor.name}` : "Add room type"} onClose={() => setEditor(null)}><form className="mq-editor-form" onSubmit={save}>
+      <label>Room type name<input required value={editor.name} onChange={(event) => setEditor({ ...editor, name: event.target.value })} placeholder="e.g. Ocean Suite" /></label>
+      <div className="mq-form-grid">
+        <label>Units<input required type="number" min="1" step="1" value={editor.units} onChange={(event) => setEditor({ ...editor, units: Number(event.target.value) })} /></label>
+        <label>Nightly rate (PHP)<input required type="number" min="0" step="1" value={editor.nightlyRate} onChange={(event) => setEditor({ ...editor, nightlyRate: Number(event.target.value) })} /></label>
+        <label>Nightly cost (PHP)<input required type="number" min="0" step="1" value={editor.nightlyCost} onChange={(event) => setEditor({ ...editor, nightlyCost: Number(event.target.value) })} /></label>
+      </div>
+      <p className="mq-form-note">Sample nightly rates and costs are used for dashboard margin estimates only. Existing stays keep their recorded prices.</p>
+      <div className="mq-modal-actions"><button type="button" className="mq-secondary-button" onClick={() => setEditor(null)}>Cancel</button><button className="mq-primary-button" disabled={busy}>{busy ? "Saving…" : "Save room type"}<Check /></button></div>
+    </form></Modal>}
+    {mode === "demo" && <p className="mq-form-note">Sample room inventory for the Cayo Coco workspace — edit or add room types to see occupancy and RevPAR update.</p>}
+  </div>;
+}
+
+export function InventoryManager() {
+  const { data, saveInventoryItem, mode } = useWorkspace();
+  const business = data.business!;
+  const insights = useMemo(() => getInventoryInsights(data), [data]);
+  const [editor, setEditor] = useState<InventoryItem | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [search, setSearch] = useState("");
+  const [category, setCategory] = useState("All");
+  const categories = ["All", ...insights.categories];
+  const items = insights.items.filter((item) => (category === "All" || item.category === category) && `${item.name} ${item.category}`.toLowerCase().includes(search.trim().toLowerCase()));
+  const cards = [
+    { label: "Stock items", value: formatNumber(insights.items.length), icon: Boxes, tone: "teal" as const, footer: `${insights.categories.length} categories` },
+    { label: "Stock value", value: formatPeso(Math.round(insights.stockValue)), icon: CircleDollarSign, tone: "amber" as const, footer: "On-hand quantity × sample unit cost" },
+    { label: "Low stock", value: formatNumber(insights.lowStock.length), icon: Package, tone: "blue" as const, footer: "At or below reorder level" },
+    { label: "Out of stock", value: formatNumber(insights.outOfStock.length), icon: ShieldCheck, tone: "violet" as const, footer: "Needs restocking now" },
+  ];
+  const openNew = () => setEditor({ id: uuid(), businessId: business.id, name: "", category: "General", unit: "units", quantity: 0, reorderLevel: 0, unitCost: 0, sample: true });
+  const save = async (event: FormEvent) => {
+    event.preventDefault(); if (!editor) return; setBusy(true);
+    try { await saveInventoryItem(editor); toast.success("Stock item saved"); setEditor(null); }
+    catch (cause) { toast.error(cause instanceof Error ? cause.message : "Unable to save stock item"); }
+    finally { setBusy(false); }
+  };
+  const exportStock = () => exportCsv("cayo-coco-inventory.csv", [
+    ["Item", "Category", "Unit", "Quantity", "Reorder level", "Unit cost", "Stock value", "Status"],
+    ...items.map((item) => [item.name, item.category, item.unit, item.quantity, item.reorderLevel, item.unitCost, item.quantity * item.unitCost, item.quantity <= 0 ? "out" : item.quantity <= item.reorderLevel ? "low" : "healthy"]),
+  ], "Stock exported");
+  return <div className="mq-manager">
+    <SectionTitle title="Stock & Supplies" description="Track bar, breakfast, boutique and guest-gear stock levels. Quantities, reorder points and unit costs are sample data." action={<div className="mq-section-actions"><button className="mq-secondary-button" onClick={exportStock}><ArrowDownToLine /> Export CSV</button><button className="mq-primary-button" onClick={openNew}><Plus /> Add stock item</button></div>} />
+    <div className="mq-modern-metric-grid">{cards.map((card) => <MetricCard key={card.label} {...card} />)}</div>
+    <div className="mq-table-tools">
+      <label className="mq-search-input"><Search /><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search stock items…" aria-label="Search stock" /></label>
+      <select value={category} onChange={(event) => setCategory(event.target.value)} aria-label="Filter stock by category">{categories.map((item) => <option key={item}>{item}</option>)}</select>
+      <span>{items.length} of {insights.items.length} items</span>
+    </div>
+    {items.length ? <div className="mq-data-table mq-stock-table">
+      <div className="mq-data-table__head"><span>Item</span><span>Category</span><span>On hand</span><span>Reorder at</span><span>Unit cost</span><span>Stock value</span><span>Status</span><span /></div>
+      {items.map((item) => {
+        const state = item.quantity <= 0 ? "out" : item.quantity <= item.reorderLevel ? "low" : "healthy";
+        return <div className="mq-data-table__row" key={item.id}>
+          <div><b>{item.name}</b><small>{item.category}</small></div>
+          <span>{item.category}</span>
+          <b>{formatNumber(item.quantity)} {item.unit}</b>
+          <span>{formatNumber(item.reorderLevel)} {item.unit}</span>
+          <span>{formatPeso(item.unitCost)}</span>
+          <b>{formatPeso(item.quantity * item.unitCost)}</b>
+          <span className={`mq-stock-pill is-${state}`}>{state === "out" ? "Out" : state === "low" ? "Low" : "Healthy"}</span>
+          <div className="mq-row-actions">
+            <button className="mq-icon-button" onClick={() => setEditor({ ...item, quantity: item.quantity + 1 })} aria-label={`Receive one ${item.name}`} title="Receive 1"><Plus /></button>
+            <button className="mq-icon-button" onClick={() => setEditor(item)} aria-label={`Edit ${item.name}`}><Edit3 /></button>
+          </div>
+        </div>;
+      })}
+    </div> : <EmptyState icon={<Boxes />} title={insights.items.length ? "No stock items match this view" : "No stock items yet"} copy={insights.items.length ? "Try another category or search term." : "Add bar, breakfast, boutique or guest-gear supplies to see low-stock alerts."} action={insights.items.length ? undefined : <button className="mq-primary-button" onClick={openNew}><Plus /> Add stock item</button>} />}
+    <section className="mq-panel mq-modern-panel mq-restock-panel">
+      <header><div><p className="mq-eyebrow">RESTOCK</p><h2>Restock suggestions</h2><p>Suggested order quantity brings each item to twice its reorder level.</p></div></header>
+      {insights.suggestions.length ? <div className="mq-restock-list">{insights.suggestions.map(({ item, reason, suggestedQty, estimatedCost }) => <div key={item.id}><span className={`mq-stock-pill${reason === "out" ? " is-out" : " is-low"}`}>{reason === "out" ? "Out" : "Low"}</span><span><b>{item.name}</b><small>Order {suggestedQty} {item.unit} · on hand {item.quantity}, reorder at {item.reorderLevel}</small></span><strong>{formatPeso(estimatedCost)}</strong><button className="mq-secondary-button" onClick={() => setEditor({ ...item, quantity: item.quantity + suggestedQty })}>Receive {suggestedQty}</button></div>)}</div> : <p className="mq-muted-copy">Every stock item is above its reorder level.</p>}
+    </section>
+    {editor && <Modal title={insights.items.some((item) => item.id === editor.id) ? `Edit ${editor.name}` : "Add stock item"} onClose={() => setEditor(null)}><form className="mq-editor-form" onSubmit={save}>
+      <label>Item name<input required value={editor.name} onChange={(event) => setEditor({ ...editor, name: event.target.value })} placeholder="e.g. San Miguel Pale Pilsen" /></label>
+      <div className="mq-form-grid">
+        <label>Category<input required value={editor.category} onChange={(event) => setEditor({ ...editor, category: event.target.value })} placeholder="e.g. Bar" /></label>
+        <label>Unit<input required value={editor.unit} onChange={(event) => setEditor({ ...editor, unit: event.target.value })} placeholder="e.g. bottles" /></label>
+        <label>Quantity on hand<input required type="number" min="0" step="1" value={editor.quantity} onChange={(event) => setEditor({ ...editor, quantity: Number(event.target.value) })} /></label>
+        <label>Reorder level<input required type="number" min="0" step="1" value={editor.reorderLevel} onChange={(event) => setEditor({ ...editor, reorderLevel: Number(event.target.value) })} /></label>
+        <label>Unit cost (PHP)<input required type="number" min="0" step="0.01" value={editor.unitCost} onChange={(event) => setEditor({ ...editor, unitCost: Number(event.target.value) })} /></label>
+      </div>
+      <div className="mq-modal-actions"><button type="button" className="mq-secondary-button" onClick={() => setEditor(null)}>Cancel</button><button className="mq-primary-button" disabled={busy}>{busy ? "Saving…" : "Save stock item"}<Check /></button></div>
+    </form></Modal>}
+    {mode === "demo" && <p className="mq-form-note">Stock levels are sample data for the Cayo Coco workspace. Adjusting a quantity updates low-stock alerts and reports immediately.</p>}
   </div>;
 }
 
@@ -196,7 +392,7 @@ export function StaffManager() {
   const [busy, setBusy] = useState(false);
   const [invitationLink, setInvitationLink] = useState("");
   const cards = [
-    { label: "Team members", value: formatNumber(data.staff.length), icon: Users, tone: "violet" as const, footer: "Including the owner" },
+    { label: "Team members", value: formatNumber(data.staff.length), icon: Users, tone: "teal" as const, footer: "Including the owner" },
     { label: "Managers", value: formatNumber(data.staff.filter((member) => member.role === "manager").length), icon: ShieldCheck, tone: "blue" as const, footer: "Business-level access" },
     { label: "Full access", value: formatNumber(data.staff.filter((member) => member.permissions.includes("*")).length), icon: CheckCircle2, tone: "teal" as const, footer: "Unrestricted permissions" },
     { label: "Staff accounts", value: formatNumber(data.staff.filter((member) => member.role === "staff").length), icon: Store, tone: "amber" as const, footer: "Limited permissions" },
@@ -226,5 +422,5 @@ export function SettingsManager() {
   const [busy, setBusy] = useState(false);
   const save = async (event: FormEvent) => { event.preventDefault(); setBusy(true); try { await updateBusiness(form); toast.success("Business settings saved"); } catch (cause) { toast.error(cause instanceof Error ? cause.message : "Unable to save settings"); } finally { setBusy(false); } };
   const patch = (key: keyof Business, value: unknown) => setForm((current) => ({ ...current, [key]: value }));
-  return <div className="mq-manager"><SectionTitle title="Business Settings" description="Edit your profile, branding and contact details. Changes appear on the guest hub." action={<button className={business.published ? "mq-secondary-button" : "mq-primary-button"} onClick={async () => { try { await updateBusiness({ published: !business.published }); toast.success(business.published ? "Moved to draft" : "Business published"); } catch (cause) { toast.error(cause instanceof Error ? cause.message : "Unable to publish"); } }}>{business.published ? "Unpublish" : "Publish business"}<ExternalLink /></button>} /><form className="mq-settings-form" onSubmit={save}><section className="mq-panel mq-settings-section"><header><div><h2>Business profile</h2><p>Your public name, story and location.</p></div><Store /></header><div className="mq-settings-profile"><img src={form.heroImageUrl} alt="Business cover" /><div><label>Business name<input required value={form.name} onChange={(event) => patch("name", event.target.value)} /></label><label>Permanent slug<input value={form.slug} readOnly /><small>Your permanent URL cannot be changed after displays are created.</small></label></div></div><div className="mq-form-grid"><label>Category<input value={form.category} onChange={(event) => patch("category", event.target.value)} /></label><label>Location<input value={form.location} onChange={(event) => patch("location", event.target.value)} /></label></div><label>Tagline<textarea value={form.tagline} onChange={(event) => patch("tagline", event.target.value)} /></label><label>Description<textarea value={form.description} onChange={(event) => patch("description", event.target.value)} /></label><label>Hero image URL<input value={form.heroImageUrl} onChange={(event) => patch("heroImageUrl", event.target.value)} /></label></section><section className="mq-panel mq-settings-section"><header><div><h2>Brand & typography</h2><p>Make the guest experience feel like your business.</p></div></header><div className="mq-form-grid"><label>Accent color<div className="mq-color-input"><input type="color" value={form.accentColor} onChange={(event) => patch("accentColor", event.target.value)} /><input value={form.accentColor} onChange={(event) => patch("accentColor", event.target.value)} /></div></label><label>Heading font<select value={form.headingFont} onChange={(event) => patch("headingFont", event.target.value)}><option>Playfair Display</option><option>Montserrat</option><option>DM Sans</option></select></label><label>Body font<select value={form.bodyFont} onChange={(event) => patch("bodyFont", event.target.value)}><option>DM Sans</option><option>Inter</option><option>Montserrat</option></select></label></div></section><section className="mq-panel mq-settings-section"><header><div><h2>Contact & guest services</h2><p>Phone, email, directions, reviews, social and Wi-Fi.</p></div></header><div className="mq-form-grid"><label>Phone<input value={form.phone} onChange={(event) => patch("phone", event.target.value)} /></label><label>Email<input type="email" value={form.email} onChange={(event) => patch("email", event.target.value)} /></label></div><label>Address<textarea value={form.address} onChange={(event) => patch("address", event.target.value)} /></label><div className="mq-form-grid"><label>Google Maps URL<input type="url" value={form.googleMapsUrl} onChange={(event) => patch("googleMapsUrl", event.target.value)} /></label><label>Google review URL<input type="url" value={form.googleReviewUrl} onChange={(event) => patch("googleReviewUrl", event.target.value)} /></label><label>Facebook URL<input type="url" value={form.facebookUrl} onChange={(event) => patch("facebookUrl", event.target.value)} /></label><label>Instagram URL<input type="url" value={form.instagramUrl} onChange={(event) => patch("instagramUrl", event.target.value)} /></label></div></section><div className="mq-settings-save"><span>{mode === "demo" ? "Demo changes are saved in this browser." : "Changes are saved to your live workspace."}</span><button className="mq-primary-button" disabled={busy}>{busy ? "Saving…" : "Save all changes"}<Check /></button></div></form>{mode === "demo" && <button className="mq-text-button" onClick={startLive}>Ready for live? Use account sign in</button>}</div>;
+  return <div className="mq-manager"><SectionTitle title="Business Settings" description="Edit your profile, branding and contact details. Changes appear on the guest hub." action={<button className={business.published ? "mq-secondary-button" : "mq-primary-button"} onClick={async () => { try { await updateBusiness({ published: !business.published }); toast.success(business.published ? "Moved to draft" : "Business published"); } catch (cause) { toast.error(cause instanceof Error ? cause.message : "Unable to publish"); } }}>{business.published ? "Unpublish" : "Publish business"}<ExternalLink /></button>} /><form className="mq-settings-form" onSubmit={save}><section className="mq-panel mq-settings-section"><header><div><h2>Business profile</h2><p>Your public name, story and location.</p></div><Store /></header><div className="mq-settings-profile"><img src={form.heroImageUrl} alt="Business cover" /><div><label>Business name<input required value={form.name} onChange={(event) => patch("name", event.target.value)} /></label><label>Permanent slug<input value={form.slug} readOnly /><small>Your permanent URL cannot be changed after displays are created.</small></label></div></div><div className="mq-form-grid"><label>Category<input value={form.category} onChange={(event) => patch("category", event.target.value)} /></label><label>Location<input value={form.location} onChange={(event) => patch("location", event.target.value)} /></label></div><label>Tagline<textarea value={form.tagline} onChange={(event) => patch("tagline", event.target.value)} /></label><label>Description<textarea value={form.description} onChange={(event) => patch("description", event.target.value)} /></label><label>Hero image URL<input value={form.heroImageUrl} onChange={(event) => patch("heroImageUrl", event.target.value)} /></label></section><section className="mq-panel mq-settings-section"><header><div><h2>Brand & typography</h2><p>Make the guest experience feel like your business.</p></div></header><div className="mq-form-grid"><label>Accent color<div className="mq-color-input"><input type="color" value={form.accentColor} onChange={(event) => patch("accentColor", event.target.value)} /><input value={form.accentColor} onChange={(event) => patch("accentColor", event.target.value)} /></div></label><label>Heading font<select value={form.headingFont} onChange={(event) => patch("headingFont", event.target.value)}><option>Playfair Display</option><option>Montserrat</option><option>DM Sans</option><option>Alegreya SC</option><option>Ruda</option></select></label><label>Body font<select value={form.bodyFont} onChange={(event) => patch("bodyFont", event.target.value)}><option>DM Sans</option><option>Inter</option><option>Montserrat</option><option>Ruda</option></select></label></div></section><section className="mq-panel mq-settings-section"><header><div><h2>Contact & guest services</h2><p>Phone, email, directions, reviews, social and Wi-Fi.</p></div></header><div className="mq-form-grid"><label>Phone<input value={form.phone} onChange={(event) => patch("phone", event.target.value)} /></label><label>Email<input type="email" value={form.email} onChange={(event) => patch("email", event.target.value)} /></label></div><label>Address<textarea value={form.address} onChange={(event) => patch("address", event.target.value)} /></label><div className="mq-form-grid"><label>Google Maps URL<input type="url" value={form.googleMapsUrl} onChange={(event) => patch("googleMapsUrl", event.target.value)} /></label><label>Google review URL<input type="url" value={form.googleReviewUrl} onChange={(event) => patch("googleReviewUrl", event.target.value)} /></label><label>Facebook URL<input type="url" value={form.facebookUrl} onChange={(event) => patch("facebookUrl", event.target.value)} /></label><label>Instagram URL<input type="url" value={form.instagramUrl} onChange={(event) => patch("instagramUrl", event.target.value)} /></label></div></section><div className="mq-settings-save"><span>{mode === "demo" ? "Changes are saved in this browser." : "Changes are saved to your live workspace."}</span><button className="mq-primary-button" disabled={busy}>{busy ? "Saving…" : "Save all changes"}<Check /></button></div></form>{mode === "demo" && !BUILD_OPEN_ACCESS && <button className="mq-text-button" onClick={startLive}>Ready for live? Use account sign in</button>}</div>;
 }

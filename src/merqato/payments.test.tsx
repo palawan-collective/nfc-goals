@@ -1,9 +1,12 @@
+import { useState } from "react";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { Link, MemoryRouter, Route, Routes } from "react-router-dom";
 import { WorkspaceProvider } from "./WorkspaceContext";
 import DashboardPage from "./pages/DashboardPage";
 import GuestPage from "./pages/GuestPage";
 import OnboardingPage from "./pages/OnboardingPage";
+import PaymentMethodsEditor from "./components/PaymentMethodsEditor";
+import type { PaymentMethod } from "./types";
 import {
   createPaymentMethod,
   isPaymentMethodConfigured,
@@ -49,18 +52,27 @@ describe("MerQato payment destination setup", () => {
     expect(isPaymentMethodConfigured(qrph)).toBe(true);
   });
 
-  it("labels demo placeholders and clears them before real details are entered", async () => {
-    window.history.replaceState({}, "", "/dashboard/payments?demo=1");
-    render(<MemoryRouter initialEntries={["/dashboard/payments?demo=1"]}>
-      <WorkspaceProvider>
-        <Routes><Route path="/dashboard/*" element={<DashboardPage />} /></Routes>
-      </WorkspaceProvider>
-    </MemoryRouter>);
+  function PlaceholderEditorHarness() {
+    const [methods, setMethods] = useState<PaymentMethod[]>(() => {
+      const method = createPaymentMethod("gcash", "gcash-placeholder");
+      return [{
+        ...method,
+        enabled: true,
+        isPlaceholder: true,
+        accountName: "Demo Resort",
+        accountNumber: "+63 900 000 0000",
+        instructions: "Demo payment instructions.",
+      }];
+    });
+    return <PaymentMethodsEditor methods={methods} onChange={setMethods} />;
+  }
 
-    expect(await screen.findByRole("heading", { name: "Payments", level: 1 })).toBeInTheDocument();
-    expect((await screen.findAllByText("Demo placeholder")).length).toBe(4);
+  it("labels demo placeholders and clears them before real details are entered", () => {
+    render(<PlaceholderEditorHarness />);
+    expect(screen.getAllByText("Demo placeholder").length).toBe(1);
     fireEvent.click(screen.getByRole("button", { name: "Clear GCash placeholders" }));
     expect(screen.getByLabelText("GCash registered account name")).toHaveValue("");
+    expect(screen.getByLabelText("GCash mobile number")).toHaveValue("");
     expect(screen.getByRole("button", { name: "Enable GCash" })).toBeInTheDocument();
   });
 
@@ -82,7 +94,7 @@ describe("MerQato payment destination setup", () => {
     expect(screen.queryByLabelText("GCash registered account name")).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Set up payments now" })).not.toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole("button", { name: "Create demo business" }));
+    fireEvent.click(screen.getByRole("button", { name: "Create business" }));
     expect(await screen.findByRole("heading", { name: "Your digital home is ready." })).toBeInTheDocument();
     fireEvent.click(screen.getByRole("link", { name: /Set up payments/ }));
     expect(await screen.findByRole("heading", { name: "Payments", level: 1 })).toBeInTheDocument();
@@ -102,7 +114,7 @@ describe("MerQato payment destination setup", () => {
     fireEvent.click(screen.getByRole("button", { name: "Save payment settings" }));
     await waitFor(() => expect(screen.getByRole("button", { name: "Save payment settings" })).toBeEnabled());
     await waitFor(() => {
-      const stored = JSON.parse(localStorage.getItem("merqato-one-demo-v1") || "{}");
+      const stored = JSON.parse(localStorage.getItem("merqato-one-demo-v2") || "{}");
       expect(stored.business?.paymentMethods?.find((method: { methodKey?: string }) => method.methodKey === "gcash")?.accountName).toBe("Updated Journey GCash");
     });
 

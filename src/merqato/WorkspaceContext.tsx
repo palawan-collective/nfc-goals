@@ -2,14 +2,16 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { createDemoData, demoBusinessId } from "./demo";
+import { BUILD_OPEN_ACCESS } from "./buildMode";
 import * as live from "./live";
 import type {
-  Booking, Business, Feedback, LoyaltyMember, MenuItem, NewBooking, NewFeedback,
-  NewOrder, Order, Promotion, QrTag, StaffInvitation, StaffMember, WorkspaceData,
+  Booking, Business, Feedback, InventoryItem, LoyaltyMember, MenuItem, NewBooking, NewCharge, NewFeedback,
+  NewOrder, Order, OrderItem, Promotion, QrTag, RoomType, StaffInvitation, StaffMember, WorkspaceData,
 } from "./types";
+import { sampleProductById, sampleProductByName } from "./sampleLedger";
 import { makeId, slugify, uuid } from "./utils";
 
-const STORAGE_KEY = "merqato-one-demo-v1";
+const STORAGE_KEY = "merqato-one-demo-v2";
 type Mode = "demo" | "live";
 type LoadState = "loading" | "ready" | "unauthenticated" | "onboarding" | "not-found" | "error";
 
@@ -31,6 +33,9 @@ type WorkspaceContextValue = {
   createOrder: (input: NewOrder) => Promise<Order>;
   updateOrderStatus: (id: string, status: string) => Promise<void>;
   requestPaymentVerification: (id: string, reference: string, note: string) => Promise<void>;
+  markOrderPaid: (id: string, reference?: string) => Promise<void>;
+  refundOrder: (id: string) => Promise<void>;
+  recordCharge: (input: NewCharge & { paid: boolean; roomNumber?: string }) => Promise<Order>;
   createBooking: (input: NewBooking) => Promise<Booking>;
   updateBookingStatus: (id: string, status: string) => Promise<void>;
   submitFeedback: (input: NewFeedback) => Promise<Feedback>;
@@ -40,6 +45,8 @@ type WorkspaceContextValue = {
   saveTag: (tag: QrTag) => Promise<void>;
   inviteStaff: (member: StaffMember) => Promise<StaffInvitation>;
   updateLoyaltyStamps: (id: string, stamps: number) => Promise<void>;
+  saveInventoryItem: (item: InventoryItem) => Promise<void>;
+  saveRoomType: (room: RoomType) => Promise<void>;
   createBusiness: (input: Partial<Business> & { name: string; slug: string; category: string }) => Promise<Business>;
   selectBusiness: (businessId: string) => void;
 };
@@ -51,18 +58,25 @@ function readDemo(): WorkspaceData {
     const stored = localStorage.getItem(STORAGE_KEY);
     if (stored) {
       const parsed = JSON.parse(stored) as WorkspaceData;
-      if (parsed.business && Array.isArray(parsed.menu)) return parsed;
+      if (parsed.business && Array.isArray(parsed.menu)) {
+        // Earlier build workspaces stored only a few hand-written sample orders.
+        // Replace those with the richer sample ledger so every panel reconciles.
+        const outdatedDemo = parsed.business.id === demoBusinessId && (!Array.isArray(parsed.rooms) || !Array.isArray(parsed.inventory) || parsed.orders.length < 50);
+        if (outdatedDemo) return createDemoData();
+        return parsed;
+      }
     }
   } catch { /* Use a fresh sample if storage is unavailable or malformed. */ }
   return createDemoData();
 }
 
 function initialDemoRequested() {
+  if (BUILD_OPEN_ACCESS) return true;
   return new URLSearchParams(window.location.search).get("demo") === "1" || sessionStorage.getItem("merqato-mode") === "demo";
 }
 
 function emptyWorkspaceData(): WorkspaceData {
-  return { business: null, menu: [], orders: [], bookings: [], feedback: [], tags: [], scans: [], promotions: [], staff: [], loyalty: [], metrics: { scans: 0, orders: 0, bookings: 0, reviews: 0 } };
+  return { business: null, menu: [], orders: [], bookings: [], feedback: [], tags: [], scans: [], promotions: [], staff: [], loyalty: [], inventory: [], rooms: [], metrics: { scans: 0, orders: 0, bookings: 0, reviews: 0 } };
 }
 
 function isGuestHost() {
@@ -175,6 +189,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const startLive = useCallback(() => {
+    if (BUILD_OPEN_ACCESS) return;
     sessionStorage.removeItem("merqato-mode");
     const params = new URLSearchParams(location.search);
     params.delete("demo");
@@ -195,6 +210,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   }, [loadLive]);
 
   const signOut = useCallback(async () => {
+    if (BUILD_OPEN_ACCESS) return;
     await live.signOut();
     setAuthenticated(false);
     setData((current) => ({ ...current, business: null }));
@@ -226,18 +242,23 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     if (mode === "live") return live.createOrder(input, data.business.id);
     const items = input.items.map((item) => {
       const catalogueItem = data.menu?.find((menuItem) => menuItem.id === item.menuItemId && menuItem.businessId === data.business?.id);
-      if (!catalogueItem?.available || !Number.isInteger(item.quantity) || item.quantity < 1) throw new Error("One of the selected items is unavailable.");
-      return { menuItemId: item.menuItemId, name: catalogueItem.name, price: catalogueItem.price, quantity: item.quantity };
+      if (!catalogueItem?.available || !Number.isInteger(item.quantity) || item.quantity < 1 || item.quantity > 100) throw new Error("One of the selected items is unavailable.");
+      if (!(catalogueItem.price > 0)) throw new Error("Items without a set price cannot be ordered in the app.");
+      const product = sampleProductById(catalogueItem.id) ?? sampleProductByName(catalogueItem.name);
+      const line: OrderItem = { menuItemId: item.menuItemId, name: catalogueItem.name, price: catalogueItem.price, quantity: item.quantity };
+      if (product) { line.cost = product.cost; line.category = product.category; }
+      return line;
     });
     const total = items.reduce((sum, item) => sum + item.price * item.quantity, 0);
-    const order: Order = { id: makeId("order"), businessId: data.business.id, reference: `MQ-${Date.now().toString().slice(-8)}`, ...input, items, total, paymentStatus: "pending", orderStatus: "pending", createdAt: new Date().toISOString() };
+    const nowIso = new Date().toISOString();
+    const order: Order = { id: makeId("order"), businessId: data.business.id, reference: `MQ-${Date.now().toString().slice(-8)}`, ...input, items, total, paymentStatus: "pending", orderStatus: "pending", createdAt: nowIso, category: input.category ?? items[0]?.category, channel: input.channel ?? "qr", sample: true, updatedAt: nowIso };
     setData((current) => ({ ...current, orders: [order, ...current.orders], metrics: { ...current.metrics, orders: current.metrics.orders + 1 } }));
     return order;
   }, [data.business, data.menu, mode]);
 
   const updateOrderStatus = useCallback(async (id: string, status: string) => {
     if (mode === "demo") {
-      setData((current) => ({ ...current, orders: current.orders.map((order) => order.id === id ? { ...order, orderStatus: status as Order["orderStatus"] } : order) }));
+      setData((current) => ({ ...current, orders: current.orders.map((order) => order.id === id ? { ...order, orderStatus: status as Order["orderStatus"], updatedAt: new Date().toISOString() } : order) }));
       return;
     }
     await live.updateOrderStatus(id, status);
@@ -246,12 +267,86 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
 
   const requestPaymentVerification = useCallback(async (id: string, reference: string, note: string) => {
     if (mode === "demo") {
-      setData((current) => ({ ...current, orders: current.orders.map((order) => order.id === id ? { ...order, paymentStatus: "pending_verification", paymentReference: reference, paymentNote: note } : order) }));
+      setData((current) => ({ ...current, orders: current.orders.map((order) => order.id === id ? { ...order, paymentStatus: "pending_verification", paymentReference: reference, paymentNote: note, updatedAt: new Date().toISOString() } : order) }));
       return;
     }
     await live.requestPaymentVerification(id, reference, note);
     await loadLive();
   }, [loadLive, mode]);
+
+  const markOrderPaid = useCallback(async (id: string, reference?: string) => {
+    if (mode === "live") throw new Error("Marking payments as paid is only available in the browser-local workspace.");
+    const target = data.orders.find((order) => order.id === id);
+    if (!target) throw new Error("That order could not be found.");
+    if (target.orderStatus === "cancelled") throw new Error("Cancelled orders cannot be marked as paid.");
+    if (target.paymentStatus === "refunded") throw new Error("Refunded orders cannot be marked as paid.");
+    const nowIso = new Date().toISOString();
+    setData((current) => ({
+      ...current,
+      orders: current.orders.map((order) => order.id === id
+        ? { ...order, paymentStatus: "paid", paidAt: nowIso, paymentReference: reference?.trim() || order.paymentReference, updatedAt: nowIso }
+        : order),
+    }));
+  }, [data.orders, mode]);
+
+  const refundOrder = useCallback(async (id: string) => {
+    if (mode === "live") throw new Error("Refunds are only recorded in the browser-local workspace.");
+    const target = data.orders.find((order) => order.id === id);
+    if (!target) throw new Error("That order could not be found.");
+    if (target.paymentStatus !== "paid") throw new Error("Only paid orders can be refunded.");
+    const nowIso = new Date().toISOString();
+    setData((current) => ({
+      ...current,
+      orders: current.orders.map((order) => order.id === id
+        ? { ...order, paymentStatus: "refunded", refundedAt: nowIso, refundedAmount: order.total, orderStatus: "cancelled", updatedAt: nowIso }
+        : order),
+    }));
+  }, [data.orders, mode]);
+
+  const recordCharge = useCallback(async (input: NewCharge & { paid: boolean; roomNumber?: string }) => {
+    if (!data.business) throw new Error("This business is not available.");
+    if (mode === "live") throw new Error("Recording desk charges is only available in the browser-local workspace.");
+    const customerName = input.customerName.trim();
+    const customerPhone = input.customerPhone.trim();
+    if (!customerName) throw new Error("Add a guest name for this charge.");
+    if (!customerPhone) throw new Error("Add a phone number or room contact for this charge.");
+    if (!input.items.length) throw new Error("Add at least one item to the charge.");
+    const items = input.items.map((item) => {
+      const name = item.name.trim();
+      if (!name) throw new Error("Every charge line needs a description.");
+      if (!Number.isInteger(item.quantity) || item.quantity < 1 || item.quantity > 100) throw new Error("Every charge line needs a whole quantity between 1 and 100.");
+      if (!Number.isFinite(item.price) || item.price < 0) throw new Error("Prices cannot be negative.");
+      const line: OrderItem = { menuItemId: item.menuItemId || `custom-${uuid().slice(0, 8)}`, name, price: item.price, quantity: item.quantity };
+      if (typeof item.cost === "number" && Number.isFinite(item.cost)) line.cost = item.cost;
+      if (item.category) line.category = item.category;
+      return line;
+    });
+    const total = items.reduce((sum, item) => sum + item.price * item.quantity, 0);
+    const nowIso = new Date().toISOString();
+    const order: Order = {
+      id: makeId("order"),
+      businessId: data.business.id,
+      reference: `CHG-${Date.now().toString(36).toUpperCase().slice(-6)}`,
+      customerName,
+      customerPhone,
+      items,
+      total,
+      paymentMethod: input.paymentMethod,
+      paymentStatus: input.paid ? "paid" : "pending",
+      orderStatus: input.paid ? "completed" : "confirmed",
+      paymentReference: input.paid ? "Recorded at front desk" : undefined,
+      paidAt: input.paid ? nowIso : undefined,
+      category: input.category ?? items[0]?.category,
+      channel: input.channel ?? "front-desk",
+      roomNumber: input.roomNumber?.trim() || undefined,
+      note: input.note?.trim() || undefined,
+      createdAt: nowIso,
+      updatedAt: nowIso,
+      sample: true,
+    };
+    setData((current) => ({ ...current, orders: [order, ...current.orders], metrics: { ...current.metrics, orders: current.metrics.orders + 1 } }));
+    return order;
+  }, [data.business, mode]);
 
   const createBooking = useCallback(async (input: NewBooking) => {
     if (!data.business) throw new Error("This business is not available.");
@@ -293,10 +388,11 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       await live.recordScan(data.business.id, tagKey, source);
       return;
     }
-    const event = { id: makeId("scan"), businessId: data.business.id, tagKey, source, createdAt: new Date().toISOString() };
+    const matchedTag = data.tags.find((tag) => tag.tagKey === tagKey);
+    const event = { id: makeId("scan"), businessId: data.business.id, tagId: matchedTag?.id, tagKey, source, createdAt: new Date().toISOString() };
     setData((current) => ({
       ...current,
-      scans: [event, ...current.scans].slice(0, 100),
+      scans: [event, ...current.scans].slice(0, 2500),
       tags: current.tags.map((tag) => tag.tagKey === tagKey ? { ...tag, scanCount: tag.scanCount + 1 } : tag),
       metrics: { ...current.metrics, scans: current.metrics.scans + 1 },
     }));
@@ -339,6 +435,30 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     await loadLive();
   }, [loadLive, mode]);
 
+  const saveInventoryItem = useCallback(async (item: InventoryItem) => {
+    if (mode === "live") throw new Error("Stock management is only available in the browser-local workspace.");
+    if (!item.name.trim()) throw new Error("Add a name for this stock item.");
+    if (!Number.isFinite(item.quantity) || item.quantity < 0) throw new Error("Stock quantity cannot be negative.");
+    if (!Number.isFinite(item.unitCost) || item.unitCost < 0) throw new Error("Unit cost cannot be negative.");
+    const clean: InventoryItem = { ...item, name: item.name.trim(), category: item.category.trim() || "General", unit: item.unit.trim() || "units", quantity: Math.round(item.quantity), reorderLevel: Math.max(0, Math.round(item.reorderLevel)), unitCost: item.unitCost, sample: true };
+    setData((current) => {
+      const inventory = current.inventory ?? [];
+      return { ...current, inventory: inventory.some((entry) => entry.id === clean.id) ? inventory.map((entry) => entry.id === clean.id ? clean : entry) : [...inventory, clean] };
+    });
+  }, [mode]);
+
+  const saveRoomType = useCallback(async (room: RoomType) => {
+    if (mode === "live") throw new Error("Room management is only available in the browser-local workspace.");
+    if (!room.name.trim()) throw new Error("Add a name for this room type.");
+    if (!Number.isFinite(room.units) || room.units < 1) throw new Error("A room type needs at least one unit.");
+    if (!Number.isFinite(room.nightlyRate) || room.nightlyRate < 0 || !Number.isFinite(room.nightlyCost) || room.nightlyCost < 0) throw new Error("Rates and costs cannot be negative.");
+    const clean: RoomType = { ...room, name: room.name.trim(), units: Math.round(room.units), nightlyRate: room.nightlyRate, nightlyCost: room.nightlyCost, sample: true };
+    setData((current) => {
+      const rooms = current.rooms ?? [];
+      return { ...current, rooms: rooms.some((entry) => entry.id === clean.id) ? rooms.map((entry) => entry.id === clean.id ? clean : entry) : [...rooms, clean] };
+    });
+  }, [mode]);
+
   const selectBusiness = useCallback((businessId: string) => {
     if (mode === "live") {
       const params = new URLSearchParams(location.search);
@@ -374,7 +494,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       return created;
     }
     if (data.business) demoWorkspacesRef.current[data.business.id] = data;
-    const workspace = { business, menu: [], orders: [], bookings: [], feedback: [], tags: [], scans: [], promotions: [], staff: [{ id: makeId("staff"), businessId: business.id, name: "Business owner", email: input.email || "owner@example.com", role: "owner" as const, permissions: ["*"] }], loyalty: [], metrics: { scans: 0, orders: 0, bookings: 0, reviews: 0 } };
+    const workspace: WorkspaceData = { business, menu: [], orders: [], bookings: [], feedback: [], tags: [], scans: [], promotions: [], staff: [{ id: makeId("staff"), businessId: business.id, name: "Business owner", email: input.email || "owner@example.com", role: "owner" as const, permissions: ["*"] }], loyalty: [], inventory: [], rooms: [], metrics: { scans: 0, orders: 0, bookings: 0, reviews: 0 } };
     demoWorkspacesRef.current[business.id] = workspace;
     setData(workspace);
     setOwnerBusinesses((current) => [business, ...current.filter((item) => item.id !== business.id)]);
@@ -383,10 +503,10 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
 
   const value = useMemo<WorkspaceContextValue>(() => ({
     mode, data, ownerBusinesses, state, error, authenticated, startDemo, startLive, resetDemo, refresh, signIn, signOut,
-    updateBusiness, saveMenuItem, createOrder, updateOrderStatus, requestPaymentVerification, createBooking,
+    updateBusiness, saveMenuItem, createOrder, updateOrderStatus, requestPaymentVerification, markOrderPaid, refundOrder, recordCharge, createBooking,
     updateBookingStatus, submitFeedback, updateFeedbackStatus, recordScan, savePromotion, saveTag, inviteStaff,
-    updateLoyaltyStamps, createBusiness, selectBusiness,
-  }), [mode, data, ownerBusinesses, state, error, authenticated, startDemo, startLive, resetDemo, refresh, signIn, signOut, updateBusiness, saveMenuItem, createOrder, updateOrderStatus, requestPaymentVerification, createBooking, updateBookingStatus, submitFeedback, updateFeedbackStatus, recordScan, savePromotion, saveTag, inviteStaff, updateLoyaltyStamps, createBusiness, selectBusiness]);
+    updateLoyaltyStamps, saveInventoryItem, saveRoomType, createBusiness, selectBusiness,
+  }), [mode, data, ownerBusinesses, state, error, authenticated, startDemo, startLive, resetDemo, refresh, signIn, signOut, updateBusiness, saveMenuItem, createOrder, updateOrderStatus, requestPaymentVerification, markOrderPaid, refundOrder, recordCharge, createBooking, updateBookingStatus, submitFeedback, updateFeedbackStatus, recordScan, savePromotion, saveTag, inviteStaff, updateLoyaltyStamps, saveInventoryItem, saveRoomType, createBusiness, selectBusiness]);
 
   return <WorkspaceContext.Provider value={value}>{children}</WorkspaceContext.Provider>;
 }

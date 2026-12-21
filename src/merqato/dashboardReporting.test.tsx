@@ -1,8 +1,13 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { createDemoData } from "./demo";
-import { buildActivitySeries, getChannelMix, getOrderStatusMix, getReportMetrics } from "./dashboardData";
-import { WorkspaceProvider } from "./WorkspaceContext";
+import {
+  buildActivitySeries, buildEventsCsv, buildExcelWorkbook, buildWorkbookSheets, compareSummary,
+  getCategoryPerformance, getChannelMix, getGuestInsights, getInventoryInsights, getOrderStatusMix,
+  getPeriodSummary, getProductInsights, getReportMetrics, getRoomInsights, resolveWindow,
+} from "./dashboardData";
+import { useWorkspace, WorkspaceProvider } from "./WorkspaceContext";
+import type { Order } from "./types";
 import { DashboardOverview } from "./components/DashboardOverview";
 import { BookingsManager, InquiriesManager, MenuManager, OrdersManager } from "./components/DashboardManagers";
 import { FeedbackManager, PromotionsManager, ReportsManager, StaffManager, TagsManager } from "./components/DashboardManagersMore";
@@ -23,12 +28,13 @@ describe("dashboard reporting data", () => {
 
   afterEach(() => vi.useRealTimers());
 
-  it("builds live activity from workspace events grouped by UTC date", () => {
+  it("builds live activity from workspace events grouped by Palawan business date", () => {
     const data = createDemoData();
     data.scans = [
       { ...data.scans[0], id: "today-qr", source: "qr", createdAt: "2026-12-18T00:15:00.000Z" },
       { ...data.scans[1], id: "today-nfc", source: "nfc", createdAt: "2026-12-17T23:30:00-05:00" },
-      { ...data.scans[0], id: "yesterday", source: "qr", createdAt: "2026-12-17T23:30:00.000Z" },
+      { ...data.scans[0], id: "yesterday", source: "qr", createdAt: "2026-12-16T15:30:00.000Z" },
+      { ...data.scans[0], id: "late-utc", source: "qr", createdAt: "2026-12-17T23:30:00.000Z" },
     ];
     data.orders = [{ ...data.orders[0], createdAt: "2026-12-18T08:00:00.000Z" }];
     data.bookings = [{ ...data.bookings[0], createdAt: "2026-12-17T10:00:00.000Z" }];
@@ -38,8 +44,10 @@ describe("dashboard reporting data", () => {
     const series = buildActivitySeries(data, 2, false);
 
     expect(series).toHaveLength(2);
-    expect(series[0]).toMatchObject({ scans: 1, orders: 0, bookings: 1, feedback: 0 });
-    expect(series[1]).toMatchObject({ scans: 2, orders: 1, bookings: 0, feedback: 1 });
+    // Business dates use UTC+8: the late-UTC scan falls on 18 December in Palawan,
+    // while the booking timestamp is still 17 December locally.
+    expect(series[0]).toMatchObject({ scans: 0, orders: 0, bookings: 1, feedback: 0 });
+    expect(series[1]).toMatchObject({ scans: 3, orders: 1, bookings: 0, feedback: 1 });
   });
 
   it("keeps demo activity explicitly sample-based and within the requested range", () => {
@@ -52,22 +60,25 @@ describe("dashboard reporting data", () => {
     expect(series.reduce((sum, point) => sum + point.scans, 0)).not.toBe(data.scans.length);
   });
 
-  it("calculates order value, paid value, pending reviews and conversion", () => {
+  it("calculates order value, paid value, pending reviews and conversion from records", () => {
     const data = createDemoData();
     data.orders = data.orders.slice(0, 2);
-    data.orders[0].paymentStatus = "paid";
-    data.orders[1].paymentStatus = "pending_verification";
+    data.orders[0] = { ...data.orders[0], orderStatus: "completed", paymentStatus: "paid" };
+    data.orders[1] = { ...data.orders[1], orderStatus: "confirmed", paymentStatus: "pending_verification" };
+    data.bookings = data.bookings.slice(0, 4);
+    data.feedback = data.feedback.slice(0, 6);
+    data.scans = data.scans.slice(0, 10);
     data.metrics = { scans: 100, orders: 10, bookings: 4, reviews: 6 };
 
     expect(getReportMetrics(data)).toEqual({
-      scans: 100,
-      orders: 10,
+      scans: 10,
+      orders: 2,
       bookings: 4,
       feedback: 6,
-      orderValue: 3970,
-      paidValue: 2410,
+      orderValue: data.orders[0].total + data.orders[1].total,
+      paidValue: data.orders[0].total,
       pendingPayments: 1,
-      scanToOrder: 10,
+      scanToOrder: 20,
     });
   });
 
@@ -78,16 +89,21 @@ describe("dashboard reporting data", () => {
       { ...data.scans[1], source: "nfc" },
       { ...data.scans[0], id: "another-qr", source: "qr" },
     ];
-    data.orders[0].orderStatus = "cancelled";
+    data.orders = [
+      { ...data.orders[0], id: "mix-cancelled", orderStatus: "cancelled" },
+      { ...data.orders[1], id: "mix-preparing", orderStatus: "preparing" },
+      { ...data.orders[2], id: "mix-completed", orderStatus: "completed" },
+    ];
 
     expect(getChannelMix(data, false)).toEqual([
-      { label: "QR scans", value: 2, color: "#6c5ce7" },
-      { label: "NFC taps", value: 1, color: "#20b8a6" },
+      { label: "QR scans", value: 2, color: "#2f7d73" },
+      { label: "NFC taps", value: 1, color: "#d9a441" },
     ]);
     expect(getOrderStatusMix(data).find((item) => item.label === "Cancelled")?.value).toBe(1);
     expect(getOrderStatusMix(data).find((item) => item.label === "Confirmed")?.value).toBe(0);
     expect(getOrderStatusMix(data).find((item) => item.label === "Preparing")?.value).toBe(1);
-    expect(getChannelMix(data, true).reduce((sum, item) => sum + item.value, 0)).toBe(data.metrics.scans);
+    expect(getOrderStatusMix(data).find((item) => item.label === "Completed")?.value).toBe(1);
+    expect(getChannelMix(data, true).reduce((sum, item) => sum + item.value, 0)).toBe(data.scans.length);
   });
 });
 
@@ -118,7 +134,7 @@ describe("modern reporting interfaces", () => {
     renderWithWorkspace(<ReportsManager />);
 
     expect(screen.getByText("Exploring with sample data")).toBeInTheDocument();
-    expect(screen.getByText("ORD-1247")).toBeInTheDocument();
+    expect(screen.getByText("ORD-2031")).toBeInTheDocument();
     fireEvent.change(screen.getByLabelText("Activity chart range"), { target: { value: "7" } });
     expect(screen.getByText("Scans and orders for the last 7 days.")).toBeInTheDocument();
 
@@ -128,7 +144,7 @@ describe("modern reporting interfaces", () => {
     expect(filename).toMatch(/^merqato-report-.*\.csv$/);
     expect(type).toBe("text/csv");
     expect(content).toContain('"order"');
-    expect(content).toContain("ORD-1247");
+    expect(content).toContain("ORD-2031");
     expect(content).toContain('"scan"');
   });
 
@@ -162,5 +178,168 @@ describe("modern reporting interfaces", () => {
     render(<DataTable<string> columns={[{ key: "name", header: "Name", render: (row) => row }]} rows={[]} getRowKey={(row) => row} empty={<div className="mq-modern-empty">No workspace events yet</div>} />);
 
     expect(screen.getByText("No workspace events yet")).toBeInTheDocument();
+  });
+});
+
+describe("dashboard analytics selectors and exports", () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-12-18T12:00:00.000Z"));
+  });
+
+  afterEach(() => vi.useRealTimers());
+
+  it("derives consistent summary, category, product, room, guest and stock insights from one dataset", () => {
+    const data = createDemoData();
+    const now = new Date();
+    const window = resolveWindow(30, now);
+    const summary = getPeriodSummary(data, window);
+    const comparison = compareSummary(data, window);
+
+    expect(summary.revenue).toBeGreaterThan(0);
+    expect(summary.profit).toBeCloseTo(summary.revenue - summary.cost, 5);
+    expect(comparison.current).toEqual(summary);
+    expect(comparison.previous.revenue).toBeGreaterThan(0);
+    expect(comparison.delta.marginPoints).not.toBeNull();
+
+    const categories = getCategoryPerformance(data, window);
+    expect(categories.length).toBeGreaterThan(0);
+    expect(categories.reduce((sum, category) => sum + category.revenue, 0)).toBeCloseTo(summary.revenue, 5);
+    expect(categories.reduce((sum, category) => sum + category.share, 0)).toBeCloseTo(100, 5);
+    for (const category of categories) expect(category.profit).toBeCloseTo(category.revenue - category.cost, 5);
+
+    const products = getProductInsights(data, window);
+    expect(products.products.length).toBeGreaterThan(0);
+    expect(products.top.length).toBeGreaterThan(0);
+    expect(products.mostProfitable[0].profit).toBeGreaterThanOrEqual(products.mostProfitable[products.mostProfitable.length - 1].profit);
+
+    const rooms = getRoomInsights(data, window, now);
+    expect(rooms.totalUnits).toBeGreaterThan(0);
+    expect(rooms.occupancy).toBeGreaterThanOrEqual(0);
+    expect(rooms.occupancy).toBeLessThanOrEqual(100);
+    expect(rooms.availableTonight + rooms.occupiedTonight).toBe(rooms.totalUnits);
+    expect(rooms.profit).toBeCloseTo(rooms.revenue - rooms.cost, 5);
+
+    const guests = getGuestInsights(data, window);
+    expect(guests.newGuests + guests.returningGuests).toBe(guests.uniqueGuests);
+    expect(guests.repeatRate).toBeGreaterThanOrEqual(0);
+    expect(guests.repeatRate).toBeLessThanOrEqual(100);
+
+    const stock = getInventoryInsights(data);
+    expect(stock.items.length).toBeGreaterThan(0);
+    expect(stock.stockValue).toBeCloseTo(stock.items.reduce((sum, item) => sum + item.quantity * item.unitCost, 0), 5);
+    expect(stock.suggestions.length).toBe(stock.outOfStock.length + stock.lowStock.length);
+    for (const suggestion of stock.suggestions) expect(suggestion.estimatedCost).toBe(suggestion.suggestedQty * suggestion.item.unitCost);
+  });
+
+  it("builds CSV and multi-sheet Excel exports from live workspace records", () => {
+    const data = createDemoData();
+    const now = new Date();
+    const window = resolveWindow(30, now);
+
+    const eventsCsv = buildEventsCsv(data);
+    expect(eventsCsv).toContain('"order"');
+    expect(eventsCsv).toContain(data.orders[0].reference);
+    expect(eventsCsv).toContain('"scan"');
+
+    const sheets = buildWorkbookSheets(data, window, now);
+    expect(sheets[0].name).toBe("Summary");
+    expect(sheets[0].rows[0][0]).toContain(data.business?.name ?? "Owner workspace");
+    expect(sheets.map((sheet) => sheet.name)).toEqual(expect.arrayContaining(["Summary", "Daily sales", "Transactions", "Products", "Guests", "Bookings", "Rooms", "Inventory"]));
+    const transactions = sheets.find((sheet) => sheet.name === "Transactions")!;
+    expect(transactions.rows[0]).toContain("Profit");
+    expect(JSON.stringify(transactions.rows)).toContain(data.orders[0].reference);
+
+    const workbook = buildExcelWorkbook(sheets);
+    expect(workbook).toContain("<?mso-application progid=\"Excel.Sheet\"?>");
+    expect(workbook).toContain("<Worksheet ss:Name=\"Summary\">");
+    expect(workbook).toContain("<Worksheet ss:Name=\"Transactions\">");
+  });
+});
+
+function WorkspaceProbe({ onReady }: { onReady: (context: ReturnType<typeof useWorkspace>) => void }) {
+  const context = useWorkspace();
+  onReady(context);
+  return null;
+}
+
+describe("browser-local workspace management actions", () => {
+  beforeEach(() => {
+    localStorage.clear();
+    sessionStorage.clear();
+    window.history.replaceState({}, "", "/dashboard?demo=1");
+  });
+
+  it("marks an order paid, refunds it, records a front-desk charge and saves room and stock records", async () => {
+    let workspace!: ReturnType<typeof useWorkspace>;
+    render(<MemoryRouter initialEntries={["/dashboard?demo=1"]}><WorkspaceProvider><WorkspaceProbe onReady={(context) => { workspace = context; }} /></WorkspaceProvider></MemoryRouter>);
+    await waitFor(() => expect(workspace.mode).toBe("demo"));
+    expect(workspace.data.orders.length).toBeGreaterThan(50);
+    expect(workspace.data.rooms?.length).toBeGreaterThan(0);
+    expect(workspace.data.inventory?.length).toBeGreaterThan(0);
+
+    const pending = workspace.data.orders.find((order) => order.paymentStatus === "pending" && order.orderStatus !== "cancelled")!;
+    await act(async () => { await workspace.markOrderPaid(pending.id, "QA-REF-001"); });
+    await waitFor(() => {
+      const updated = workspace.data.orders.find((order) => order.id === pending.id);
+      expect(updated?.paymentStatus).toBe("paid");
+      expect(updated?.paymentReference).toBe("QA-REF-001");
+    });
+
+    await act(async () => { await workspace.refundOrder(pending.id); });
+    await waitFor(() => {
+      const refunded = workspace.data.orders.find((order) => order.id === pending.id);
+      expect(refunded?.paymentStatus).toBe("refunded");
+      expect(refunded?.orderStatus).toBe("cancelled");
+      expect(refunded?.refundedAmount).toBe(pending.total);
+    });
+
+    let failure = "";
+    await act(async () => { try { await workspace.markOrderPaid(pending.id); } catch (cause) { failure = cause instanceof Error ? cause.message : ""; } });
+    expect(failure).toContain("orders cannot be marked as paid.");
+
+    let charge: Order | undefined;
+    await act(async () => {
+      charge = await workspace.recordCharge({
+        customerName: "QA Guest", customerPhone: "Room OS-1",
+        items: [{ menuItemId: "custom-transfer", name: "Airport transfer", price: 1200, quantity: 2, cost: 500, category: "Tours & activities" }],
+        paymentMethod: "Cash at the resort", category: "Tours & activities", paid: false, roomNumber: "OS-1", note: "QA charge",
+      });
+    });
+    await waitFor(() => {
+      const saved = workspace.data.orders.find((order) => order.id === charge?.id);
+      expect(saved?.reference).toMatch(/^CHG-/);
+      expect(saved?.total).toBe(2400);
+      expect(saved?.paymentStatus).toBe("pending");
+      expect(saved?.channel).toBe("front-desk");
+    });
+
+    failure = "";
+    await act(async () => {
+      try { await workspace.recordCharge({ customerName: "QA Guest", customerPhone: "Room 1", items: [], paymentMethod: "Cash at the resort", paid: true }); }
+      catch (cause) { failure = cause instanceof Error ? cause.message : ""; }
+    });
+    expect(failure).toContain("Add at least one item to the charge.");
+
+    const rooms = workspace.data.rooms!;
+    await act(async () => { await workspace.saveRoomType({ ...rooms[0], id: "qa-room", name: "QA Garden Room", units: 2, nightlyRate: 3500, nightlyCost: 900 }); });
+    await waitFor(() => expect(workspace.data.rooms?.some((room) => room.id === "qa-room" && room.name === "QA Garden Room")).toBe(true));
+    failure = "";
+    await act(async () => { try { await workspace.saveRoomType({ ...rooms[0], id: "qa-bad-room", name: " ", units: 0 }); } catch (cause) { failure = cause instanceof Error ? cause.message : ""; } });
+    expect(failure).toContain("Add a name for this room type.");
+
+    const stock = workspace.data.inventory![0];
+    await act(async () => { await workspace.saveInventoryItem({ ...stock, id: "qa-stock", name: "QA Sparkling Water", quantity: 12, unitCost: 45 }); });
+    await waitFor(() => expect(workspace.data.inventory?.some((item) => item.id === "qa-stock" && item.quantity === 12)).toBe(true));
+    failure = "";
+    await act(async () => { try { await workspace.saveInventoryItem({ ...stock, id: "qa-bad-stock", quantity: -1 }); } catch (cause) { failure = cause instanceof Error ? cause.message : ""; } });
+    expect(failure).toContain("Stock quantity cannot be negative.");
+
+    await waitFor(() => {
+      const stored = localStorage.getItem("merqato-one-demo-v2") ?? "";
+      expect(stored).toContain("qa-room");
+      expect(stored).toContain("qa-stock");
+      expect(stored).toContain("QA-REF-001");
+    });
   });
 });

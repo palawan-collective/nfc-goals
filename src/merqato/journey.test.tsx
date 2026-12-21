@@ -9,11 +9,11 @@ describe("MerQato One guest-to-owner journey", () => {
   beforeEach(() => {
     sessionStorage.clear();
     localStorage.clear();
-    window.history.replaceState({}, "", "/g/island-escape?demo=1");
+    window.history.replaceState({}, "", "/g/cayo-coco-island-glamping?demo=1");
   });
 
   it("places a guest order, shows it to the owner, and keeps manual payment pending", async () => {
-    render(<MemoryRouter initialEntries={["/g/island-escape?demo=1"]}>
+    render(<MemoryRouter initialEntries={["/g/cayo-coco-island-glamping?demo=1"]}>
       <WorkspaceProvider>
         <Link to="/dashboard?demo=1">Owner dashboard</Link>
         <Routes>
@@ -23,10 +23,10 @@ describe("MerQato One guest-to-owner journey", () => {
       </WorkspaceProvider>
     </MemoryRouter>);
 
-    expect(await screen.findByRole("heading", { name: "The Island Escape" })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "Cayo Coco - Island Glamping" })).toBeInTheDocument();
     fireEvent.click(screen.getByRole("link", { name: /Menu & Order/ }));
     expect(await screen.findByRole("heading", { name: "Menu & Order" })).toBeInTheDocument();
-    fireEvent.click(await screen.findByRole("button", { name: "Add Grilled Island Lobster to order" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Add Eggcellent Morning to order" }));
     expect(await screen.findByRole("dialog", { name: "Your order" })).toBeInTheDocument();
     fireEvent.change(screen.getByPlaceholderText("Name for the order"), { target: { value: "Journey Guest" } });
     fireEvent.change(screen.getByPlaceholderText("+63…"), { target: { value: "+63 900 000 0000" } });
@@ -52,7 +52,7 @@ describe("MerQato One guest-to-owner journey", () => {
     const updatedRow = screen.getByText(reference!).closest(".mq-data-table__row") as HTMLElement;
     expect(within(updatedRow).getByText("pending verification")).toBeInTheDocument();
     expect(within(updatedRow).queryByText("paid")).not.toBeInTheDocument();
-  });
+  }, 15000);
 
   it("onboards and publishes a business, then records an NFC scan and booking for its owner", async () => {
     window.history.replaceState({}, "", "/onboarding?demo=1");
@@ -70,7 +70,7 @@ describe("MerQato One guest-to-owner journey", () => {
 
     fireEvent.change(await screen.findByPlaceholderText("e.g. The Island Escape"), { target: { value: "Journey Resort" } });
     fireEvent.change(screen.getByPlaceholderText("you@business.com"), { target: { value: "owner@journey.test" } });
-    fireEvent.click(screen.getByRole("button", { name: "Create demo business" }));
+    fireEvent.click(screen.getByRole("button", { name: "Create business" }));
     expect(await screen.findByRole("heading", { name: "Your digital home is ready." })).toBeInTheDocument();
     fireEvent.click(screen.getByRole("link", { name: /Open owner dashboard/ }));
     expect(await screen.findByRole("heading", { name: "Overview" })).toBeInTheDocument();

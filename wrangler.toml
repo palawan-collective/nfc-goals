@@ -1,6 +1,11 @@
 name = "merqato-one"
 main = "worker/src/index.ts"
 compatibility_date = "2026-12-18"
+workers_dev = true
+
+routes = [
+  { pattern = "x.merqato.digital", custom_domain = true }
+]
 
 [assets]
 directory = "./dist"
@@ -11,7 +16,7 @@ not_found_handling = "single-page-application"
 [[d1_databases]]
 binding = "DB"
 database_name = "merqato-one"
-database_id = "REPLACE_WITH_D1_DATABASE_ID"
+database_id = "cefb7f65-0124-443a-b31c-bb17b4cb16c7"
 migrations_dir = "worker/migrations"
 
 [[r2_buckets]]

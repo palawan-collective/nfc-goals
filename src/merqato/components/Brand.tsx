@@ -11,11 +11,18 @@ export function PalmMark({ className, color = "currentColor" }: { className?: st
   );
 }
 
+/** Palawan Collective brand logo used across the marketing site and platform. */
 export function MerqatoLogo({ light = false, compact = false, className }: { light?: boolean; compact?: boolean; className?: string }) {
+  const src = compact
+    ? light
+      ? "/images/brand/palawan-collective-mark-light.png"
+      : "/images/brand/palawan-collective-mark-dark.png"
+    : light
+      ? "/images/brand/palawan-collective-light.png"
+      : "/images/brand/palawan-collective-dark.png";
   return (
-    <span className={cx("mq-logo", light && "mq-logo--light", className)}>
-      <PalmMark className="mq-logo__mark" />
-      {!compact && <span className="mq-logo__wordmark"><strong>MerQato</strong><em>One</em></span>}
+    <span className={cx("mq-logo", light && "mq-logo--light", compact && "mq-logo--compact", className)}>
+      <img className="mq-logo__img" src={src} alt="Palawan Collective" />
     </span>
   );
 }

@@ -3,6 +3,8 @@ import { MemoryRouter } from "react-router-dom";
 import { createDemoData } from "./demo";
 import { WorkspaceProvider, useWorkspace } from "./WorkspaceContext";
 
+vi.mock("./buildMode", () => ({ BUILD_OPEN_ACCESS: false }));
+
 function WorkspaceState() {
   const { state, data } = useWorkspace();
   return <output>{state}:{data.business?.name || "none"}</output>;

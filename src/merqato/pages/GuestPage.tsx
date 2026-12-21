@@ -10,6 +10,10 @@ import { toast } from "sonner";
 import { useWorkspace } from "../WorkspaceContext";
 import { BusinessMark, PalmMark } from "../components/Brand";
 import { isPaymentMethodVisible, isValidPaymentQrUrl, paymentMethodKey } from "../payments";
+import {
+  bookingServicesFor, cayoCocoBookingRating, cayoCocoExperiences, cayoCocoRooms,
+  cayoCocoTransport, guestCardImages, isCayoCoco,
+} from "../cayoCoco";
 import type { Business, MenuItem, Order, PaymentMethod } from "../types";
 import { copyText, formatPeso, withDemo } from "../utils";
 
@@ -17,9 +21,9 @@ export default function GuestPage() {
   const { slug } = useParams();
   const { data, state, error, mode } = useWorkspace();
   if (state === "loading") return <div className="mq-guest-loading"><PalmMark /><span>Opening your digital destination…</span></div>;
-  if (state === "error") return <div className="mq-guest-loading"><ShieldCheck /><h1>We couldn’t open this page</h1><p>{error}</p><Link to="/">Return to MerQato One</Link></div>;
+  if (state === "error") return <div className="mq-guest-loading"><ShieldCheck /><h1>We couldn’t open this page</h1><p>{error}</p><Link to="/">Return to MerQato</Link></div>;
   if (state === "not-found" || !data.business || (data.business.slug !== slug && mode !== "demo")) {
-    return <div className="mq-guest-loading"><Compass /><h1>This destination isn’t available</h1><p>Check the link or ask the business to publish their digital hub.</p><Link to="/">Return to MerQato One</Link></div>;
+    return <div className="mq-guest-loading"><Compass /><h1>This destination isn’t available</h1><p>Check the link or ask the business to publish their digital hub.</p><Link to="/">Return to MerQato</Link></div>;
   }
   return <GuestExperience />;
 }
@@ -41,6 +45,15 @@ function GuestExperience() {
     void recordScan(tagKey, source).catch(() => undefined);
   }, [business.id, tagKey, source, recordScan]);
 
+  useEffect(() => {
+    const href = business.logoUrl;
+    if (!href) return;
+    const links = Array.from(document.querySelectorAll<HTMLLinkElement>('link[rel~="icon"], link[rel="apple-touch-icon"]'));
+    const previous = links.map((link) => link.getAttribute("href"));
+    links.forEach((link) => link.setAttribute("href", href));
+    return () => links.forEach((link, index) => { if (previous[index]) link.setAttribute("href", previous[index]!); });
+  }, [business.logoUrl]);
+
   const hostname = window.location.hostname;
   const guestHost = hostname === "go.merqato.digital" || hostname.endsWith(".go.merqato.digital");
   const basePath = guestHost ? `/${slug}` : `/g/${slug}`;
@@ -51,17 +64,78 @@ function GuestExperience() {
   return (
     <div className="mq-guest-page" style={{ "--guest-accent": business.accentColor, "--guest-heading": `"${business.headingFont}", Georgia, serif`, "--guest-body": `"${business.bodyFont}", sans-serif` } as CSSProperties}>
       {section === "home" ? <GuestHome business={business} data={data} path={path} activePromotion={activePromotion} /> : <GuestSection section={section} business={business} data={data} path={path} />}
-      <footer className="mq-guest-powered"><ShieldCheck /><span>Powered by <b>MerQato One</b></span><Link to="/">×</Link></footer>
+      <footer className="mq-guest-powered"><ShieldCheck /><span><b>{business.name}</b> · {business.location}</span></footer>
     </div>
   );
 }
 
+function CayoCocoRating({ compact = false }: { compact?: boolean }) {
+  const rating = cayoCocoBookingRating;
+  return (
+    <section className={`mq-guest-rating ${compact ? "mq-guest-rating--compact" : ""}`} aria-label="Booking.com guest rating">
+      <div className="mq-guest-rating__score"><strong>{rating.score}</strong><small>/10</small></div>
+      <div className="mq-guest-rating__copy">
+        <b>{rating.source} guest score · {rating.count} reviews</b>
+        <span>Recent Booking.com reviewers: {rating.recentReviewers.join(", ")}</span>
+        <div className="mq-guest-rating__bars">{rating.categories.map((item) => <span key={item.label}><i>{item.label}</i><b>{item.score}</b></span>)}</div>
+      </div>
+    </section>
+  );
+}
+
+function CayoCocoStay() {
+  return (
+    <>
+      <CayoCocoRating />
+      <section className="mq-guest-rooms">
+        <p className="mq-eyebrow">STAY WITH US</p>
+        <h2>Island rooms &amp; cottages</h2>
+        <div className="mq-guest-rooms__list">
+          {cayoCocoRooms.map((room) => (
+            <article key={room.name} className="mq-guest-room">
+              <img src={room.image} alt={room.name} loading="lazy" />
+              <div>
+                <small>{room.tag}</small>
+                <h3>{room.name}</h3>
+                <p>{room.description}</p>
+                <b>{room.meta}</b>
+              </div>
+            </article>
+          ))}
+        </div>
+        <div className="mq-guest-rooms__notes">
+          <p><b>Check-in</b> 1:00–2:00 PM · <b>Check-out</b> 9:00–10:00 AM</p>
+          <p>All rooms are hand built with the local fishing community. Fresh ocean air and fans instead of air-conditioning · pets on request · extra bed ₱5,000 per night · no parking on the island.</p>
+        </div>
+      </section>
+      <section className="mq-guest-experiences">
+        <p className="mq-eyebrow">ISLAND DAYS</p>
+        <h2>Dining, reef &amp; island life</h2>
+        <div className="mq-guest-experiences__grid">
+          {cayoCocoExperiences.slice(0, 4).map((item) => (
+            <article key={item.title} className="mq-guest-experience">
+              <img src={item.image} alt="" loading="lazy" />
+              <div><h3>{item.title}</h3><p>{item.description}</p></div>
+            </article>
+          ))}
+        </div>
+      </section>
+    </>
+  );
+}
+
+function GuestBrandMark({ business, className }: { business: Business; className: string }) {
+  return business.logoUrl ? <img className={className} src={business.logoUrl} alt="" /> : <PalmMark className={className} />;
+}
+
 function GuestHome({ business, data, path, activePromotion }: { business: Business; data: ReturnType<typeof useWorkspace>["data"]; path: (section: string) => string; activePromotion?: ReturnType<typeof useWorkspace>["data"]["promotions"][number] }) {
+  const images = guestCardImages(business.slug);
+  const cayo = isCayoCoco(business.slug);
   const cards = [
-    { label: "Menu & Order", image: "/images/merqato/menu-lobster.jpg", icon: Utensils, to: "menu", show: business.features.includes("menu") || business.features.includes("orders") },
-    { label: "Guest Services", image: "/images/merqato/guest-services.jpg", icon: BedDouble, to: "book", show: business.features.includes("bookings") || business.features.includes("wifi") },
-    { label: "Tours & Activities", image: "/images/merqato/tours-lagoon.jpg", icon: Compass, to: "book", show: business.features.includes("tours") || business.features.includes("bookings") },
-    { label: "Book a Service", image: "/images/merqato/spa-service.jpg", icon: Flower2, to: "book", show: business.features.includes("spa") || business.features.includes("bookings") },
+    { label: "Menu & Order", image: images.menu, icon: Utensils, to: "menu", show: business.features.includes("menu") || business.features.includes("orders") },
+    { label: "Guest Services", image: images.services, icon: BedDouble, to: "book", show: business.features.includes("bookings") || business.features.includes("wifi") },
+    { label: "Tours & Activities", image: images.tours, icon: Compass, to: "book", show: business.features.includes("tours") || business.features.includes("bookings") },
+    { label: "Book a Service", image: images.spa, icon: Flower2, to: "book", show: business.features.includes("spa") || business.features.includes("bookings") },
   ].filter((card) => card.show);
   const more = [
     { label: "Payments", icon: CreditCard, to: "payments", show: business.paymentMethods.some(isPaymentMethodVisible) },
@@ -74,15 +148,16 @@ function GuestHome({ business, data, path, activePromotion }: { business: Busine
   return (
     <>
       <section className="mq-guest-hero" style={{ backgroundImage: `linear-gradient(90deg, rgba(3, 20, 35, .38), rgba(3, 20, 35, .08)), linear-gradient(0deg, rgba(3,20,35,.42), transparent 65%), url(${business.heroImageUrl})` }}>
-        <div className="mq-guest-hero__top"><Link to={path("home")} className="mq-guest-brand"><PalmMark /><span><strong>{business.name}</strong><small>{business.category.toUpperCase()}</small></span></Link><span className="mq-guest-language"><Globe2 /> EN <ChevronRight /></span></div>
+        <div className="mq-guest-hero__top"><Link to={path("home")} className="mq-guest-brand"><GuestBrandMark business={business} className="mq-guest-brand__logo" /><span><strong>{business.name}</strong><small>{business.category.toUpperCase()}</small></span></Link><span className="mq-guest-language"><Globe2 /> EN <ChevronRight /></span></div>
         <div className="mq-guest-hero__copy"><p>Welcome to</p><h1>{business.name}</h1><span />
           <p className="mq-guest-hero__tagline">{business.tagline}</p></div>
       </section>
       <div className="mq-guest-content">
         <div className="mq-guest-feature-grid">{cards.map(({ label, image, icon: Icon, to }) => <Link to={path(to)} className="mq-guest-feature" key={label} style={{ backgroundImage: `linear-gradient(0deg, rgba(3,18,24,.78), rgba(3,18,24,.04) 72%), url(${image})` }}><span className="mq-guest-feature__icon"><Icon /></span><b>{label}</b><ChevronRight /></Link>)}</div>
+        {cayo && <CayoCocoStay />}
         <section className="mq-guest-more"><h2>Everything else you need</h2><div>{more.map(({ label, icon: Icon, to, href }) => href ? <a key={label} href={href} target="_blank" rel="noreferrer"><Icon /><span>{label}</span><ChevronRight /></a> : <Link key={label} to={path(to!)}><Icon /><span>{label}</span><ChevronRight /></Link>)}</div></section>
-        {activePromotion && <Link to={path("rewards")} className="mq-guest-promotion" style={{ backgroundImage: `linear-gradient(90deg, rgba(5,25,30,.82), rgba(5,25,30,.18)), url(${activePromotion.imageUrl})` }}><div><small>SPECIAL OFFER</small><strong>{activePromotion.title}</strong><span>{activePromotion.description}</span><b>Update offer <ArrowRight /></b></div></Link>}
-        <div className="mq-guest-social"><PalmMark /><span>Stay connected with us</span><div>{business.facebookUrl && <a href={business.facebookUrl} target="_blank" rel="noreferrer" aria-label="Facebook"><Facebook /></a>}{business.instagramUrl && <a href={business.instagramUrl} target="_blank" rel="noreferrer" aria-label="Instagram"><Instagram /></a>}{business.tripadvisorUrl && <a href={business.tripadvisorUrl} target="_blank" rel="noreferrer" aria-label="Tripadvisor"><CircleDollarSign /></a>}</div></div>
+        {activePromotion && <Link to={path("rewards")} className="mq-guest-promotion" style={{ backgroundImage: `linear-gradient(90deg, rgba(5,25,30,.82), rgba(5,25,30,.18)), url(${activePromotion.imageUrl})` }}><div><small>SPECIAL OFFER</small><strong>{activePromotion.title}</strong><span>{activePromotion.description}</span><b>View offer <ArrowRight /></b></div></Link>}
+        <div className="mq-guest-social"><GuestBrandMark business={business} className="mq-guest-social__logo" /><span>Stay connected with us</span><div>{business.facebookUrl && <a href={business.facebookUrl} target="_blank" rel="noreferrer" aria-label="Facebook"><Facebook /></a>}{business.instagramUrl && <a href={business.instagramUrl} target="_blank" rel="noreferrer" aria-label="Instagram"><Instagram /></a>}{business.tripadvisorUrl && <a href={business.tripadvisorUrl} target="_blank" rel="noreferrer" aria-label="Tripadvisor"><CircleDollarSign /></a>}</div></div>
       </div>
     </>
   );
@@ -105,6 +180,11 @@ function GuestSection({ section, business, data, path }: { section: string; busi
   );
 }
 
+function menuPriceLabel(item: MenuItem) {
+  if (item.price > 0) return formatPeso(item.price);
+  return item.category.toLowerCase().includes("bar") ? "Ask at the bar" : "Included";
+}
+
 function MenuFlow({ business, data, path }: { business: Business; data: ReturnType<typeof useWorkspace>["data"]; path: (section: string) => string }) {
   const { createOrder } = useWorkspace();
   const [category, setCategory] = useState("All");
@@ -117,13 +197,13 @@ function MenuFlow({ business, data, path }: { business: Business; data: ReturnTy
   const cartItems = data.menu.filter((item) => (cart[item.id] || 0) > 0).map((item) => ({ item, quantity: cart[item.id] }));
   const total = cartItems.reduce((sum, { item, quantity }) => sum + item.price * quantity, 0);
   const count = cartItems.reduce((sum, { quantity }) => sum + quantity, 0);
-  const add = (item: MenuItem) => { if (!item.available) return; setCart((current) => ({ ...current, [item.id]: (current[item.id] || 0) + 1 })); setCartOpen(true); };
+  const add = (item: MenuItem) => { if (!item.available || item.price <= 0) return; setCart((current) => ({ ...current, [item.id]: (current[item.id] || 0) + 1 })); setCartOpen(true); };
   if (confirmation) return <OrderConfirmation order={confirmation} business={business} path={path} onAgain={() => { setConfirmation(null); setCart({}); }} />;
   return (
     <div className="mq-menu-flow">
       <div className="mq-menu-search"><Search /><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search the menu…" aria-label="Search menu" />{search && <button onClick={() => setSearch("")} aria-label="Clear search"><X /></button>}</div>
       <div className="mq-category-tabs">{categories.map((item) => <button key={item} className={category === item ? "is-active" : ""} onClick={() => setCategory(item)}>{item}</button>)}</div>
-      <div className="mq-menu-list">{items.map((item) => <article className={`mq-menu-item ${!item.available ? "is-unavailable" : ""}`} key={item.id}><img src={item.imageUrl} alt="" /><div><div className="mq-menu-item__title"><h2>{item.name}</h2>{item.special && <span><Sparkles /> Special</span>}</div><p>{item.description}</p><strong>{formatPeso(item.price)}</strong>{!item.available && <small>Currently unavailable</small>}</div><button disabled={!item.available} onClick={() => add(item)} aria-label={`Add ${item.name} to order`}><Plus /></button></article>)}</div>
+      <div className="mq-menu-list">{items.map((item) => <article className={`mq-menu-item ${!item.available ? "is-unavailable" : ""}`} key={item.id}><img src={item.imageUrl} alt="" /><div><div className="mq-menu-item__title"><h2>{item.name}</h2>{item.special && <span><Sparkles /> Special</span>}</div><p>{item.description}</p><strong>{menuPriceLabel(item)}</strong>{!item.available && <small>Currently unavailable</small>}</div><button disabled={!item.available || item.price <= 0} onClick={() => add(item)} aria-label={`Add ${item.name} to order`}><Plus /></button></article>)}</div>
       {!items.length && <div className="mq-guest-empty"><Search /><h2>No dishes found</h2><p>Try another search or category.</p></div>}
       {count > 0 && <button className="mq-cart-bar" onClick={() => setCartOpen(true)}><span><ShoppingBagIcon count={count} /> View order</span><b>{formatPeso(total)} <ChevronRight /></b></button>}
       {cartOpen && <div className="mq-modal-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setCartOpen(false); }}><section className="mq-modal mq-cart-modal" role="dialog" aria-modal="true" aria-label="Your order"><header><div><small>Your order</small><h2>{count} {count === 1 ? "item" : "items"}</h2></div><button onClick={() => setCartOpen(false)} aria-label="Close order"><X /></button></header><div className="mq-cart-lines">{cartItems.map(({ item, quantity }) => <div key={item.id}><img src={item.imageUrl} alt="" /><span><b>{item.name}</b><small>{formatPeso(item.price)} each</small></span><div><button onClick={() => setCart((current) => ({ ...current, [item.id]: Math.max(0, quantity - 1) }))}><Minus /></button><b>{quantity}</b><button onClick={() => setCart((current) => ({ ...current, [item.id]: quantity + 1 }))}><Plus /></button></div></div>)}</div><OrderForm business={business} total={total} items={cartItems.map(({ item, quantity }) => ({ menuItemId: item.id, name: item.name, price: item.price, quantity }))} onSubmit={async (input) => { const order = await createOrder(input); setConfirmation(order); setCartOpen(false); }} /></section></div>}
@@ -138,11 +218,11 @@ function ShoppingBagIcon({ count }: { count: number }) {
 function OrderForm({ business, total, items, onSubmit }: { business: Business; total: number; items: Array<{ menuItemId: string; name: string; price: number; quantity: number }>; onSubmit: (input: { customerName: string; customerPhone: string; items: Array<{ menuItemId: string; name: string; price: number; quantity: number }>; total: number; paymentMethod: string }) => Promise<void> }) {
   const [name, setName] = useState("");
   const [phone, setPhone] = useState("");
-  const [payment, setPayment] = useState("Cash at counter");
+  const [payment, setPayment] = useState("Pay at the resort");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const methods = business.paymentMethods.filter(isPaymentMethodVisible).map((method) => method.name);
-  if (!methods.includes("Cash at counter")) methods.unshift("Cash at counter");
+  if (!methods.includes("Pay at the resort")) methods.unshift("Pay at the resort");
   const submit = async (event: FormEvent) => {
     event.preventDefault(); setBusy(true); setError("");
     try {
@@ -160,7 +240,8 @@ function OrderConfirmation({ order, business, path, onAgain }: { order: Order; b
 
 function BookingFlow({ business, path }: { business: Business; path: (section: string) => string }) {
   const { createBooking } = useWorkspace();
-  const [service, setService] = useState(business.features.includes("spa") ? "Spa treatment" : business.features.includes("tours") ? "Island tour" : "Reservation");
+  const serviceOptions = bookingServicesFor(business.slug);
+  const [service, setService] = useState(serviceOptions[0]);
   const [date, setDate] = useState(new Date(Date.now() + 86400000).toISOString().slice(0, 10));
   const [time, setTime] = useState("10:00");
   const [guests, setGuests] = useState(2);
@@ -170,7 +251,6 @@ function BookingFlow({ business, path }: { business: Business; path: (section: s
   const [busy, setBusy] = useState(false);
   const [reference, setReference] = useState("");
   const [error, setError] = useState("");
-  const services = business.features.includes("spa") ? ["Spa treatment", "Dinner reservation", "Island tour"] : business.features.includes("tours") ? ["Island tour", "Snorkelling", "Dinner reservation"] : ["Reservation", "Appointment", "Guest service"];
   const submit = async (event: FormEvent) => {
     event.preventDefault(); setBusy(true); setError("");
     try { const booking = await createBooking({ service, guestName: name, phone, requestedDate: date, requestedTime: time, guests, notes }); setReference(booking.id.slice(-8).toUpperCase()); }
@@ -178,7 +258,7 @@ function BookingFlow({ business, path }: { business: Business; path: (section: s
     finally { setBusy(false); }
   };
   if (reference) return <div className="mq-confirmation"><span className="mq-confirmation__icon"><CalendarDays /></span><p className="mq-eyebrow">REQUEST RECEIVED</p><h2>We’ll take it from here.</h2><p>Your {service.toLowerCase()} request <b>#{reference}</b> is pending. The business will confirm availability with you.</p><div className="mq-booking-summary"><CalendarDays /><div><b>{date} at {time}</b><span>{guests} {guests === 1 ? "guest" : "guests"} · {service}</span></div></div><Link className="mq-primary-button" to={path("home")}>Back to home <ArrowRight /></Link></div>;
-  return <form className="mq-guest-form" onSubmit={submit}><div className="mq-form-intro"><CalendarDays /><div><h2>Request your visit</h2><p>Tell us what you need. This is a request, not a confirmed booking.</p></div></div><label>Service<select value={service} onChange={(event) => setService(event.target.value)}>{services.map((item) => <option key={item}>{item}</option>)}</select></label><div className="mq-form-row"><label>Date<input required type="date" min={new Date().toISOString().slice(0, 10)} value={date} onChange={(event) => setDate(event.target.value)} /></label><label>Time<input required type="time" value={time} onChange={(event) => setTime(event.target.value)} /></label></div><label>Number of guests<input required type="number" min={1} max={30} value={guests} onChange={(event) => setGuests(Number(event.target.value))} /></label><div className="mq-form-row"><label>Your name<input required value={name} onChange={(event) => setName(event.target.value)} placeholder="Full name" /></label><label>Mobile number<input required type="tel" value={phone} onChange={(event) => setPhone(event.target.value)} placeholder="+63…" /></label></div><label>Anything we should know?<textarea value={notes} onChange={(event) => setNotes(event.target.value)} placeholder="Preferences, occasion, accessibility needs…" /></label>{error && <p className="mq-form-error">{error}</p>}<button className="mq-primary-button" disabled={busy}>{busy ? "Sending request…" : "Send booking request"}<ArrowRight /></button></form>;
+  return <form className="mq-guest-form" onSubmit={submit}><div className="mq-form-intro"><CalendarDays /><div><h2>Request your visit</h2><p>Tell us what you need. This is a request, not a confirmed booking.</p></div></div><label>Service<select value={service} onChange={(event) => setService(event.target.value)}>{serviceOptions.map((item) => <option key={item}>{item}</option>)}</select></label>{isCayoCoco(business.slug) && <p className="mq-form-note"><Compass /> Dives run with a minimum of 4 divers. Massages are subject to availability with one masseuse on the island, so couple massages are not available.</p>}<div className="mq-form-row"><label>Date<input required type="date" min={new Date().toISOString().slice(0, 10)} value={date} onChange={(event) => setDate(event.target.value)} /></label><label>Time<input required type="time" value={time} onChange={(event) => setTime(event.target.value)} /></label></div><label>Number of guests<input required type="number" min={1} max={44} value={guests} onChange={(event) => setGuests(Number(event.target.value))} /></label><div className="mq-form-row"><label>Your name<input required value={name} onChange={(event) => setName(event.target.value)} placeholder="Full name" /></label><label>Mobile number<input required type="tel" value={phone} onChange={(event) => setPhone(event.target.value)} placeholder="+63…" /></label></div><label>Anything we should know?<textarea value={notes} onChange={(event) => setNotes(event.target.value)} placeholder="Preferences, occasion, accessibility needs…" /></label>{error && <p className="mq-form-error">{error}</p>}<button className="mq-primary-button" disabled={busy}>{busy ? "Sending request…" : "Send booking request"}<ArrowRight /></button></form>;
 }
 
 function PaymentsFlow({ business }: { business: Business }) {
@@ -205,12 +285,13 @@ function PaymentCard({ method }: { method: PaymentMethod }) {
 }
 
 function WifiFlow({ business }: { business: Business }) {
-  const copy = async (value: string, label: string) => { await copyText(value); toast.success(`${label} copied`); };
-  return <div className="mq-wifi-flow"><div className="mq-wifi-card"><span className="mq-wifi-card__icon"><Wifi /></span><p className="mq-eyebrow">STAY CONNECTED</p><h2>Guest Wi-Fi</h2><p>Use these details to connect to {business.name}.</p><div className="mq-wifi-detail"><span>Network name</span><b>{business.wifiName || "Ask reception"}</b><button onClick={() => void copy(business.wifiName, "Network name")} aria-label="Copy network name"><Copy /></button></div><div className="mq-wifi-detail"><span>Password</span><b>{business.wifiPassword || "Ask reception"}</b><button onClick={() => void copy(business.wifiPassword, "Password")} aria-label="Copy password"><Copy /></button></div><p><ShieldCheck /> Please do not share these details outside your group.</p></div></div>;
+  const copy = async (value: string, label: string) => { if (!value) return; await copyText(value); toast.success(`${label} copied`); };
+  const starlink = /starlink/i.test(business.wifiName);
+  return <div className="mq-wifi-flow"><div className="mq-wifi-card"><span className="mq-wifi-card__icon"><Wifi /></span><p className="mq-eyebrow">STAY CONNECTED</p><h2>Guest Wi-Fi</h2><p>Use these details to connect to {business.name}.</p><div className="mq-wifi-detail"><span>Network name</span><b>{business.wifiName || "Ask reception"}</b>{business.wifiName && <button onClick={() => void copy(business.wifiName, "Network name")} aria-label="Copy network name"><Copy /></button>}</div><div className="mq-wifi-detail"><span>Password</span><b>{business.wifiPassword || "Ask reception"}</b>{business.wifiPassword && <button onClick={() => void copy(business.wifiPassword, "Password")} aria-label="Copy password"><Copy /></button>}</div><p><ShieldCheck /> {business.wifiPassword ? "Please do not share these details outside your group." : `Ask reception for the current Wi-Fi password.${starlink ? " Starlink Wi-Fi is available throughout the resort." : ""}`}</p></div></div>;
 }
 
 function RewardsFlow({ data, path }: { data: ReturnType<typeof useWorkspace>["data"]; path: (section: string) => string }) {
-  return <div className="mq-rewards-flow"><div className="mq-form-intro"><Sparkles /><div><h2>Offers for your next visit</h2><p>Published by the business, all in one place.</p></div></div>{data.promotions.filter((promotion) => promotion.active).map((promotion) => <article className="mq-reward-card" key={promotion.id} style={{ backgroundImage: `linear-gradient(0deg, rgba(4,25,30,.85), rgba(4,25,30,.05)), url(${promotion.imageUrl})` }}><div><small>MERQATO OFFER</small><h2>{promotion.title}</h2><p>{promotion.description}</p></div></article>)}<div className="mq-loyalty-note"><Star /><div><h3>Loyalty, made simple</h3><p>Ask reception about stamps and rewards. Your business can manage members and rewards from its dashboard.</p></div></div><Link to={path("contact")} className="mq-secondary-button">Ask reception <ArrowRight /></Link></div>;
+  return <div className="mq-rewards-flow"><div className="mq-form-intro"><Sparkles /><div><h2>Offers for your next visit</h2><p>Published by the business, all in one place.</p></div></div>{data.promotions.filter((promotion) => promotion.active).map((promotion) => <article className="mq-reward-card" key={promotion.id} style={{ backgroundImage: `linear-gradient(0deg, rgba(4,25,30,.85), rgba(4,25,30,.05)), url(${promotion.imageUrl})` }}><div><small>SPECIAL OFFER</small><h2>{promotion.title}</h2><p>{promotion.description}</p></div></article>)}<div className="mq-loyalty-note"><Star /><div><h3>Loyalty, made simple</h3><p>Ask reception about stamps and rewards. Your business can manage members and rewards from its dashboard.</p></div></div><Link to={path("contact")} className="mq-secondary-button">Ask reception <ArrowRight /></Link></div>;
 }
 
 function FeedbackFlow({ business, path }: { business: Business; path: (section: string) => string }) {
@@ -223,10 +304,49 @@ function FeedbackFlow({ business, path }: { business: Business; path: (section: 
   const [error, setError] = useState("");
   const submit = async (event: FormEvent) => { event.preventDefault(); setBusy(true); setError(""); try { await submitFeedback({ name, rating, message, isPrivate: true }); setSent(true); } catch (cause) { setError(cause instanceof Error ? cause.message : "Unable to send feedback."); } finally { setBusy(false); } };
   if (sent) return <div className="mq-confirmation"><span className="mq-confirmation__icon"><CheckCircle2 /></span><p className="mq-eyebrow">PRIVATE FEEDBACK SENT</p><h2>Thank you for sharing.</h2><p>Your feedback has been sent privately to {business.name}. It will not appear as a public review.</p><Link className="mq-primary-button" to={path("home")}>Back to home <ArrowRight /></Link></div>;
-  return <form className="mq-guest-form" onSubmit={submit}><div className="mq-form-intro"><MessageCircle /><div><h2>How was your experience?</h2><p>Your comments go privately to the business team.</p></div></div><label>Your rating<div className="mq-star-input">{[1, 2, 3, 4, 5].map((value) => <button type="button" key={value} className={value <= rating ? "is-active" : ""} onClick={() => setRating(value)} aria-label={`${value} stars`}><Star /></button>)}</div></label><label>Your name<input required value={name} onChange={(event) => setName(event.target.value)} placeholder="Name or initials" /></label><label>Your feedback<textarea required value={message} onChange={(event) => setMessage(event.target.value)} placeholder="Tell us what worked well or what we could improve…" /></label><p className="mq-form-note"><ShieldCheck /> Private by default. For a public Google review, use the Google Reviews link on the home page.</p>{error && <p className="mq-form-error">{error}</p>}<button className="mq-primary-button" disabled={busy}>{busy ? "Sending…" : "Send private feedback"}<ArrowRight /></button></form>;
+  return <form className="mq-guest-form" onSubmit={submit}><div className="mq-form-intro"><MessageCircle /><div><h2>How was your experience?</h2><p>Your comments go privately to the business team.</p></div></div><label>Your rating<div className="mq-star-input">{[1, 2, 3, 4, 5].map((value) => <button type="button" key={value} className={value <= rating ? "is-active" : ""} onClick={() => setRating(value)} aria-label={`${value} stars`}><Star /></button>)}</div></label><label>Your name<input required value={name} onChange={(event) => setName(event.target.value)} placeholder="Name or initials" /></label><label>Your feedback<textarea required value={message} onChange={(event) => setMessage(event.target.value)} placeholder="Tell us what worked well or what we could improve…" /></label><p className="mq-form-note"><ShieldCheck /> Private by default. {isCayoCoco(business.slug) ? "Public guest reviews for Cayo Coco are on Booking.com." : "For a public Google review, use the Google Reviews link on the home page."}</p>{error && <p className="mq-form-error">{error}</p>}<button className="mq-primary-button" disabled={busy}>{busy ? "Sending…" : "Send private feedback"}<ArrowRight /></button></form>;
 }
 
 function ContactFlow({ business }: { business: Business }) {
   const maps = business.googleMapsUrl || `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(business.address)}`;
-  return <div className="mq-contact-flow"><div className="mq-contact-card"><BusinessMark image={business.heroImageUrl} name={business.name} /><h2>{business.name}</h2><p>{business.tagline}</p><a href={`tel:${business.phone}`}><Phone /><span><small>Call reception</small><b>{business.phone || "Contact details unavailable"}</b></span><ArrowUpRight /></a><a href={`mailto:${business.email}`}><Mail /><span><small>Email us</small><b>{business.email || "Email unavailable"}</b></span><ArrowUpRight /></a><a href={maps} target="_blank" rel="noreferrer"><MapPin /><span><small>Find us</small><b>{business.address}</b></span><ArrowUpRight /></a>{business.phone && <a href={`https://wa.me/${business.phone.replace(/[^0-9]/g, "")}`} target="_blank" rel="noreferrer"><MessageCircle /><span><small>Message us</small><b>Chat with reception</b></span><ArrowUpRight /></a>}</div><a className="mq-map-button" href={maps} target="_blank" rel="noreferrer"><MapPin /> Get directions <ArrowUpRight /></a><div className="mq-contact-social">{business.facebookUrl && <a href={business.facebookUrl} target="_blank" rel="noreferrer"><Facebook /> Facebook</a>}{business.instagramUrl && <a href={business.instagramUrl} target="_blank" rel="noreferrer"><Instagram /> Instagram</a>}{business.tripadvisorUrl && <a href={business.tripadvisorUrl} target="_blank" rel="noreferrer"><Globe2 /> Tripadvisor</a>}</div></div>;
+  const cayo = isCayoCoco(business.slug);
+  const whatsappNumber = business.phone.replace(/[^0-9]/g, "");
+  return (
+    <div className="mq-contact-flow">
+      <div className="mq-contact-card">
+        <BusinessMark image={business.logoUrl || business.heroImageUrl} name={business.name} />
+        <h2>{business.name}</h2>
+        <p>{business.tagline}</p>
+        {business.phone && <a href={`https://wa.me/${whatsappNumber}`} target="_blank" rel="noreferrer"><MessageCircle /><span><small>WhatsApp</small><b>{business.phone}</b></span><ArrowUpRight /></a>}
+        <a href={`tel:${business.phone}`}><Phone /><span><small>Call us</small><b>{business.phone || "Contact details unavailable"}</b></span><ArrowUpRight /></a>
+        <a href={`mailto:${business.email}`}><Mail /><span><small>Email us</small><b>{business.email || "Email unavailable"}</b></span><ArrowUpRight /></a>
+        <a href={maps} target="_blank" rel="noreferrer"><MapPin /><span><small>Find us</small><b>{business.address}</b></span><ArrowUpRight /></a>
+      </div>
+      <a className="mq-map-button" href={maps} target="_blank" rel="noreferrer"><MapPin /> Get directions <ArrowUpRight /></a>
+      {cayo && (
+        <>
+          <section className="mq-guest-info">
+            <p className="mq-eyebrow">GETTING HERE</p>
+            <h2>How to find us</h2>
+            <p>Located between El Nido and Coron, we are on Barangonan Island in Linapacan, with our own beachfront and home reef — an 80-minute boat ride from San Fernando Port or about 2.5 hours from El Nido town.</p>
+            <ul>
+              <li><b>Pickup</b><span>{cayoCocoTransport.pickup}</span></li>
+              <li><b>Journey</b><span>{cayoCocoTransport.journey}</span></li>
+              <li><b>Departure</b><span>{cayoCocoTransport.departure}</span></li>
+              <li><b>Good to know</b><span>{cayoCocoTransport.note}</span></li>
+            </ul>
+            <p className="mq-guest-info__note">{cayoCocoTransport.included}</p>
+            <a href="https://cayococoisland.com/" target="_blank" rel="noreferrer" className="mq-secondary-button">Visit the official website <ArrowUpRight /></a>
+          </section>
+          <CayoCocoRating compact />
+        </>
+      )}
+      <div className="mq-contact-social">
+        {business.facebookUrl && <a href={business.facebookUrl} target="_blank" rel="noreferrer"><Facebook /> Facebook</a>}
+        {business.instagramUrl && <a href={business.instagramUrl} target="_blank" rel="noreferrer"><Instagram /> Instagram</a>}
+        {business.tripadvisorUrl && <a href={business.tripadvisorUrl} target="_blank" rel="noreferrer"><Globe2 /> Tripadvisor</a>}
+        {cayo && <a href="https://cayococoisland.com/" target="_blank" rel="noreferrer"><Globe2 /> cayococoisland.com</a>}
+      </div>
+    </div>
+  );
 }

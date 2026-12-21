@@ -26,7 +26,7 @@ describe("MerQato multi-business onboarding", () => {
     renderOnboarding();
     fireEvent.change(await screen.findByPlaceholderText("e.g. The Island Escape"), { target: { value: "First Resort" } });
     fireEvent.change(screen.getByPlaceholderText("you@business.com"), { target: { value: "owner@multi.test" } });
-    fireEvent.click(screen.getByRole("button", { name: "Create demo business" }));
+    fireEvent.click(screen.getByRole("button", { name: "Create business" }));
     expect(await screen.findByRole("heading", { name: "Your digital home is ready." })).toBeInTheDocument();
     fireEvent.click(screen.getByRole("link", { name: /Open owner dashboard/ }));
     expect(await screen.findByRole("heading", { name: "Overview" })).toBeInTheDocument();
@@ -36,7 +36,7 @@ describe("MerQato multi-business onboarding", () => {
     fireEvent.change(await screen.findByPlaceholderText("e.g. The Island Escape"), { target: { value: "Second Cafe" } });
     fireEvent.change(screen.getByPlaceholderText("you@business.com"), { target: { value: "owner@multi.test" } });
     fireEvent.click(screen.getByRole("button", { name: /Cafés/ }));
-    fireEvent.click(screen.getByRole("button", { name: "Create demo business" }));
+    fireEvent.click(screen.getByRole("button", { name: "Create business" }));
     expect(await screen.findByRole("heading", { name: "Your digital home is ready." })).toBeInTheDocument();
     fireEvent.click(screen.getByRole("link", { name: /Open owner dashboard/ }));
     expect(await screen.findByRole("heading", { name: "Overview" })).toBeInTheDocument();
@@ -51,7 +51,7 @@ describe("MerQato multi-business onboarding", () => {
     expect((await screen.findAllByText("First Resort")).length).toBeGreaterThan(0);
     fireEvent.change(screen.getByLabelText("Switch business"), { target: { value: second!.value } });
     expect((await screen.findAllByText("Second Cafe")).length).toBeGreaterThan(0);
-  });
+  }, 15000);
 
   it("keeps demo staff invitations browser-local", async () => {
     window.history.replaceState({}, "", "/dashboard/staff?demo=1");

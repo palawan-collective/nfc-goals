@@ -69,10 +69,15 @@ export type OrderItem = {
   name: string;
   price: number;
   quantity: number;
+  /** Estimated unit cost used for margin reporting. Optional for older or live records. */
+  cost?: number;
+  /** Revenue group such as "Stays", "Breakfast extras" or "Bar & drinks". */
+  category?: string;
 };
 
-export type PaymentStatus = "pending" | "pending_verification" | "paid" | "failed";
+export type PaymentStatus = "pending" | "pending_verification" | "paid" | "failed" | "refunded";
 export type OrderStatus = "pending" | "confirmed" | "preparing" | "ready" | "completed" | "cancelled";
+export type OrderChannel = "qr" | "nfc" | "front-desk";
 
 export type Order = {
   id: string;
@@ -88,6 +93,17 @@ export type Order = {
   paymentReference?: string;
   paymentNote?: string;
   createdAt: string;
+  /** High-level revenue group for single-category charges. */
+  category?: string;
+  channel?: OrderChannel;
+  roomNumber?: string;
+  paidAt?: string;
+  refundedAt?: string;
+  refundedAmount?: number;
+  note?: string;
+  /** True for seeded sample transactions in the browser-local build workspace. */
+  sample?: boolean;
+  updatedAt?: string;
 };
 
 export type BookingStatus = "pending" | "confirmed" | "completed" | "cancelled";
@@ -103,6 +119,8 @@ export type Booking = {
   notes: string;
   status: BookingStatus;
   createdAt: string;
+  category?: string;
+  sample?: boolean;
 };
 
 export type Feedback = {
@@ -114,6 +132,7 @@ export type Feedback = {
   isPrivate: boolean;
   status: "new" | "read" | "replied";
   createdAt: string;
+  sample?: boolean;
 };
 
 export type QrTag = {
@@ -194,6 +213,30 @@ export type WorkspaceMetrics = {
   reviews: number;
 };
 
+/** Sample stock item for the browser-local workspace (bar, breakfast, boutique, guest gear). */
+export type InventoryItem = {
+  id: string;
+  businessId: string;
+  name: string;
+  category: string;
+  unit: string;
+  quantity: number;
+  reorderLevel: number;
+  unitCost: number;
+  sample?: boolean;
+};
+
+/** Sample room inventory with illustrative nightly rate and cost. */
+export type RoomType = {
+  id: string;
+  businessId: string;
+  name: string;
+  units: number;
+  nightlyRate: number;
+  nightlyCost: number;
+  sample?: boolean;
+};
+
 export type WorkspaceData = {
   business: Business | null;
   menu: MenuItem[];
@@ -206,8 +249,22 @@ export type WorkspaceData = {
   staff: StaffMember[];
   loyalty: LoyaltyMember[];
   metrics: WorkspaceMetrics;
+  /** Optional so live API responses and older stored workspaces keep working. */
+  inventory?: InventoryItem[];
+  rooms?: RoomType[];
 };
 
-export type NewOrder = Pick<Order, "customerName" | "customerPhone" | "items" | "total" | "paymentMethod">;
+export type NewOrder = Pick<Order, "customerName" | "customerPhone" | "items" | "total" | "paymentMethod" | "paymentReference" | "note" | "channel" | "category" | "roomNumber">;
 export type NewBooking = Pick<Booking, "service" | "guestName" | "phone" | "requestedDate" | "requestedTime" | "guests" | "notes">;
 export type NewFeedback = Pick<Feedback, "name" | "rating" | "message" | "isPrivate">;
+
+/** Manual charge recorded from the owner workspace (browser-local build workspace). */
+export type NewCharge = {
+  customerName: string;
+  customerPhone: string;
+  items: OrderItem[];
+  paymentMethod: string;
+  category?: string;
+  channel?: OrderChannel;
+  note?: string;
+};
