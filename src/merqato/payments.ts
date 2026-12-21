@@ -100,6 +100,109 @@ export function isValidPaymentQrUrl(value: string) {
   return value.length <= 1_500_000 && /^(https:\/\/|\/|data:image\/(png|jpeg|webp);base64,)/i.test(value.trim());
 }
 
+export type GuestPaymentGroupKind = "moretta" | "wallets" | "bank" | "paypal" | "cash" | "custom";
+
+export type GuestPaymentGroup = {
+  id: string;
+  kind: GuestPaymentGroupKind;
+  title: string;
+  description: string;
+  /** Methods that belong to this card, in configured display order. */
+  methods: PaymentMethod[];
+  /** Short status chips shown under the title. */
+  chips: string[];
+};
+
+const WALLET_KEYS: PaymentMethodKey[] = ["gcash", "maya", "qrph"];
+
+/**
+ * Groups configured payment methods into the cards a guest actually sees, so
+ * "GCash / Maya / QR Ph" reads as one choice instead of three look-alike rows.
+ * Order follows the owner's configured display order; cash and PayPal keep their
+ * own cards because they settle differently from wallet transfers.
+ */
+export function guestPaymentGroups(methods: PaymentMethod[]): GuestPaymentGroup[] {
+  const visible = methods.filter(isPaymentMethodVisible);
+  const wallets = visible.filter((method) => WALLET_KEYS.includes(paymentMethodKey(method)));
+  const groups: GuestPaymentGroup[] = [];
+
+  const moretta = visible.find((method) => /moretta/i.test(method.name));
+  if (moretta) {
+    groups.push({
+      id: "moretta",
+      kind: "moretta",
+      title: "Moretta Pay (for foreign guests)",
+      description: moretta.instructions || "Pay with international cards, QR Ph, GCash or Maya through Moretta Pay. Ask reception for a payment request for your booking.",
+      methods: [moretta],
+      chips: ["For international guests", "Ask reception for a link"],
+    });
+  }
+
+  if (wallets.length) {
+    groups.push({
+      id: "wallets",
+      kind: "wallets",
+      title: wallets.map((method) => method.name).join(" / "),
+      description: wallets.length > 1
+        ? "Pay with your GCash or Maya wallet, or scan any QR Ph code, then share the transaction reference with reception."
+        : wallets[0].instructions || "Pay with your Philippine mobile wallet or any QR Ph code, then share the transaction reference with reception.",
+      methods: wallets,
+      chips: ["Mobile wallet"],
+    });
+  }
+
+  const bank = visible.find((method) => paymentMethodKey(method) === "bank");
+  if (bank) {
+    groups.push({
+      id: "bank",
+      kind: "bank",
+      title: "Bank to bank transfer",
+      description: bank.instructions || "Transfer directly from your bank account. Ask reception for the resort's bank details, then share your receipt.",
+      methods: [bank],
+      chips: ["Direct transfer"],
+    });
+  }
+
+  const paypal = visible.find((method) => /paypal/i.test(method.name));
+  if (paypal) {
+    groups.push({
+      id: "paypal",
+      kind: "paypal",
+      title: "PayPal / International cards",
+      description: paypal.instructions || "Settle with your PayPal account, international credit, or debit card. Ask the team for an invoice.",
+      methods: [paypal],
+      chips: ["International"],
+    });
+  }
+
+  const cash = visible.find((method) => /^cash/i.test(method.name.trim()));
+  if (cash) {
+    groups.push({
+      id: "cash",
+      kind: "cash",
+      title: "Cash at the resort",
+      description: cash.instructions || "Pay in PHP cash at check-in, or settle your tab at the end of your stay.",
+      methods: [cash],
+      chips: ["On-site"],
+    });
+  }
+
+  const groupedIds = new Set(groups.flatMap((group) => group.methods.map((method) => method.id)));
+  for (const method of visible) {
+    if (groupedIds.has(method.id)) continue;
+    groups.push({
+      id: method.id,
+      kind: "custom",
+      title: method.name,
+      description: method.instructions,
+      methods: [method],
+      chips: [method.kind === "link" ? "Payment link" : "Ask reception"],
+    });
+  }
+
+  return groups;
+}
+
 export function paymentMethodErrors(methods: PaymentMethod[], allowPlaceholders = false) {
   const errors: string[] = [];
   for (const method of methods) {

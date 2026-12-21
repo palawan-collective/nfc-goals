@@ -114,6 +114,8 @@ Set `BUILD_OPEN_ACCESS = false` to restore live sign-in and D1-backed workspaces
 - **Rooms & Rates and Stock & Supplies** are first-class dashboard sections, feeding overview occupancy, stock alerts and restock suggestions.
 - **Sample provenance.** For the Cayo Coco account, room types, unit counts, nightly rates/costs, stock items, prices/costs, orders, payments, bookings, scans, loyalty and feedback are deterministic sample data anchored to the current date. Real resort identity, menu, services, contacts, Wi-Fi network name and password and imagery remain the official Cayo Coco content; sample transactions and sample feedback are labelled as sample throughout the UI.
 
+The demo business publishes seven payment methods: Moretta Pay (for foreign guests), GCash, Maya and QR Ph (grouped into one choice), Bank transfer, PayPal and Cash at the resort. Real details (GCash/Maya account numbers, bank details, Moretta link, QR Ph images, PayPal link) are entered in the owner dashboard payment settings; incomplete methods are hidden from guests. The guest Payments page (`guestPaymentGroups` in `payments.ts`) groups the wallet methods into a single choice card, expands each selected group's method details, and a “Show payment instructions” step shows the verified instructions without storing payment data. Order confirmation adds an “Open payment options” link that carries the order reference and total as query parameters.
+
 ## Local development
 
 ```sh
@@ -134,7 +136,7 @@ npm run build
 npx wrangler deploy --dry-run
 ```
 
-Current baseline: typecheck passes, 10 test files / 45 tests pass, production build succeeds.
+Current baseline: typecheck passes, 10 test files / 47 tests pass, production build succeeds.
 
 ## Production deployment
 

@@ -277,6 +277,13 @@
   .mq-wifi-field__copy b { font-size: 12.5px; }
   .mq-wifi-qr { flex-direction: column-reverse; align-items: stretch; text-align: center; }
   .mq-wifi-qr__code { justify-self: center; align-self: center; }
+  .mq-payflow { padding: 18px 12px 15px; }
+  .mq-payflow__head h2 { font-size: 23px; }
+  .mq-payoption__hit { gap: 9px; padding: 11px; }
+  .mq-payoption__icon { width: 40px; height: 40px; }
+  .mq-payoption__icon svg { width: 18px; height: 18px; }
+  .mq-payoption__title { font-size: 13px; }
+  .mq-payoption__copy { font-size: 10px; }
 }
 @media (prefers-reduced-motion: reduce) {
   .mq-marketing *, .mq-guest-page *, .mq-dashboard *, .mq-master-admin *, .mq-onboarding-page *, .mq-auth-page * { scroll-behavior: auto !important; transition: none !important; animation: none !important; }
