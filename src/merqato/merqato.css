@@ -512,3 +512,39 @@
   .mq-flip-card:hover .mq-step-mock__feed span, .mq-flip-card.is-flipped .mq-step-mock__feed span { animation: mq-chip-in .5s cubic-bezier(.16,1,.3,1) both; animation-delay: .42s; }
   .mq-flip-card:hover .mq-step-mock__feed span:nth-child(2), .mq-flip-card.is-flipped .mq-step-mock__feed span:nth-child(2) { animation-delay: .5s; }
 }
+
+/* Live feature preview: Reviews & feedback (generic platform identity only) */
+.mq-feature-card__media--visual { background: #ece7da; }
+.mq-fv { position: absolute; inset: 0; overflow: hidden; font-family: "DM Sans", sans-serif; letter-spacing: 0; }
+.mq-fv *, .mq-fv *::before, .mq-fv *::after { box-sizing: border-box; }
+.mq-fv__grid { position: absolute; inset: 0; background: radial-gradient(110% 90% at 8% 0%, #e2eee9 0%, transparent 55%), radial-gradient(90% 80% at 100% 100%, #fbe8df 0%, transparent 55%), linear-gradient(180deg, #f6f3ea 0%, #e9e3d4 100%); }
+.mq-fv__grid::after { content: ""; position: absolute; inset: 0; background-image: radial-gradient(#163b3d1c 1px, transparent 1.2px); background-size: 13px 13px; opacity: .55; }
+.mq-fv-card { position: absolute; border: 1px solid #e1e5dc; border-radius: 12px; background: #fff; box-shadow: 0 22px 40px -22px #0d303455, 0 4px 10px -6px #0d303422; transition: transform .55s cubic-bezier(.2,.8,.2,1); }
+.mq-fv-guide { top: 11%; left: 6%; width: 59%; padding: 8px 9px 9px; transform: rotate(-2.2deg); }
+.mq-feature-card:hover .mq-fv-guide { transform: rotate(-1.2deg) translateY(-3px); }
+.mq-fv-guide__head { display: flex; align-items: center; gap: 5px; }
+.mq-fv-guide__mark { display: grid; width: 20px; height: 20px; flex: 0 0 auto; place-items: center; border-radius: 50%; background: #123b36; color: #f0d79a; }
+.mq-fv-guide__mark svg { width: 12px; height: 12px; }
+.mq-fv-guide__who { display: flex; min-width: 0; flex: 1; flex-direction: column; line-height: 1.12; }
+.mq-fv-guide__who small { color: #8e9a95; font-size: 5.2px; font-weight: 800; letter-spacing: .15em; }
+.mq-fv-guide__who b { color: #14332f; font-size: 9.5px; }
+.mq-fv-guide__tag { flex: 0 0 auto; border-radius: 999px; background: #eef4ef; padding: 2px 5px; color: #2f6a60; font-size: 5.2px; font-weight: 800; }
+.mq-fv-guide__steps { display: flex; flex-direction: column; gap: 3px; margin: 6px 0 0; padding: 0; list-style: none; }
+.mq-fv-guide__steps li { display: flex; align-items: center; gap: 5px; border: 1px solid #edf0e9; border-radius: 6px; background: #fbfaf6; padding: 3px 5px; }
+.mq-fv-guide__steps i { display: grid; width: 13px; height: 13px; flex: 0 0 auto; place-items: center; border-radius: 50%; background: #123b36; color: #fff; font-size: 5.5px; font-style: normal; font-weight: 800; }
+.mq-fv-guide__steps li:nth-child(4) i { background: #e87556; }
+.mq-fv-guide__steps li > span { display: flex; min-width: 0; flex-direction: column; line-height: 1.14; }
+.mq-fv-guide__steps b { color: #14332f; font-size: 7px; font-weight: 700; }
+.mq-fv-guide__steps small { color: #8a9692; font-size: 5.4px; }
+.mq-fv-guide__cta { display: block; margin-top: 6px; border-radius: 6px; background: #123b36; padding: 3.5px 0; color: #fff; font-size: 6.3px; font-weight: 700; text-align: center; }
+.mq-fv-private { right: 5%; bottom: 10%; width: 32%; padding: 7px 8px 8px; transform: rotate(2.4deg); }
+.mq-feature-card:hover .mq-fv-private { transform: rotate(1.3deg) translateY(-2px); }
+.mq-fv-private__eyebrow { display: block; color: #b06a52; font-size: 5px; font-weight: 800; letter-spacing: .14em; }
+.mq-fv-private__title { display: block; margin-top: 2px; color: #14332f; font-size: 7.6px; line-height: 1.2; }
+.mq-fv-private__stars { display: flex; gap: 1.5px; margin: 4px 0 5px; }
+.mq-fv-private__stars svg { width: 8px; height: 8px; color: #d9a441; fill: #d9a441; }
+.mq-fv-private__line { display: block; height: 3px; margin-bottom: 3px; border-radius: 99px; background: #e8ece5; }
+.mq-fv-private__line--short { width: 62%; }
+.mq-fv-private__cta { display: block; margin-top: 6px; border-radius: 6px; background: #e87556; padding: 3.5px 0; color: #fff; font-size: 6.2px; font-weight: 700; text-align: center; }
+.mq-fv__pill { position: absolute; top: 7%; right: 5%; display: inline-flex; align-items: center; gap: 3px; border-radius: 999px; background: #fff; padding: 3px 6px; color: #14332f; font-size: 5.8px; font-weight: 800; box-shadow: 0 6px 14px -8px #0d303455; }
+.mq-fv__pill svg { width: 7px; height: 7px; color: #d9a441; fill: #d9a441; }

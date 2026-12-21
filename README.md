@@ -60,6 +60,8 @@ merqato-one/
 |       |-- *.test.ts(x)        Unit and journey tests
 |       |-- components/
 |       |   |-- Brand.tsx, Showcase.tsx, marketing sections and guest hub views
+|       |   |-- Reviews.tsx                 Real Booking.com score panel + branded 4-step review guide
+|       |   |-- FeatureVisuals.tsx         Live generic previews for platform feature cards
 |       |   |-- DashboardVisuals.tsx     SVG chart, metric, donut, progress, table primitives
 |       |   |-- DashboardAnalytics.tsx   Overview/report panels, range tabs, export helpers
 |       |   |-- DashboardOverview.tsx    Overview page and digital hub manager
@@ -130,7 +132,7 @@ npm run build
 npx wrangler deploy --dry-run
 ```
 
-Current baseline: typecheck passes, 7 test files / 26 tests pass, production build succeeds.
+Current baseline: typecheck passes, 8 test files / 29 tests pass, production build succeeds.
 
 ## Production deployment
 
@@ -153,7 +155,7 @@ Set `MASTER_ADMIN_EMAILS` as a comma-separated list in the Worker environment (o
 
 | Item | Status |
 | --- | --- |
-| Cayo Coco guest hub content, logo and images | Done (official resort website + supplied Booking logo) |
+| Cayo Coco guest hub content, logo and images | Done (official resort website + supplied Booking logo); reviews section shows the real Booking.com score and a branded Booking.com review guide, with a separate private feedback form |
 | Cayo Coco owner dashboard (analytics, reports, rooms, stock, payments ledger) | Done with deterministic sample transactional data; dates, costs, rates and stock are sample |
 | Cayo Coco booking/order/feedback/content persistence | Browser-local sample workspace only while `BUILD_OPEN_ACCESS = true` |
 | Worker API routes, auth, D1 schema | Implemented and covered by local API tests |
@@ -170,4 +172,5 @@ Set `MASTER_ADMIN_EMAILS` as a comma-separated list in the Worker environment (o
 - Only priced menu items are individually orderable (extra breakfast at PHP 300 each, with one complimentary breakfast included). Included full-board meals and bar drinks are displayed as included or "Ask at the bar" and cannot be ordered.
 - Promotions, rewards, bookings, orders, feedback and loyalty entries are sample workspace data, with sample feedback explicitly labelled.
 - The platform header/marketing page keep Palawan Collective branding and generic sample imagery; Cayo Coco's logo, photography and copy appear only inside the Cayo Coco account (its guest hub and owner workspace).
-- Platform feature-card visuals live in `public/images/merqato/features/` and are built only from generic platform sample assets. Marketing motion (scroll reveal, ambient image drift, hover sheen/spotlight, template reveals, and 3D flip cards for the three “How it works” steps with animated UI previews on the back) is CSS-driven and disabled under `prefers-reduced-motion`; on desktop the steps flip on hover, on touch devices on tap, and via keyboard Enter/Space.
+- Platform feature-card visuals live in `public/images/merqato/features/` (the Reviews & feedback card uses the live HTML preview in `FeatureVisuals.tsx`) and are built only from generic platform sample assets. Marketing motion (scroll reveal, ambient image drift, hover sheen/spotlight, template reveals, and 3D flip cards for the three “How it works” steps with animated UI previews on the back) is CSS-driven and disabled under `prefers-reduced-motion`; on desktop the steps flip on hover, on touch devices on tap, and via keyboard Enter/Space.
+- The Cayo Coco reviews experience (`components/Reviews.tsx`) uses only verified public data: the 7.8/10 score from 42 Booking.com reviews and its category scores. It does not show invented quotes, the reviewer list, or 5-star claims. The review guide opens Booking.com search for the resort; if a Google review URL is configured in Settings (`googleReviewUrl`), the guide switches to Google and star steps instead.
