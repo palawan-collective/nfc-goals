@@ -149,7 +149,35 @@ export const mapOrder = (row: Row) => ({
   orderStatus: row.order_status,
   paymentReference: row.payment_reference || undefined,
   paymentNote: row.payment_note || undefined,
+  category: row.category || undefined,
+  channel: row.channel || undefined,
+  roomNumber: row.room_number || undefined,
+  paidAt: row.paid_at || undefined,
+  refundedAt: row.refunded_at || undefined,
+  refundedAmount: row.refunded_amount != null ? Number(row.refunded_amount) : undefined,
+  note: row.note || undefined,
   createdAt: row.created_at,
+  updatedAt: row.updated_at || undefined,
+});
+
+export const mapInventory = (row: Row) => ({
+  id: row.id,
+  businessId: row.business_id,
+  name: row.name,
+  category: row.category || "General",
+  unit: row.unit || "units",
+  quantity: Number(row.quantity || 0),
+  reorderLevel: Number(row.reorder_level || 0),
+  unitCost: Number(row.unit_cost || 0),
+});
+
+export const mapRoomType = (row: Row) => ({
+  id: row.id,
+  businessId: row.business_id,
+  name: row.name,
+  units: Number(row.units || 1),
+  nightlyRate: Number(row.nightly_rate || 0),
+  nightlyCost: Number(row.nightly_cost || 0),
 });
 
 export const mapBooking = (row: Row) => ({
@@ -254,6 +282,8 @@ export function emptyData() {
     promotions: [] as any[],
     staff: [] as any[],
     loyalty: [] as any[],
+    inventory: [] as any[],
+    rooms: [] as any[],
     metrics: { scans: 0, orders: 0, bookings: 0, reviews: 0 },
   };
 }
@@ -264,7 +294,7 @@ export async function getBusiness(db: D1Database, businessId: string) {
 
 export async function loadWorkspace(db: D1Database, businessRow: Row) {
   const businessId = businessRow.id;
-  const [menuRows, orderRows, bookingRows, feedbackRows, tagRows, scanRows, promotionRows, staffRows, loyaltyRows, paymentRows, scanCountRow] = await Promise.all([
+  const [menuRows, orderRows, bookingRows, feedbackRows, tagRows, scanRows, promotionRows, staffRows, loyaltyRows, paymentRows, inventoryRows, roomRows, scanCountRow] = await Promise.all([
     all(db, "SELECT * FROM menu_items WHERE business_id = ? ORDER BY display_order", businessId),
     all(db, "SELECT * FROM orders WHERE business_id = ? ORDER BY created_at DESC", businessId),
     all(db, "SELECT * FROM bookings WHERE business_id = ? ORDER BY created_at DESC", businessId),
@@ -275,6 +305,8 @@ export async function loadWorkspace(db: D1Database, businessRow: Row) {
     all(db, "SELECT * FROM business_members WHERE business_id = ? ORDER BY created_at", businessId),
     all(db, "SELECT * FROM loyalty_members WHERE business_id = ? ORDER BY created_at", businessId),
     all(db, "SELECT * FROM payment_methods WHERE business_id = ? ORDER BY display_order", businessId),
+    all(db, "SELECT * FROM inventory_items WHERE business_id = ? ORDER BY name", businessId),
+    all(db, "SELECT * FROM room_types WHERE business_id = ? ORDER BY name", businessId),
     first(db, "SELECT COUNT(*) AS count FROM scan_events WHERE business_id = ?", businessId),
   ]);
   const business = mapBusiness(businessRow);
@@ -295,6 +327,8 @@ export async function loadWorkspace(db: D1Database, businessRow: Row) {
     promotions: promotionRows.map(mapPromotion),
     staff: staffRows.map(mapStaff),
     loyalty: loyaltyRows.map(mapLoyalty),
+    inventory: inventoryRows.map(mapInventory),
+    rooms: roomRows.map(mapRoomType),
     metrics: {
       scans: Number(scanCountRow?.count || scans.length),
       orders: orders.length,

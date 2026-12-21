@@ -137,6 +137,10 @@ export function WifiManager() {
   const [name, setName] = useState(business.wifiName);
   const [password, setPassword] = useState(business.wifiPassword);
   const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    setName(business.wifiName);
+    setPassword(business.wifiPassword);
+  }, [business.id, business.wifiName, business.wifiPassword]);
   const save = async (event: FormEvent) => { event.preventDefault(); setBusy(true); try { await updateBusiness({ wifiName: name, wifiPassword: password }); toast.success("Guest Wi-Fi details updated"); } catch (cause) { toast.error(cause instanceof Error ? cause.message : "Unable to save Wi-Fi"); } finally { setBusy(false); } };
   return <div className="mq-manager"><SectionTitle title="Guest Wi-Fi" description="Share network details without exposing them in your public website code." /><div className="mq-wifi-settings"><form className="mq-panel mq-editor-form" onSubmit={save}><div className="mq-settings-icon"><Wifi /></div><h3>Network details</h3><p>Guests can copy these details from their digital hub.</p><label>Network name (SSID)<input required value={name} onChange={(event) => setName(event.target.value)} placeholder="Business_Guest" /></label><label>Password<input required value={password} onChange={(event) => setPassword(event.target.value)} placeholder="Guest password" /></label><button className="mq-primary-button" disabled={busy}>{busy ? "Saving…" : "Save Wi-Fi details"}<Check /></button></form><div className="mq-panel mq-wifi-preview"><span className="mq-eyebrow">GUEST PREVIEW</span><div className="mq-wifi-card"><span className="mq-wifi-card__icon"><Wifi /></span><h2>Guest Wi-Fi</h2><p>Use these details to connect.</p><div className="mq-wifi-detail"><span>Network name</span><b>{name || "Not set"}</b><Copy /></div><div className="mq-wifi-detail"><span>Password</span><b>{password || "Not set"}</b><Copy /></div></div></div></div></div>;
 }
@@ -421,6 +425,9 @@ export function SettingsManager() {
   const business = data.business!;
   const [form, setForm] = useState<Business>({ ...business });
   const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    setForm({ ...business });
+  }, [business]);
   const save = async (event: FormEvent) => { event.preventDefault(); setBusy(true); try { await updateBusiness(form); toast.success("Business settings saved"); } catch (cause) { toast.error(cause instanceof Error ? cause.message : "Unable to save settings"); } finally { setBusy(false); } };
   const patch = (key: keyof Business, value: unknown) => setForm((current) => ({ ...current, [key]: value }));
   const normalizedReview = normalizeGoogleReviewUrl(form.googleReviewUrl);
