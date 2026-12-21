@@ -122,10 +122,16 @@ describe("MerQato payment destination setup", () => {
     expect(await screen.findByRole("heading", { name: "Payment Resort" })).toBeInTheDocument();
     fireEvent.click(screen.getByRole("link", { name: "Payments" }));
     expect(await screen.findByRole("heading", { name: "Choose how to pay" })).toBeInTheDocument();
-    expect(screen.getByText("Updated Journey GCash")).toBeInTheDocument();
+
+    // The chooser shows all five options; configured destinations reveal when their card is selected.
+    fireEvent.click(screen.getByRole("radio", { name: /GCash \/ Maya \/ QR Ph/ }));
+    expect(await screen.findByText("Updated Journey GCash")).toBeInTheDocument();
     expect(screen.getByText("+63 900 111 2222")).toBeInTheDocument();
-    expect(screen.getByText("Demo Bank")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("radio", { name: /Bank to bank transfer/ }));
+    expect(await screen.findByText("Demo Bank")).toBeInTheDocument();
     expect(screen.getByText("1234 5678 9012")).toBeInTheDocument();
+
     expect(screen.queryByRole("heading", { name: "QR Ph" })).not.toBeInTheDocument();
     expect(screen.queryByRole("heading", { name: "Maya" })).not.toBeInTheDocument();
     expect(screen.queryByText(/Demo placeholder only/)).not.toBeInTheDocument();
