@@ -2,6 +2,7 @@ import { createRoot } from "react-dom/client";
 import App from "./App.tsx";
 import "./index.css";
 import "./merqato/merqato.css";
+import "./merqato/platform-features.css";
 import "./merqato/guest.css";
 import "./merqato/dashboard.css";
 import "./merqato/admin.css";
