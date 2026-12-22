@@ -12,7 +12,7 @@ export function formatPeso(value: number) {
 export function compactPeso(value: number) {
   if (!Number.isFinite(value) || value === 0) return "₱0";
   if (Math.abs(value) >= 1_000_000) return `₱${(value / 1_000_000).toFixed(value >= 10_000_000 ? 0 : 1)}M`;
-  if (Math.abs(value) >= 1_000) return `₱${Math.round(value / 1_000)}k`;
+  if (Math.abs(value) >= 1_000) return `₱${(value / 1_000).toFixed(Math.abs(value) < 10_000 ? 1 : 0).replace(/\.0$/, "")}k`;
   return `₱${Math.round(value)}`;
 }
 
@@ -49,6 +49,8 @@ export function withDemo(path: string, demo: boolean) {
 
 /** Permanent QR/NFC links live on this host; everywhere else the guest hub is at /g/:slug. */
 export const GUEST_HOST = "go.merqato.digital";
+/** The platform itself: homepage, sign-up, owner dashboard. */
+export const APP_URL = "https://x.merqato.digital";
 
 export function isGuestHost(hostname = window.location.hostname) {
   return hostname === GUEST_HOST || hostname.endsWith(`.${GUEST_HOST}`);

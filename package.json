@@ -15,6 +15,8 @@
     "test:watch": "vitest",
     "typecheck": "tsc --noEmit -p tsconfig.app.json && tsc --noEmit -p tsconfig.worker.json",
     "db:migrate": "wrangler d1 migrations apply merqato-one --local",
+    "db:migrate:live": "wrangler d1 migrations apply merqato-one --remote",
+    "load:cayo-coco": "node scripts/load-cayo-coco.mjs",
     "deploy": "npm run build && wrangler deploy"
   },
   "dependencies": {

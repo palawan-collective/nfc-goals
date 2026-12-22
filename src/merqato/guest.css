@@ -7,6 +7,8 @@
 .mq-guest-loading h1 { margin: 0; font-family: "Playfair Display", serif; font-size: 30px; }
 .mq-guest-loading p { max-width: 350px; margin: 0; color: #71807e; font-size: 13px; line-height: 1.6; }
 .mq-guest-loading a { color: #e87556; font-size: 12px; font-weight: 700; }
+.mq-guest-draft { margin: 0; background: #163b3d; color: #fff; padding: 11px 18px; font-size: 12px; line-height: 1.5; text-align: center; }
+.mq-guest-draft a { color: #e9c66d; font-weight: 700; text-decoration: underline; }
 .mq-guest-hero { position: relative; min-height: 340px; background-position: center; background-size: cover; color: #fff; }
 .mq-guest-hero__top { display: flex; align-items: center; justify-content: space-between; padding: 24px 22px; }
 .mq-guest-brand { display: flex; align-items: center; gap: 9px; }

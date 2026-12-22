@@ -17,7 +17,8 @@
 .mq-marketing, .mq-guest-page, .mq-dashboard, .mq-master-admin, .mq-onboarding-page, .mq-auth-page { min-height: 100vh; }
 .mq-marketing h1, .mq-marketing h2, .mq-marketing h3, .mq-guest-page h1, .mq-guest-page h2, .mq-guest-page h3, .mq-dashboard h1, .mq-dashboard h2, .mq-dashboard h3, .mq-master-admin h1, .mq-master-admin h2, .mq-master-admin h3, .mq-onboarding-page h1, .mq-onboarding-page h2, .mq-onboarding-page h3, .mq-auth-page h1, .mq-auth-page h2, .mq-auth-page h3 { letter-spacing: -.045em; }
 .mq-marketing a, .mq-guest-page a, .mq-dashboard a, .mq-master-admin a, .mq-onboarding-page a, .mq-auth-page a { color: inherit; }
-.mq-marketing button, .mq-guest-page button, .mq-dashboard button, .mq-master-admin button, .mq-onboarding-page button, .mq-auth-page button { font: inherit; cursor: pointer; }
+/* `:where` keeps this reset below the button classes, so their own text size and weight apply. */
+:where(.mq-marketing, .mq-guest-page, .mq-dashboard, .mq-master-admin, .mq-onboarding-page, .mq-auth-page) button { font: inherit; cursor: pointer; }
 .mq-marketing button:disabled, .mq-guest-page button:disabled, .mq-dashboard button:disabled, .mq-master-admin button:disabled, .mq-onboarding-page button:disabled, .mq-auth-page button:disabled { cursor: not-allowed; opacity: .55; }
 .mq-eyebrow { margin: 0 0 12px; color: var(--mq-coral); font-size: 10px; font-weight: 800; letter-spacing: .18em; line-height: 1.5; text-transform: uppercase; }
 .mq-muted-copy { color: var(--mq-muted); font-size: 13px; }

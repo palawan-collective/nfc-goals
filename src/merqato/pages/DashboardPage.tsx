@@ -3,7 +3,7 @@ import { Link, useLocation } from "react-router-dom";
 import {
   BarChart3, BedDouble, Bell, Boxes, CalendarDays, ChevronDown, CircleAlert, LayoutDashboard,
   LogOut, Menu, MessageSquareText, QrCode, Settings, ShoppingBag, Star, Store,
-  UserRound, Users, WalletCards, Wifi, X,
+  Users, WalletCards, Wifi, X,
 } from "lucide-react";
 import { useWorkspace } from "../WorkspaceContext";
 import { BusinessMark, MerqatoLogo, PalmMark } from "../components/Brand";
@@ -41,7 +41,7 @@ export default function DashboardPage() {
   const [busy, setBusy] = useState(false);
   const [formError, setFormError] = useState("");
 
-  if (mode === "live" && state === "unauthenticated") {
+  if (mode === "live" && !authenticated && state !== "loading" && state !== "error") {
     const inviteRequested = Boolean(new URLSearchParams(location.search).get("invite"));
     const submit = async (event: FormEvent) => {
       event.preventDefault();
@@ -85,7 +85,6 @@ export default function DashboardPage() {
   if (state === "onboarding" || (authenticated && !data.business)) {
     return <div className="mq-dashboard-loading"><Store /><h1>Let’s create your digital home</h1><p>Your account is ready. Set up your first MerQato One business to continue.</p><Link className="mq-primary-button" to="/onboarding">Create a business</Link>{mode === "demo" && !BUILD_OPEN_ACCESS && <button onClick={startLive}>Use live sign in</button>}</div>;
   }
-  if (!authenticated && mode === "live") return <div className="mq-dashboard-loading"><UserRound /><h1>Sign in required</h1><Link to="/dashboard">Go to sign in</Link></div>;
   return <DashboardShell />;
 }
 

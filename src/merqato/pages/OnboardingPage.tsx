@@ -1,8 +1,9 @@
 import { useEffect, useState, type FormEvent } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link } from "react-router-dom";
 import { ArrowRight, ArrowUpRight, Check, CheckCircle2, Compass, Menu, QrCode, ShieldCheck, Sparkles, Store } from "lucide-react";
 import { toast } from "sonner";
 import { businessTemplates } from "../demo";
+import { BUILD_OPEN_ACCESS } from "../buildMode";
 import { useWorkspace } from "../WorkspaceContext";
 import { MerqatoLogo, PalmMark } from "../components/Brand";
 import type { Business } from "../types";
@@ -56,8 +57,7 @@ function readDraft(): OnboardingDraft {
 }
 
 export default function OnboardingPage() {
-  const { mode, createBusiness, startDemo } = useWorkspace();
-  const navigate = useNavigate();
+  const { mode, createBusiness, startDemo, startLive } = useWorkspace();
   const [draft, setDraft] = useState<OnboardingDraft>(readDraft);
   const [sessionEmail, setSessionEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -186,9 +186,9 @@ export default function OnboardingPage() {
   }
 
   return <div className="mq-onboarding-page">
-    <header className="mq-simple-header"><Link to="/"><MerqatoLogo /></Link><nav><Link to="/dashboard">Open dashboard</Link><Link to={withDemo("/g/cayo-coco-island-glamping?demo=1", mode === "demo")}>View guest demo</Link></nav></header>
+    <header className="mq-simple-header"><Link to="/"><MerqatoLogo /></Link><nav><Link to={withDemo("/dashboard", mode === "demo")}>Open dashboard</Link><Link to={withDemo("/g/cayo-coco-island-glamping?demo=1", mode === "demo")}>View guest demo</Link></nav></header>
     <main className="mq-onboarding-layout">
-      <section className="mq-onboarding-intro"><PalmMark /><p className="mq-eyebrow">CREATE YOUR DIGITAL HOME</p><h1>One link.<br /><em>Everything together.</em></h1><p>Choose a starting point, make it yours, and share one permanent QR/NFC destination with your customers.</p><div className="mq-onboarding-benefits"><span><Check /> No customer account needed to browse</span><span><Check /> Your own branding and features</span><span><Check /> No sign-in needed while we build</span></div><div className="mq-onboarding-quote"><Sparkles /><p>“The sticker never changes.<br />The business can change everything behind it.”</p></div></section>
+      <section className="mq-onboarding-intro"><PalmMark /><p className="mq-eyebrow">CREATE YOUR DIGITAL HOME</p><h1>One link.<br /><em>Everything together.</em></h1><p>Choose a starting point, make it yours, and share one permanent QR/NFC destination with your customers.</p><div className="mq-onboarding-benefits"><span><Check /> No customer account needed to browse</span><span><Check /> Your own branding and features</span><span><Check /> Publish when you’re ready</span></div><div className="mq-onboarding-quote"><Sparkles /><p>“The sticker never changes.<br />The business can change everything behind it.”</p></div></section>
       <section className="mq-onboarding-form-wrap"><form className="mq-onboarding-form" onSubmit={submit}>
         <div className="mq-onboarding-step"><span>01</span><div><h2>Choose a template</h2><p>You can enable more features later.</p></div></div>
         <div className="mq-template-selector">{businessTemplates.map((item) => <button type="button" key={item.id} className={templateId === item.id ? "is-selected" : ""} onClick={() => chooseTemplate(item.id)}><span>{item.name === "Resorts" ? <Store /> : item.name === "Restaurants" ? <Menu /> : <Compass />}</span><div><b>{item.name}</b><small>{item.description}</small></div>{templateId === item.id && <CheckCircle2 />}</button>)}</div>
@@ -196,7 +196,7 @@ export default function OnboardingPage() {
         <div className="mq-form-grid"><label>Business name<input required value={businessName} onChange={(event) => patch({ businessName: event.target.value, slug: slugTouched ? slug : slugify(event.target.value) })} placeholder="e.g. The Island Escape" /></label><label>Category<input required value={category} onChange={(event) => patch({ category: event.target.value })} /></label></div>
         <label>Permanent guest URL<div className="mq-slug-input"><span>go.merqato.digital/</span><input required value={slug} onChange={(event) => patch({ slugTouched: true, slug: slugify(event.target.value) })} placeholder="your-business" /></div><small>Lowercase letters, numbers and hyphens. QR codes and NFC tags will always use this address.</small>{slugAvailable === false && <small className="mq-form-error">That guest URL is already taken. Try another one.</small>}{slugAvailable === true && <small className="mq-slug-available">Available — you can use this permanent URL.</small>}</label>
         <div className="mq-form-grid"><label>Location<input value={businessLocation} onChange={(event) => patch({ location: event.target.value })} /></label><label>Tagline<input value={tagline} onChange={(event) => patch({ tagline: event.target.value })} /></label></div>
-        <div className="mq-onboarding-step"><span>03</span><div><h2>{mode === "live" && sessionEmail ? "Continue your owner account" : "Create your owner account"}</h2><p>{mode === "demo" ? "This workspace is saved in your browser while we build." : sessionEmail ? "You’re already signed in, so this step is skipped." : "Use a password to continue securely."}</p></div></div>
+        <div className="mq-onboarding-step"><span>03</span><div><h2>{mode === "live" && sessionEmail ? "Continue your owner account" : "Create your owner account"}</h2><p>{mode === "demo" ? "This is the demo, so the business is saved only in this browser." : sessionEmail ? "You’re already signed in, so this step is skipped." : "Use a password to continue securely."}</p></div></div>
         {mode === "live" && sessionEmail ? <div className="mq-onboarding-existing-account"><CheckCircle2 /><div><b>Continue as {sessionEmail}</b><p>Your new business will be added to this account.</p></div></div> : <>
           <div className="mq-form-grid"><label>Your name<input required={mode === "live"} value={ownerName} onChange={(event) => patch({ ownerName: event.target.value })} placeholder="Full name" /></label><label>Email address<input required type="email" value={email} onChange={(event) => patch({ email: event.target.value })} placeholder="you@business.com" /></label></div>
           {mode === "live" && <label>Password<input required minLength={8} type="password" autoComplete="new-password" value={password} onChange={(event) => setPassword(event.target.value)} placeholder="At least 8 characters" /></label>}
@@ -205,7 +205,7 @@ export default function OnboardingPage() {
         {error && <p className="mq-form-error">{error}</p>}{notice && <p className="mq-form-notice">{notice}</p>}
         <button className="mq-primary-button mq-onboarding-submit" disabled={busy}>{busy ? "Creating your workspace…" : mode === "demo" ? "Create business" : "Create my business"}<ArrowRight /></button>
         <p className="mq-form-note"><ShieldCheck /> You can add payment destinations after creating your workspace. By continuing, you agree to keep customer data private.</p>
-      </form>{mode !== "demo" && <button className="mq-demo-link" onClick={() => { startDemo(); navigate("/onboarding?demo=1"); }}>Just looking around? Explore the demo <ArrowUpRight /></button>}</section>
+      </form>{mode !== "demo" && <button className="mq-demo-link" onClick={startDemo}>Just looking around? Explore the demo <ArrowUpRight /></button>}{mode === "demo" && !BUILD_OPEN_ACCESS && <button className="mq-demo-link" onClick={startLive}>Ready for real? Create your business <ArrowUpRight /></button>}</section>
     </main>
   </div>;
 }

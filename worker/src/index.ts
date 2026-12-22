@@ -215,7 +215,7 @@ async function route(request: Request, env: Env): Promise<Response> {
   }
   const publicMatch = path.match(/^\/api\/public\/([^/]+)$/);
   if (publicMatch && method === "GET") {
-    const data = await loadPublicWorkspace(env.DB, decodeURIComponent(publicMatch[1]));
+    const data = await loadPublicWorkspace(env.DB, env, decodeURIComponent(publicMatch[1]), request);
     return json({ data });
   }
   if (path === "/api/owner" && method === "GET") return ownerWorkspace(env.DB, request, url);

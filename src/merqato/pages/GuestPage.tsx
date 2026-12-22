@@ -65,6 +65,7 @@ function GuestExperience() {
 
   return (
     <div className="mq-guest-page" style={{ "--guest-accent": business.accentColor, "--guest-heading": `"${business.headingFont}", Georgia, serif`, "--guest-body": `"${business.bodyFont}", sans-serif` } as CSSProperties}>
+      {!business.published && <p className="mq-guest-draft">Draft preview: only your team can open this page. <Link to={withDemo(`/dashboard/hub?business=${business.id}`, demo)}>Publish it</Link> to let guests in.</p>}
       {section === "home" ? <GuestHome business={business} path={path} activePromotion={activePromotion} /> : <GuestSection section={section} business={business} data={data} path={path} demo={demo} />}
       <footer className="mq-guest-powered"><ShieldCheck /><span><b>{business.name}</b> · {business.location}</span></footer>
     </div>

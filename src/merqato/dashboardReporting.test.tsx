@@ -12,7 +12,7 @@ import { DashboardOverview } from "./components/DashboardOverview";
 import { BookingsManager, InquiriesManager, MenuManager, OrdersManager } from "./components/DashboardManagers";
 import { FeedbackManager, PromotionsManager, ReportsManager, StaffManager, TagsManager } from "./components/DashboardManagersMore";
 import DashboardPage from "./pages/DashboardPage";
-import { DataTable } from "./components/DashboardVisuals";
+import { ActivityChart, DataTable, RevenueChart } from "./components/DashboardVisuals";
 import { downloadFile, formatPeso } from "./utils";
 
 vi.mock("./utils", async (importOriginal) => {
@@ -183,6 +183,19 @@ describe("modern reporting interfaces", () => {
     render(<DataTable<string> columns={[{ key: "name", header: "Name", render: (row) => row }]} rows={[]} getRowKey={(row) => row} empty={<div className="mq-modern-empty">No workspace events yet</div>} />);
 
     expect(screen.getByText("No workspace events yet")).toBeInTheDocument();
+  });
+
+  it("labels chart axes without repeats on quiet and empty days", () => {
+    const axis = (container: HTMLElement) => Array.from(container.querySelectorAll(".mq-modern-chart__axis")).map((label) => label.textContent).slice(0, -1);
+    const quiet = render(<ActivityChart series={[{ label: "Dec 18", scans: 5, orders: 1, bookings: 0, feedback: 0 }]} />);
+    expect(axis(quiet.container)).toEqual(["8", "6", "4", "2", "0"]);
+
+    const day = { key: "2026-12-18", label: "Dec 18", revenue: 0, cost: 0, profit: 0, orders: 0, roomNights: 0 };
+    const sales = render(<RevenueChart series={[{ ...day, revenue: 2400, cost: 1500, profit: 900, orders: 2 }]} />);
+    expect(axis(sales.container)).toEqual(["₱2.4k", "₱1.8k", "₱1.2k", "₱600", "₱0"]);
+
+    const empty = render(<RevenueChart series={[day]} />);
+    expect(axis(empty.container)).toEqual(["₱0"]);
   });
 });
 

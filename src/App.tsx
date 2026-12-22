@@ -5,7 +5,7 @@ import { Toaster } from "@/components/ui/toaster";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { ThemeProvider } from "@/lib/theme-provider";
 import { WorkspaceProvider } from "./merqato/WorkspaceContext";
-import { GUEST_HOST, isGuestHost } from "./merqato/utils";
+import { APP_URL, GUEST_HOST, isGuestHost } from "./merqato/utils";
 
 const MerqatoHome = lazy(() => import("./merqato/pages/MerqatoHome"));
 const GuestPage = lazy(() => import("./merqato/pages/GuestPage"));
@@ -52,6 +52,12 @@ function SearchMeta() {
   return null;
 }
 
+/** The QR address on its own names no business, so it leads to the platform. */
+function ToPlatform() {
+  useEffect(() => window.location.replace(APP_URL), []);
+  return <div className="route-loading" role="status">Opening MerQato One…</div>;
+}
+
 function AppContent() {
   const guestHost = isGuestHost();
   return (
@@ -61,7 +67,10 @@ function AppContent() {
           <Suspense fallback={<div className="route-loading" role="status">Loading MerQato One…</div>}>
             <Routes>
               {guestHost ? (
-                <Route path="/:slug/*" element={<GuestPage />} />
+                <>
+                  <Route path="/" element={<ToPlatform />} />
+                  <Route path="/:slug/*" element={<GuestPage />} />
+                </>
               ) : (
                 <>
                   <Route path="/" element={<MerqatoHome />} />

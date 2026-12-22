@@ -9,6 +9,7 @@ import type {
   Booking, Business, Feedback, InventoryItem, LoyaltyMember, MenuItem, NewBooking, NewCharge, NewFeedback,
   NewOrder, Order, OrderItem, Promotion, QrTag, RoomType, StaffInvitation, StaffMember, WorkspaceData,
 } from "./types";
+import { businessDateKey } from "./businessTime";
 import { sampleProductById } from "./sampleLedger";
 import { normalizeGoogleReviewUrl } from "./googleReviews";
 import { isGuestHost, makeId, slugify, uuid } from "./utils";
@@ -56,6 +57,18 @@ type WorkspaceContextValue = {
 
 const WorkspaceContext = createContext<WorkspaceContextValue | null>(null);
 
+/** The sample's activity is dated on the day it was made. On a later day make it again, and keep the visitor's own content edits. */
+function renewSample(saved: WorkspaceData): WorkspaceData {
+  if (saved.business?.id !== demoBusinessId) return saved;
+  const newest = saved.orders.find((order) => /^order-\d+$/.test(order.id))?.createdAt;
+  const fresh = createDemoData();
+  if (newest && businessDateKey(newest) >= businessDateKey(fresh.orders[0].createdAt)) return saved;
+  return {
+    ...fresh, business: saved.business, menu: saved.menu, promotions: saved.promotions, staff: saved.staff, rooms: saved.rooms, inventory: saved.inventory,
+    tags: saved.tags.map((tag) => ({ ...tag, scanCount: fresh.tags.find((item) => item.id === tag.id)?.scanCount ?? 0 })),
+  };
+}
+
 function readDemo(): WorkspaceData {
   try {
     const stored = localStorage.getItem(STORAGE_KEY);
@@ -78,7 +91,7 @@ function readDemo(): WorkspaceData {
             business: { ...parsed.business, googleReviewUrl: fresh.googleReviewUrl, googleMapsUrl: fresh.googleMapsUrl },
           };
         }
-        return parsed;
+        return renewSample(parsed);
       }
     }
   } catch { /* Use a fresh sample if storage is unavailable or malformed. */ }
@@ -88,7 +101,7 @@ function readDemo(): WorkspaceData {
 function readOtherDemos(): Record<string, WorkspaceData> {
   try {
     const stored = JSON.parse(localStorage.getItem(OTHERS_KEY) || "[]") as WorkspaceData[];
-    return Object.fromEntries(stored.filter((item) => item?.business && Array.isArray(item.menu)).map((item) => [item.business!.id, item]));
+    return Object.fromEntries(stored.filter((item) => item?.business && Array.isArray(item.menu)).map((item) => [item.business!.id, renewSample(item)]));
   } catch { return {}; }
 }
 
@@ -97,9 +110,9 @@ function store(key: string, value: unknown) {
   catch { /* Storage is full or blocked: the workspace still works until the page is reloaded. */ }
 }
 
-function initialDemoRequested() {
-  if (BUILD_OPEN_ACCESS) return true;
-  return new URLSearchParams(window.location.search).get("demo") === "1" || sessionStorage.getItem("merqato-mode") === "demo";
+/** The address decides: a page with ?demo=1 runs on the sample in this browser, any other page on the API. */
+function isDemoAddress(search: string) {
+  return BUILD_OPEN_ACCESS || new URLSearchParams(search).get("demo") === "1";
 }
 
 function emptyWorkspaceData(): WorkspaceData {
@@ -109,8 +122,9 @@ function emptyWorkspaceData(): WorkspaceData {
 export function WorkspaceProvider({ children }: { children: ReactNode }) {
   const location = useLocation();
   const navigate = useNavigate();
-  const [mode, setMode] = useState<Mode>(() => initialDemoRequested() ? "demo" : "live");
-  const [data, setData] = useState<WorkspaceData>(() => readDemo());
+  const demoRequested = isDemoAddress(location.search);
+  const [mode, setMode] = useState<Mode>(demoRequested ? "demo" : "live");
+  const [data, setData] = useState<WorkspaceData>(() => demoRequested ? readDemo() : emptyWorkspaceData());
   const [otherDemos] = useState(readOtherDemos);
   const [ownerBusinesses, setOwnerBusinesses] = useState<Business[]>(() => mode === "demo" ? Object.values(otherDemos).map((item) => item.business!) : []);
   const [state, setState] = useState<LoadState>(mode === "demo" ? "ready" : "loading");
@@ -122,11 +136,12 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   const slug = location.pathname.match(/^\/g\/([^/]+)/)?.[1] || (isGuestHost() ? location.pathname.match(/^\/([^/]+)/)?.[1] : undefined);
   const requestedBusinessId = new URLSearchParams(location.search).get("business") || undefined;
   const invitationToken = new URLSearchParams(location.search).get("invite") || undefined;
-  const demoParam = new URLSearchParams(location.search).get("demo") === "1";
+  // What the API loads for this address. Opening another one shows the loader; reloading after a save keeps the page up.
+  const target = ownerArea ? `owner:${requestedBusinessId}:${invitationToken}` : slug ? `guest:${slug}` : "";
+  const [loadedTarget, setLoadedTarget] = useState("");
 
   const loadLive = useCallback(async () => {
     const request = ++requestRef.current;
-    setState("loading");
     setError("");
     try {
       if (ownerArea) {
@@ -152,22 +167,25 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       setError(cause instanceof Error ? cause.message : "Unable to load this workspace.");
       setState("error");
     }
-  }, [ownerArea, slug, requestedBusinessId, invitationToken]);
+    setLoadedTarget(target);
+  }, [ownerArea, slug, requestedBusinessId, invitationToken, target]);
 
-  useEffect(() => {
-    if (demoParam && mode !== "demo") {
-      setData(createDemoData());
-      setAuthenticated(true);
-      setMode("demo");
-      setState("ready");
-    }
-  }, [demoParam, mode]);
+  // Follow the address on every move, so someone who has looked at the demo still gets the real sign-up and sign-in.
+  // Done while rendering: no page ever sees demo mode with a live workspace, or the reverse.
+  if (demoRequested !== (mode === "demo")) {
+    setMode(demoRequested ? "demo" : "live");
+    setData(demoRequested ? readDemo() : emptyWorkspaceData());
+    setOwnerBusinesses(demoRequested ? Object.values(readOtherDemos()).map((item) => item.business!) : []);
+    setAuthenticated(demoRequested);
+    setState(demoRequested ? "ready" : "loading");
+  }
 
   useEffect(() => {
     if (mode !== "demo") {
       void loadLive();
       return;
     }
+    requestRef.current += 1; // Drop any API response still on its way.
     setAuthenticated(true);
     setState("ready");
     setError("");
@@ -213,23 +231,17 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   }, [loadLive, mode]);
 
   const startDemo = useCallback(() => {
-    sessionStorage.setItem("merqato-mode", "demo");
-    const demoData = createDemoData();
-    demoWorkspacesRef.current = demoData.business ? { [demoData.business.id]: demoData } : {};
-    setData(demoData);
-    setOwnerBusinesses(demoData.business ? [demoData.business] : []);
-    setAuthenticated(true);
-    setMode("demo");
-    setState("ready");
-  }, []);
+    const params = new URLSearchParams(location.search);
+    params.set("demo", "1");
+    navigate({ pathname: location.pathname, search: params.toString() });
+  }, [location.pathname, location.search, navigate]);
 
   const startLive = useCallback(() => {
     if (BUILD_OPEN_ACCESS) return;
-    sessionStorage.removeItem("merqato-mode");
     const params = new URLSearchParams(location.search);
     params.delete("demo");
+    params.delete("business"); // The id of a demo business means nothing to the API.
     navigate({ pathname: location.pathname, search: params.toString() }, { replace: true });
-    setMode("live");
   }, [location.pathname, location.search, navigate]);
 
   const signIn = useCallback(async (email: string, password: string) => {
@@ -241,7 +253,9 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     if (BUILD_OPEN_ACCESS) return;
     await live.signOut();
     setAuthenticated(false);
-    setData((current) => ({ ...current, business: null }));
+    setOwnerBusinesses([]);
+    setData(emptyWorkspaceData());
+    setState("unauthenticated");
   }, []);
 
   const updateBusiness = useCallback(async (patch: Partial<Business>) => {
@@ -428,7 +442,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   const recordScan = useCallback(async (tagKey?: string, source: "qr" | "nfc" = "qr") => {
     if (!data.business) return;
     if (mode === "live") {
-      await live.recordScan(data.business.id, tagKey, source);
+      if (data.business.published) await live.recordScan(data.business.id, tagKey, source); // The team checking its draft is not a guest.
       return;
     }
     const event = { id: makeId("scan"), businessId: data.business.id, tagKey, source, createdAt: new Date().toISOString() };
@@ -551,12 +565,13 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     return business;
   }, [mode, data]);
 
+  const pageState = mode === "live" && target !== loadedTarget ? "loading" : state;
   const value = useMemo<WorkspaceContextValue>(() => ({
-    mode, data, ownerBusinesses, state, error, authenticated, startDemo, startLive, refresh, signIn, signOut,
+    mode, data, ownerBusinesses, state: pageState, error, authenticated, startDemo, startLive, refresh, signIn, signOut,
     updateBusiness, saveMenuItem, createOrder, updateOrderStatus, requestPaymentVerification, markOrderPaid, refundOrder, recordCharge, createBooking,
     updateBookingStatus, submitFeedback, updateFeedbackStatus, recordScan, savePromotion, saveTag, inviteStaff,
     updateLoyaltyStamps, saveInventoryItem, saveRoomType, createBusiness, selectBusiness,
-  }), [mode, data, ownerBusinesses, state, error, authenticated, startDemo, startLive, refresh, signIn, signOut, updateBusiness, saveMenuItem, createOrder, updateOrderStatus, requestPaymentVerification, markOrderPaid, refundOrder, recordCharge, createBooking, updateBookingStatus, submitFeedback, updateFeedbackStatus, recordScan, savePromotion, saveTag, inviteStaff, updateLoyaltyStamps, saveInventoryItem, saveRoomType, createBusiness, selectBusiness]);
+  }), [mode, data, ownerBusinesses, pageState, error, authenticated, startDemo, startLive, refresh, signIn, signOut, updateBusiness, saveMenuItem, createOrder, updateOrderStatus, requestPaymentVerification, markOrderPaid, refundOrder, recordCharge, createBooking, updateBookingStatus, submitFeedback, updateFeedbackStatus, recordScan, savePromotion, saveTag, inviteStaff, updateLoyaltyStamps, saveInventoryItem, saveRoomType, createBusiness, selectBusiness]);
 
   return <WorkspaceContext.Provider value={value}>{children}</WorkspaceContext.Provider>;
 }

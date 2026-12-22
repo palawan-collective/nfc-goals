@@ -285,7 +285,7 @@ export function RoomsManager() {
       {insights.rooms.map((room) => <div className="mq-data-table__row" key={room.id}>
         <div><b>{room.name}</b><small>Cost {formatPeso(room.nightlyCost)} / night · {room.nightsSold} nights sold</small></div>
         <b>{room.units}</b>
-        <b>{formatPeso(room.nightlyRate)}</b>
+        <b>{room.nightlyRate > 0 ? formatPeso(room.nightlyRate) : "Not set"}</b>
         <span>{room.occupiedTonight}/{room.units}</span>
         <span className="mq-share-cell"><span><i style={{ width: `${Math.min(100, room.occupancy)}%`, background: "#2f7d73" }} /></span><small>{room.occupancy.toFixed(1)}%</small></span>
         <span>{formatPeso(Math.round(room.adr))}</span>

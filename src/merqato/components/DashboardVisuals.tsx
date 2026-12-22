@@ -159,7 +159,8 @@ export function ActivityChart({ series, demo = false }: { series: ActivityPoint[
   const top = 18;
   const bottom = 38;
   const base = height - bottom;
-  const max = Math.max(1, ...series.flatMap((point) => [point.scans, point.orders]));
+  // A multiple of four keeps every line on the axis a whole number.
+  const max = Math.ceil(Math.max(4, ...series.flatMap((point) => [point.scans, point.orders])) / 4) * 4;
   const x = (index: number) => left + (index / Math.max(1, series.length - 1)) * (width - left - right);
   const y = (value: number) => top + (1 - value / max) * (base - top);
   const line = (key: "scans" | "orders") => series.map((point, index) => `${index === 0 ? "M" : "L"}${x(index).toFixed(2)} ${y(point[key]).toFixed(2)}`).join(" ");
@@ -174,7 +175,7 @@ export function ActivityChart({ series, demo = false }: { series: ActivityPoint[
       </defs>
       {[0, 1, 2, 3, 4].map((step) => {
         const lineY = top + (step / 4) * (base - top);
-        return <g key={step}><line x1={left} x2={width - right} y1={lineY} y2={lineY} className="mq-modern-chart__grid" /><text x={left - 9} y={lineY + 3} textAnchor="end" className="mq-modern-chart__axis">{formatNumber(Math.round(max * (1 - step / 4)))}</text></g>;
+        return <g key={step}><line x1={left} x2={width - right} y1={lineY} y2={lineY} className="mq-modern-chart__grid" /><text x={left - 9} y={lineY + 3} textAnchor="end" className="mq-modern-chart__axis">{formatNumber(max * (1 - step / 4))}</text></g>;
       })}
       {series.length > 0 && <><path d={area("scans")} fill={`url(#scan-fill-${id})`} /><path d={area("orders")} fill={`url(#order-fill-${id})`} /><path d={line("scans")} className="mq-modern-chart__line mq-modern-chart__line--scans" /><path d={line("orders")} className="mq-modern-chart__line mq-modern-chart__line--orders" /></>}
       {labelIndexes.map((index) => <text key={index} x={x(index)} y={height - 10} textAnchor={index === 0 ? "start" : index === series.length - 1 ? "end" : "middle"} className="mq-modern-chart__axis">{series[index]?.label}</text>)}
@@ -213,7 +214,7 @@ export function RevenueChart({ series, ariaLabel = "Daily revenue and gross prof
       </defs>
       {[0, 1, 2, 3, 4].map((tick) => {
         const lineY = top + (tick / 4) * (base - top);
-        return <g key={tick}><line x1={left} x2={width - right} y1={lineY} y2={lineY} className="mq-modern-chart__grid" /><text x={left - 9} y={lineY + 3} textAnchor="end" className="mq-modern-chart__axis">{compactPeso(max * (1 - tick / 4))}</text></g>;
+        return <g key={tick}><line x1={left} x2={width - right} y1={lineY} y2={lineY} className="mq-modern-chart__grid" />{(hasSales || tick === 4) && <text x={left - 9} y={lineY + 3} textAnchor="end" className="mq-modern-chart__axis">{compactPeso(max * (1 - tick / 4))}</text>}</g>;
       })}
       {series.map((point, index) => {
         const groupX = left + index * step + (step - groupWidth) / 2;

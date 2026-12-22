@@ -21,7 +21,7 @@ these: `src/merqato/live.ts`.
 
 | Method & path | Purpose |
 | --- | --- |
-| `GET /api/public/{slug}` | Public workspace: business, menu, promotions, enabled payment methods |
+| `GET /api/public/{slug}` | Public workspace: business, menu, promotions, enabled payment methods. A draft answers its own signed-in team and master admins; everyone else gets `{ data: null }` |
 | `POST /api/orders` | Create order `{ businessId, input: { customerName, customerPhone, items[], paymentMethod } }` — prices/total computed server-side from the catalogue |
 | `POST /api/orders/{id}/payment-verification` | Submit `{ reference, note }` → order becomes `pending_verification` |
 | `POST /api/bookings` | Create booking request |

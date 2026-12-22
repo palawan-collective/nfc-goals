@@ -338,10 +338,12 @@ export async function loadWorkspace(db: D1Database, businessRow: Row) {
   };
 }
 
-export async function loadPublicWorkspace(db: D1Database, slug: string) {
-  const businessRow = await first(db, "SELECT * FROM businesses WHERE slug = ? AND published = 1", slug);
+/** A published hub opens for everyone. A draft opens only for the people who run it, so they can check it first. */
+export async function loadPublicWorkspace(db: D1Database, env: Env, slug: string, request: Request) {
+  const businessRow = await first(db, "SELECT * FROM businesses WHERE slug = ?", slug);
   if (!businessRow) return null;
   const businessId = businessRow.id;
+  if (!bool(businessRow.published) && !await isTeamMember(db, env, await getUser(db, request), businessId)) return null;
   const [menuRows, promotionRows, paymentRows] = await Promise.all([
     all(db, "SELECT * FROM menu_items WHERE business_id = ? ORDER BY display_order", businessId),
     all(db, "SELECT * FROM promotions WHERE business_id = ? ORDER BY display_order", businessId),
@@ -400,6 +402,11 @@ export async function isMaster(db: D1Database, env: Env, user: User) {
   if (admin) return true;
   const allowed = (env.MASTER_ADMIN_EMAILS || "").split(",").map((email) => email.trim().toLowerCase()).filter(Boolean);
   return allowed.includes(user.email.toLowerCase());
+}
+
+async function isTeamMember(db: D1Database, env: Env, user: User | null, businessId: string) {
+  if (!user) return false;
+  return Boolean(await first(db, "SELECT id FROM business_members WHERE business_id = ? AND user_id = ?", businessId, user.id)) || await isMaster(db, env, user);
 }
 
 export async function canManage(db: D1Database, env: Env, user: User, businessId: string, permission: string) {

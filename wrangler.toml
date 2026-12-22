@@ -4,7 +4,8 @@ compatibility_date = "2026-12-18"
 workers_dev = true
 
 routes = [
-  { pattern = "x.merqato.digital", custom_domain = true }
+  { pattern = "x.merqato.digital", custom_domain = true },
+  { pattern = "go.merqato.digital", custom_domain = true }
 ]
 
 [assets]

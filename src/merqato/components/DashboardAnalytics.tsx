@@ -103,7 +103,7 @@ export function RoomPanel({ data, window, now, compact = false }: { data: Worksp
       <div><small>Room revenue</small><b>{formatPeso(insights.revenue)}</b><span>{formatPeso(insights.profit)} gross profit</span></div>
     </div>
     {!compact && <DataTable columns={[
-      { key: "room", header: "Room type", render: (room) => <span className="mq-modern-table__stack"><b>{room.name}</b><small>{room.units} units · {formatPeso(room.nightlyRate)}/night</small></span> },
+      { key: "room", header: "Room type", render: (room) => <span className="mq-modern-table__stack"><b>{room.name}</b><small>{room.units} {room.units === 1 ? "unit" : "units"} · {room.nightlyRate > 0 ? `${formatPeso(room.nightlyRate)}/night` : "rate not set"}</small></span> },
       { key: "sold", header: "Nights sold", render: (room) => formatNumber(room.nightsSold) },
       { key: "occupancy", header: "Occupancy", render: (room) => <span className="mq-share-cell"><span><i style={{ width: `${Math.min(100, room.occupancy)}%`, background: CHART_COLORS.teal }} /></span><small>{room.occupancy.toFixed(1)}%</small></span> },
       { key: "adr", header: "ADR", render: (room) => formatPeso(Math.round(room.adr)) },
