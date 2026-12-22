@@ -1,5 +1,5 @@
 import { DashboardHub, DashboardOverview } from "./DashboardOverview";
-import { BookingsManager, InquiriesManager, MenuManager, OrdersManager } from "./DashboardManagers";
+import { BookingsManager, MenuManager, OrdersManager } from "./DashboardManagers";
 import { FeedbackManager, InventoryManager, PaymentsManager, PromotionsManager, ReportsManager, RoomsManager, SettingsManager, StaffManager, TagsManager, WifiManager } from "./DashboardManagersMore";
 
 export default function DashboardSections({ section }: { section: string }) {
@@ -11,7 +11,6 @@ export default function DashboardSections({ section }: { section: string }) {
     case "bookings": return <BookingsManager />;
     case "rooms": return <RoomsManager />;
     case "inventory": return <InventoryManager />;
-    case "inquiries": return <InquiriesManager />;
     case "payments": return <PaymentsManager />;
     case "wifi": return <WifiManager />;
     case "promotions": return <PromotionsManager />;

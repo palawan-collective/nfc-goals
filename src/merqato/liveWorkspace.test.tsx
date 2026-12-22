@@ -59,6 +59,8 @@ function GoTo({ address }: { address: string }) {
   return <button onClick={() => navigate(address)}>Go to {address}</button>;
 }
 
+const owner = { id: "ana", name: "Ana Reyes", email: "ana@business.com", master: false };
+
 describe("MerQato live workspace", () => {
   beforeEach(() => {
     sessionStorage.clear();
@@ -90,7 +92,7 @@ describe("MerQato live workspace", () => {
     expect(await screen.findByRole("heading", { name: "Welcome back" })).toBeInTheDocument();
     expect(api.calls()).toContain("/api/owner");
 
-    fireEvent.click(screen.getByRole("button", { name: "Open the demo workspace" }));
+    fireEvent.click(screen.getByRole("button", { name: "See the Cayo Coco demo" }));
     expect(await screen.findByRole("heading", { name: "Overview" })).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: "Go to /onboarding" }));
@@ -100,10 +102,13 @@ describe("MerQato live workspace", () => {
 
   it("shows the sign-in form after signing out", async () => {
     const data = liveWorkspace();
-    stubApi({ "/api/owner": { data, authenticated: true, businesses: [data.business] }, "/api/auth/signout": { ok: true } });
+    stubApi({ "/api/owner": { data, authenticated: true, businesses: [data.business], user: owner }, "/api/auth/signout": { ok: true } });
     open("/dashboard");
 
-    fireEvent.click(await screen.findByRole("button", { name: "Sign out" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Your account" }));
+    expect(screen.getByText("ana@business.com")).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Master admin" })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Sign out" }));
     expect(await screen.findByRole("heading", { name: "Welcome back" })).toBeInTheDocument();
     expect(screen.queryByText("Live Business")).not.toBeInTheDocument();
   });

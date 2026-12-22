@@ -5,9 +5,10 @@ import type {
 } from "./types";
 import { paymentMethodErrors } from "./payments";
 
-export type LiveSession = {
-  user: { id: string; email: string; name: string };
-};
+/** `master`: runs the platform, so can open every business. */
+export type LiveUser = { id: string; email: string; name: string; master?: boolean };
+export type LiveSession = { user: LiveUser };
+export type OwnerWorkspace = { data: WorkspaceData; authenticated: boolean; user?: LiveUser; businesses: Business[] };
 
 async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   const headers = new Headers(init.headers);
@@ -31,16 +32,16 @@ export async function getPublicWorkspace(slug: string): Promise<WorkspaceData | 
   return result.data;
 }
 
-export async function getOwnerWorkspace(requestedBusinessId?: string, invitationToken?: string): Promise<{ data: WorkspaceData; authenticated: boolean; businesses: Business[] }> {
+export async function getOwnerWorkspace(requestedBusinessId?: string, invitationToken?: string): Promise<OwnerWorkspace> {
   const params = new URLSearchParams();
   if (requestedBusinessId) params.set("business", requestedBusinessId);
   if (invitationToken) params.set("invite", invitationToken);
   const query = params.toString();
-  return request<{ data: WorkspaceData; authenticated: boolean; businesses: Business[] }>(`/owner${query ? `?${query}` : ""}`);
+  return request<OwnerWorkspace>(`/owner${query ? `?${query}` : ""}`);
 }
 
 export async function getMasterWorkspace() {
-  return request<{ authenticated: boolean; master: boolean; businesses: Business[]; templates: BusinessTemplate[] }>("/master");
+  return request<{ authenticated: boolean; master: boolean; user?: LiveUser; businesses: Business[]; templates: BusinessTemplate[] }>("/master");
 }
 
 export async function saveBusiness(business: Business) {

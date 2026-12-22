@@ -1,5 +1,5 @@
 import { fireEvent, render, screen } from "@testing-library/react";
-import { MemoryRouter, Route, Routes } from "react-router-dom";
+import { Link, MemoryRouter, Route, Routes } from "react-router-dom";
 import { WorkspaceProvider } from "./WorkspaceContext";
 import { createDemoData } from "./demo";
 import OnboardingPage from "./pages/OnboardingPage";
@@ -11,7 +11,7 @@ function renderOnboarding() {
     <WorkspaceProvider>
       <Routes>
         <Route path="/onboarding" element={<OnboardingPage />} />
-        <Route path="/dashboard/*" element={<DashboardPage />} />
+        <Route path="/dashboard/*" element={<><DashboardPage /><Link to="/onboarding?demo=1">Create another</Link></>} />
       </Routes>
     </WorkspaceProvider>
   </MemoryRouter>);
@@ -34,7 +34,7 @@ describe("MerQato multi-business onboarding", () => {
     expect(await screen.findByRole("heading", { name: "Overview" })).toBeInTheDocument();
     expect(screen.getAllByText("First Resort").length).toBeGreaterThan(0);
 
-    fireEvent.click(screen.getByRole("link", { name: "+ New business" }));
+    fireEvent.click(screen.getByRole("link", { name: "Create another" }));
     fireEvent.change(await screen.findByPlaceholderText("e.g. The Island Escape"), { target: { value: "Second Cafe" } });
     fireEvent.change(screen.getByPlaceholderText("you@business.com"), { target: { value: "owner@multi.test" } });
     fireEvent.click(screen.getByRole("button", { name: /Cafés/ }));

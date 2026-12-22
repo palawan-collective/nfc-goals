@@ -16,6 +16,12 @@ export function compactPeso(value: number) {
   return `₱${Math.round(value)}`;
 }
 
+/** "Maya Villanueva" becomes "MV", for the circle next to a person. */
+export function initials(name: string) {
+  const words = name.trim().split(/\s+/);
+  return `${words[0]?.[0] ?? ""}${words.length > 1 ? words[words.length - 1][0] : ""}`.toUpperCase();
+}
+
 export function formatNumber(value: number) {
   return new Intl.NumberFormat("en-PH").format(value);
 }

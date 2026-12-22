@@ -113,22 +113,20 @@ async function publishedBusiness(db: D1Database, businessId: string) {
   return business;
 }
 
-async function ownerWorkspace(db: D1Database, request: Request, url: URL) {
+async function ownerWorkspace(db: D1Database, env: Env, request: Request, url: URL) {
   const user = await getUser(db, request);
   if (!user) return json({ data: emptyData(), authenticated: false, businesses: [] });
   const invitationToken = url.searchParams.get("invite") || "";
   if (invitationToken) await claimInvitation(db, user, invitationToken);
-  const memberships = await all(db, "SELECT * FROM business_members WHERE user_id = ? ORDER BY created_at", user.id);
-  if (!memberships.length) return json({ data: emptyData(), authenticated: true, businesses: [] });
-  const ids = memberships.map((member) => member.business_id);
-  const rows = await all(db, `SELECT * FROM businesses WHERE id IN (${placeholders(ids.length)})`, ...ids);
-  const businesses = rows.map(mapBusiness);
-  if (!businesses.length) return json({ data: emptyData(), authenticated: true, businesses: [] });
+  // The master admin runs every client's dashboard, others the ones they belong to.
+  const master = await isMaster(db, env, user);
+  const rows = master
+    ? await all(db, "SELECT * FROM businesses ORDER BY created_at")
+    : await all(db, "SELECT b.* FROM businesses b JOIN business_members m ON m.business_id = b.id WHERE m.user_id = ? ORDER BY m.created_at", user.id);
   const requested = url.searchParams.get("business") || "";
-  const selected = businesses.find((business) => business.id === requested) || businesses[0];
-  const row = await getBusiness(db, selected.id);
-  const data = await loadWorkspace(db, row!);
-  return json({ data, authenticated: true, businesses });
+  const selected = rows.find((row) => row.id === requested) || rows[0];
+  const data = selected ? await loadWorkspace(db, selected) : emptyData();
+  return json({ data, authenticated: true, user: { ...user, master }, businesses: rows.map(mapBusiness) });
 }
 
 async function createBusiness(db: D1Database, request: Request) {
@@ -164,12 +162,12 @@ async function createBusiness(db: D1Database, request: Request) {
 async function masterWorkspace(db: D1Database, env: Env, request: Request) {
   const user = await getUser(db, request);
   if (!user) return json({ authenticated: false, master: false, businesses: [], templates: [] });
-  if (!await isMaster(db, env, user)) return json({ authenticated: true, master: false, businesses: [], templates: [] });
+  if (!await isMaster(db, env, user)) return json({ authenticated: true, master: false, user, businesses: [], templates: [] });
   const [businessRows, templateRows] = await Promise.all([
     all(db, "SELECT * FROM businesses ORDER BY created_at DESC"),
     all(db, "SELECT * FROM templates ORDER BY name"),
   ]);
-  return json({ authenticated: true, master: true, businesses: businessRows.map(mapBusiness), templates: templateRows.map(mapTemplate) });
+  return json({ authenticated: true, master: true, user, businesses: businessRows.map(mapBusiness), templates: templateRows.map(mapTemplate) });
 }
 
 async function route(request: Request, env: Env): Promise<Response> {
@@ -218,7 +216,7 @@ async function route(request: Request, env: Env): Promise<Response> {
     const data = await loadPublicWorkspace(env.DB, env, decodeURIComponent(publicMatch[1]), request);
     return json({ data });
   }
-  if (path === "/api/owner" && method === "GET") return ownerWorkspace(env.DB, request, url);
+  if (path === "/api/owner" && method === "GET") return ownerWorkspace(env.DB, env, request, url);
   if (path === "/api/master" && method === "GET") return masterWorkspace(env.DB, env, request);
   if (path === "/api/businesses" && method === "POST") return createBusiness(env.DB, request);
 
@@ -264,8 +262,9 @@ async function route(request: Request, env: Env): Promise<Response> {
     const id = text(item.id) || uid();
     const existing = await first(env.DB, "SELECT business_id FROM menu_items WHERE id = ?", id);
     if (existing && existing.business_id !== businessId) throw new ApiError("This menu item belongs to another workspace.", 403);
-    const values = [id, businessId, text(item.category), text(item.name), text(item.description), Number(item.price || 0), text(item.imageUrl), bool(item.available) ? 1 : 0, bool(item.special) ? 1 : 0, Number(item.displayOrder || 0)];
-    await run(env.DB, `INSERT INTO menu_items (id, business_id, category, name, description, price, image_url, available, special, display_order) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET category=excluded.category, name=excluded.name, description=excluded.description, price=excluded.price, image_url=excluded.image_url, available=excluded.available, special=excluded.special, display_order=excluded.display_order`, ...values);
+    const cost = typeof item.cost === "number" && item.cost >= 0 ? item.cost : null;
+    const values = [id, businessId, text(item.category), text(item.name), text(item.description), Number(item.price || 0), cost, text(item.imageUrl), bool(item.available) ? 1 : 0, bool(item.special) ? 1 : 0, Number(item.displayOrder || 0)];
+    await run(env.DB, `INSERT INTO menu_items (id, business_id, category, name, description, price, cost, image_url, available, special, display_order) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET category=excluded.category, name=excluded.name, description=excluded.description, price=excluded.price, cost=excluded.cost, image_url=excluded.image_url, available=excluded.available, special=excluded.special, display_order=excluded.display_order`, ...values);
     return json({ item: mapMenu(await first(env.DB, "SELECT * FROM menu_items WHERE id = ?", id)) });
   }
 
@@ -283,15 +282,17 @@ async function route(request: Request, env: Env): Promise<Response> {
     if (ids.some((id: string) => !bool((byId.get(id) as Row).available))) throw new ApiError("One of the selected items is currently unavailable.");
     const items = requested.map((item: Row) => {
       const catalogueItem = byId.get(text(item.menuItemId)) as Row;
-      return { menuItemId: catalogueItem.id, name: catalogueItem.name, price: Number(catalogueItem.price), quantity: Number(item.quantity) };
+      return { menuItemId: catalogueItem.id, name: catalogueItem.name, category: catalogueItem.category, price: Number(catalogueItem.price), quantity: Number(item.quantity) };
     });
+    // The team's copy also has what each item cost. The guest's answer below does not.
+    const stored = items.map((item) => ({ ...item, cost: (byId.get(item.menuItemId) as Row).cost ?? undefined }));
     const total = items.reduce((sum, item) => sum + item.price * item.quantity, 0);
     const id = uid();
     const timestamp = now();
     const reference = `MQ-${Date.now().toString(36).toUpperCase()}-${crypto.randomUUID().slice(0, 4).toUpperCase()}`;
     const channel = input.channel === "nfc" ? "nfc" : "qr";
-    await run(env.DB, "INSERT INTO orders (id, business_id, reference, customer_name, customer_phone, items, total, payment_method, payment_status, order_status, category, channel, room_number, note, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)", id, businessId, reference, text(input.customerName).trim(), text(input.customerPhone).trim(), JSON.stringify(items), total, text(input.paymentMethod) || "Cash at counter", "pending", "pending", text(input.category) || null, channel, text(input.roomNumber).trim() || null, text(input.note).trim() || null, timestamp, timestamp);
-    return json({ order: mapOrder(await first(env.DB, "SELECT * FROM orders WHERE id = ?", id)) }, 201);
+    await run(env.DB, "INSERT INTO orders (id, business_id, reference, customer_name, customer_phone, items, total, payment_method, payment_status, order_status, category, channel, room_number, note, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)", id, businessId, reference, text(input.customerName).trim(), text(input.customerPhone).trim(), JSON.stringify(stored), total, text(input.paymentMethod) || "Cash at counter", "pending", "pending", text(input.category) || null, channel, text(input.roomNumber).trim() || null, text(input.note).trim() || null, timestamp, timestamp);
+    return json({ order: { ...mapOrder((await first(env.DB, "SELECT * FROM orders WHERE id = ?", id))!), items } }, 201);
   }
   if (path === "/api/charges" && method === "POST") {
     const user = await requireUser(env.DB, request);

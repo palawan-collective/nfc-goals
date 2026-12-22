@@ -9,12 +9,13 @@ import {
 import { toast } from "sonner";
 import { useWorkspace } from "../WorkspaceContext";
 import { BusinessMark } from "./Brand";
-import { ActivityChart, DataTable, DonutChart, MetricCard, ProgressList } from "./DashboardVisuals";
-import { InventoryPanel, RangeTabs, deltaText, deltaTone, revenueMix } from "./DashboardAnalytics";
+import { ActivityChart, DataTable, DonutChart, MetricCard, ProgressList, RevenueChart } from "./DashboardVisuals";
+import { CostHint, InventoryPanel, RangeTabs, deltaTone, grossProfitCard, revenueMix } from "./DashboardAnalytics";
 import {
-  CHART_COLORS, buildActivitySeries, buildRevenueSeries, compareSummary, getChannelMix, getOrderStatusMix,
-  getRoomInsights, getUpcomingBookings, isSampleWorkspace, resolveWindow,
+  CHART_COLORS, buildActivitySeries, buildRevenueSeries, compareSummary, formatDelta, getChannelMix, getOrderStatusMix,
+  getRoomInsights, getUpcomingBookings, resolveWindow,
 } from "../dashboardData";
+import { businessKeyLabel } from "../businessTime";
 import { isPaymentMethodVisible } from "../payments";
 import { GUEST_HOST, compactPeso, copyText, formatNumber, formatPeso, permanentGuestUrl, relativeTime, withDemo } from "../utils";
 
@@ -22,7 +23,6 @@ export function DashboardOverview() {
   const { data, mode } = useWorkspace();
   const business = data.business!;
   const demo = mode === "demo";
-  const sample = isSampleWorkspace(data);
   const link = (path: string) => withDemo(path, demo);
   const [days, setDays] = useState(30);
   const now = useMemo(() => new Date(), []);
@@ -56,22 +56,20 @@ export function DashboardOverview() {
   const cards: Array<Parameters<typeof MetricCard>[0]> = [
     {
       label: "Revenue", value: formatPeso(Math.round(summary.revenue)), icon: CircleDollarSign, tone: "teal",
-      delta: deltaText(comparison.delta.revenue), deltaTone: deltaTone(comparison.delta.revenue),
+      delta: formatDelta(comparison.delta.revenue), deltaTone: deltaTone(comparison.delta.revenue),
       kicker: `Last ${days} days`, note: `Compared with the previous ${days} days`,
-      footer: `${formatNumber(summary.orderCount - summary.cancelledOrders)} billable · avg ${formatPeso(Math.round(summary.averageOrder))}`,
+      footer: `${formatNumber(summary.orderCount - summary.cancelledOrders)} orders · avg ${formatPeso(Math.round(summary.averageOrder))}`,
       featured: true,
       visual: { kind: "area", values: revenueSeries.map((point) => point.revenue), color: "#e8c77a", label: `Daily revenue trend over the last ${days} days` },
     },
     {
-      label: "Gross profit", value: formatPeso(Math.round(summary.profit)), icon: BarChart3, tone: "amber",
-      delta: deltaText(comparison.delta.profit), deltaTone: deltaTone(comparison.delta.profit),
+      label: "Gross profit", icon: BarChart3, tone: "amber", ...grossProfitCard(comparison),
       kicker: `Last ${days} days`, note: `Compared with the previous ${days} days`,
-      footer: summary.cost > 0 ? `${formatPeso(Math.round(summary.cost))} item cost` : "No item costs recorded yet",
       visual: summary.cost > 0 ? { kind: "ring", percent: summary.margin, color: CHART_COLORS.gold, valueLabel: `${summary.margin.toFixed(1)}%`, caption: "gross margin", label: `Gross margin ${summary.margin.toFixed(1)}%` } : undefined,
     },
     {
       label: "Collected", value: formatPeso(Math.round(summary.collected)), icon: WalletCards, tone: "blue",
-      delta: deltaText(comparison.delta.collected), deltaTone: deltaTone(comparison.delta.collected),
+      delta: formatDelta(comparison.delta.collected), deltaTone: deltaTone(comparison.delta.collected),
       kicker: `Last ${days} days`, note: `Compared with the previous ${days} days`,
       footer: `${summary.pendingVerification} payments to verify`,
       visual: { kind: "stack", label: `${formatPeso(Math.round(summary.collected))} collected and ${formatPeso(Math.round(summary.outstanding))} outstanding of ${formatPeso(Math.round(trackedPayments))} tracked`, segments: [
@@ -81,9 +79,9 @@ export function DashboardOverview() {
     },
     {
       label: "Orders", value: formatNumber(summary.orderCount), icon: ReceiptText, tone: "violet",
-      delta: deltaText(comparison.delta.orders), deltaTone: deltaTone(comparison.delta.orders),
+      delta: formatDelta(comparison.delta.orders), deltaTone: deltaTone(comparison.delta.orders),
       kicker: `Last ${days} days`, note: `Compared with the previous ${days} days`,
-      footer: `${summary.uniqueGuests} guests · ${summary.scanCount} scans`,
+      footer: `${summary.cancelledOrders} cancelled · ${summary.uniqueGuests} guests`,
       visual: { kind: "bars", values: revenueSeries.map((point) => point.orders), color: CHART_COLORS.teal, label: `Daily orders over the last ${days} days; busiest day ${busiestOrderDay} orders` },
     },
   ];
@@ -102,28 +100,27 @@ export function DashboardOverview() {
   return <div className="mq-overview mq-modern-overview">
     <div className="mq-modern-overview__intro" style={{ backgroundImage: `linear-gradient(112deg, rgba(7,42,45,.96) 0%, rgba(12,66,66,.92) 52%, rgba(38,112,104,.82) 100%), url(${business.heroImageUrl})` }}>
       <div>
-        <p className="mq-eyebrow">{business.name.toUpperCase()} · OWNER WORKSPACE</p>
+        <p className="mq-eyebrow">{business.name.toUpperCase()}</p>
         <h2>Your business, at a glance.</h2>
-        <p>Revenue, stays, stock and guest activity — every figure is calculated from the same workspace records and updates as you work.</p>
+        <p>Sales, stays, stock and guests. Everything here is counted from your own orders and bookings.</p>
       </div>
       <div className="mq-modern-overview__intro-side">
-        <span className={demo ? "mq-modern-sample" : "mq-modern-live"}><i />{sample ? "Sample workspace" : demo ? "Saved in this browser" : "Live workspace"}</span>
-        <small>{window.days} days · Palawan time (UTC+8)</small>
+        <small>{businessKeyLabel(window.startKey)} – {businessKeyLabel(window.endKey)} · Palawan time</small>
       </div>
     </div>
 
     <div className="mq-overview-toolbar">
       <RangeTabs days={days} onChange={setDays} label="Overview reporting period" />
-      <p>Comparing {window.startKey} → {window.endKey} with the previous {days} days{sample ? " · transactions, costs, rooms and stock are sample data" : ""}.</p>
+      <p>The arrows compare these {days} days with the {days} days before.</p>
     </div>
 
     <div className="mq-modern-metric-grid">{cards.map((card) => <MetricCard key={card.label} {...card} />)}</div>
 
     <div className="mq-modern-overview__grid">
       <section className="mq-panel mq-modern-panel mq-modern-activity">
-        <header><div><p className="mq-eyebrow">SALES</p><h2>Revenue &amp; gross profit</h2><p>Daily sales and gross profit for the last {days} days.</p></div><Link to={link("/dashboard/reports")}>Full reports <ChevronRight /></Link></header>
-        <div className="mq-modern-chart__legend" style={{ marginLeft: 0 }}><span><i style={{ background: CHART_COLORS.teal }} />Revenue</span><span><i style={{ background: CHART_COLORS.gold }} />Gross profit</span></div>
-        <RevenueSparkBars series={revenueSeries} />
+        <header><div><p className="mq-eyebrow">SALES</p><h2>Revenue &amp; gross profit</h2><p>What you sold, and what was left after the cost of it.</p></div><Link to={link("/dashboard/reports")}>Full reports <ChevronRight /></Link></header>
+        <RevenueChart key={days} series={revenueSeries} />
+        {summary.uncosted > 0 && <CostHint />}
       </section>
       <section className="mq-panel mq-modern-panel">
         <header><div><p className="mq-eyebrow">MIX</p><h2>Revenue by category</h2><p>What guests spent on in this period.</p></div><Link to={link("/dashboard/reports")}>Breakdown <ChevronRight /></Link></header>
@@ -134,7 +131,7 @@ export function DashboardOverview() {
     <div className="mq-modern-overview__grid">
       <section className="mq-panel mq-modern-panel">
         <header><div><p className="mq-eyebrow">DISCOVERY</p><h2>Scans &amp; orders</h2><p>{formatNumber(summary.scanCount)} scans and {formatNumber(summary.guestOrders)} orders placed from the guest page.</p></div></header>
-        <ActivityChart series={activitySeries} demo={sample} />
+        <ActivityChart series={activitySeries} />
       </section>
       <section className="mq-panel mq-modern-panel">
         <header><div><p className="mq-eyebrow">ARRIVALS</p><h2>Channel mix</h2><p>How guests found your digital hub.</p></div></header>
@@ -181,17 +178,6 @@ export function DashboardOverview() {
       {promotion ? <Link to={link("/dashboard/promotions")} className="mq-overview-promotion mq-modern-promotion" style={{ backgroundImage: `linear-gradient(0deg, rgba(6,34,36,.9), rgba(6,34,36,.14)), url(${promotion.imageUrl})` }}><div><small>ACTIVE PROMOTION</small><h3>{promotion.title}</h3><p>{promotion.description}</p><span>Update offer <ArrowRight /></span></div></Link> : <section className="mq-panel mq-modern-panel mq-modern-checklist"><header><div><p className="mq-eyebrow">SETUP</p><h2>Finish your workspace</h2></div></header>{health.map((item) => <Link key={item.label} to={link(item.to)}><span className={item.done ? "is-done" : ""}>{item.done ? <Check /> : <ChevronRight />}</span>{item.label}</Link>)}</section>}
     </div>
     <section className="mq-panel mq-modern-panel mq-modern-health-strip"><div><Store /><span><b>Your digital hub is {business.published ? "live" : "still a draft"}</b><small>{business.published ? "Guests can browse without an account." : "Publish when you’re ready to share your link."}</small></span></div><Link to={link(`/g/${business.slug}`)} target="_blank">Open guest page <ArrowUpRight /></Link></section>
-  </div>;
-}
-
-/** Lightweight grouped bars for the overview without the full report axis. */
-function RevenueSparkBars({ series }: { series: Array<{ key: string; label?: string; revenue: number; profit: number }> }) {
-  const max = Math.max(1, ...series.flatMap((point) => [point.revenue, Math.max(0, point.profit)]));
-  const total = series.reduce((sum, point) => sum + point.revenue, 0);
-  return <div className="mq-overview-bars" role="img" aria-label="Daily revenue and gross profit bars for the overview period">
-    <div className="mq-overview-bars__plot">{series.map((point) => <div key={point.key} title={`${point.key}: ${formatPeso(point.revenue)} revenue, ${formatPeso(point.profit)} profit`}><span style={{ height: `${(point.revenue / max) * 100}%` }} /><i style={{ height: `${(Math.max(0, point.profit) / max) * 100}%` }} /></div>)}</div>
-    <div className="mq-overview-bars__footer"><span>{series[0]?.label}</span><span>{series[series.length - 1]?.label}</span></div>
-    {total === 0 && <p className="mq-overview-bars__empty">No sales recorded in this period yet.</p>}
   </div>;
 }
 

@@ -27,10 +27,11 @@ type WorkspaceContextValue = {
   state: LoadState;
   error: string;
   authenticated: boolean;
+  /** The person signed in to the dashboard. Nobody is, in the demo. */
+  user: live.LiveUser | null;
   startDemo: () => void;
   startLive: () => void;
   refresh: () => Promise<void>;
-  signIn: (email: string, password: string) => Promise<void>;
   signOut: () => Promise<void>;
   updateBusiness: (patch: Partial<Business>) => Promise<void>;
   saveMenuItem: (item: MenuItem) => Promise<void>;
@@ -130,6 +131,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   const [state, setState] = useState<LoadState>(mode === "demo" ? "ready" : "loading");
   const [error, setError] = useState("");
   const [authenticated, setAuthenticated] = useState(mode === "demo");
+  const [user, setUser] = useState<live.LiveUser | null>(null);
   const requestRef = useRef(0);
   const demoWorkspacesRef = useRef<Record<string, WorkspaceData>>(otherDemos);
   const ownerArea = location.pathname.startsWith("/dashboard");
@@ -148,6 +150,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
         const result = await live.getOwnerWorkspace(requestedBusinessId, invitationToken);
         if (request !== requestRef.current) return;
         setAuthenticated(result.authenticated);
+        setUser(result.user ?? null);
         setOwnerBusinesses(result.businesses);
         setData(result.data);
         setState(!result.authenticated ? "unauthenticated" : result.data.business ? "ready" : "onboarding");
@@ -177,6 +180,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     setData(demoRequested ? readDemo() : emptyWorkspaceData());
     setOwnerBusinesses(demoRequested ? Object.values(readOtherDemos()).map((item) => item.business!) : []);
     setAuthenticated(demoRequested);
+    setUser(null);
     setState(demoRequested ? "ready" : "loading");
   }
 
@@ -244,15 +248,11 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     navigate({ pathname: location.pathname, search: params.toString() }, { replace: true });
   }, [location.pathname, location.search, navigate]);
 
-  const signIn = useCallback(async (email: string, password: string) => {
-    await live.signIn(email, password);
-    await loadLive();
-  }, [loadLive]);
-
   const signOut = useCallback(async () => {
     if (BUILD_OPEN_ACCESS) return;
     await live.signOut();
     setAuthenticated(false);
+    setUser(null);
     setOwnerBusinesses([]);
     setData(emptyWorkspaceData());
     setState("unauthenticated");
@@ -567,11 +567,11 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
 
   const pageState = mode === "live" && target !== loadedTarget ? "loading" : state;
   const value = useMemo<WorkspaceContextValue>(() => ({
-    mode, data, ownerBusinesses, state: pageState, error, authenticated, startDemo, startLive, refresh, signIn, signOut,
+    mode, data, ownerBusinesses, state: pageState, error, authenticated, user, startDemo, startLive, refresh, signOut,
     updateBusiness, saveMenuItem, createOrder, updateOrderStatus, requestPaymentVerification, markOrderPaid, refundOrder, recordCharge, createBooking,
     updateBookingStatus, submitFeedback, updateFeedbackStatus, recordScan, savePromotion, saveTag, inviteStaff,
     updateLoyaltyStamps, saveInventoryItem, saveRoomType, createBusiness, selectBusiness,
-  }), [mode, data, ownerBusinesses, pageState, error, authenticated, startDemo, startLive, refresh, signIn, signOut, updateBusiness, saveMenuItem, createOrder, updateOrderStatus, requestPaymentVerification, markOrderPaid, refundOrder, recordCharge, createBooking, updateBookingStatus, submitFeedback, updateFeedbackStatus, recordScan, savePromotion, saveTag, inviteStaff, updateLoyaltyStamps, saveInventoryItem, saveRoomType, createBusiness, selectBusiness]);
+  }), [mode, data, ownerBusinesses, pageState, error, authenticated, user, startDemo, startLive, refresh, signOut, updateBusiness, saveMenuItem, createOrder, updateOrderStatus, requestPaymentVerification, markOrderPaid, refundOrder, recordCharge, createBooking, updateBookingStatus, submitFeedback, updateFeedbackStatus, recordScan, savePromotion, saveTag, inviteStaff, updateLoyaltyStamps, saveInventoryItem, saveRoomType, createBusiness, selectBusiness]);
 
   return <WorkspaceContext.Provider value={value}>{children}</WorkspaceContext.Provider>;
 }

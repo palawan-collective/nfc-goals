@@ -1,6 +1,6 @@
 import type { BusinessTemplate, WorkspaceData } from "./types";
 import { cayoCocoGoogle } from "./cayoCoco";
-import { buildSampleLedger, sampleTagScanCounts } from "./sampleLedger";
+import { buildSampleLedger, sampleProductById, sampleTagScanCounts } from "./sampleLedger";
 
 export const demoBusinessId = "10000000-0000-4000-8000-000000000001";
 
@@ -162,7 +162,7 @@ export function createDemoData(now: Date = new Date()): WorkspaceData {
       createdAt: "2026-11-01T08:00:00.000Z",
       updatedAt: "2026-12-20T08:00:00.000Z",
     },
-    menu: [
+    menu: ([
       {
         id: "menu-1",
         businessId: demoBusinessId,
@@ -272,7 +272,7 @@ export function createDemoData(now: Date = new Date()): WorkspaceData {
         special: false,
         displayOrder: 9,
       },
-    ],
+    ] as WorkspaceData["menu"]).map((item) => ({ ...item, cost: sampleProductById(item.id)?.cost })),
     orders: ledger.orders,
     bookings: ledger.bookings,
     feedback: ledger.feedback,

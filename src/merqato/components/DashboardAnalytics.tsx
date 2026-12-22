@@ -1,13 +1,16 @@
 import { useMemo, useState } from "react";
 import { ArrowDownToLine, Boxes, CalendarRange, PackageCheck, TrendingDown, TrendingUp, Users } from "lucide-react";
+import { Link } from "react-router-dom";
 import { toast } from "sonner";
 import type { WorkspaceData } from "../types";
 import {
   type AnalyticsWindow, type MixItem, type ProductRanking, CHART_COLORS, buildActivitySeries, buildRevenueSeries,
   formatDelta, getCategoryPerformance, getChannelMix, getChannelOrderMix, getGuestInsights, getHourlyPattern, getInventoryInsights,
-  getMonthlyTrend, getPaymentMix, getProductInsights, getRoomInsights, getWeekdayPattern, isSampleWorkspace, rankProducts, toCsv, toTransaction,
+  getMonthlyTrend, getPaymentMix, getProductInsights, getRoomInsights, getWeekdayPattern, profitUnknown, rankProducts, toCsv, toTransaction,
+  type ComparedSummary,
 } from "../dashboardData";
-import { compactPeso, downloadFile, formatNumber, formatPeso, relativeTime } from "../utils";
+import { useWorkspace } from "../WorkspaceContext";
+import { compactPeso, downloadFile, formatNumber, formatPeso, relativeTime, withDemo } from "../utils";
 import { ActivityChart, ColumnChart, DataTable, DonutChart, RevenueChart } from "./DashboardVisuals";
 
 export const RANGE_OPTIONS = [
@@ -27,10 +30,6 @@ export function exportCsv(filename: string, rows: Array<Array<string | number | 
   toast.success(label);
 }
 
-export function deltaText(delta: number | null) {
-  return formatDelta(delta);
-}
-
 export function deltaTone(delta: number | null): "up" | "down" | "flat" {
   if (delta === null || !Number.isFinite(delta) || Math.abs(delta) < 0.05) return "flat";
   return delta > 0 ? "up" : "down";
@@ -40,14 +39,39 @@ export function revenueMix(data: WorkspaceData, window: AnalyticsWindow): MixIte
   return getCategoryPerformance(data, window).map((entry) => ({ label: entry.label, value: entry.revenue, color: entry.color }));
 }
 
+/** The gross profit card. Without a single cost there is nothing to show yet: revenue is not profit. */
+export function grossProfitCard({ current, delta }: ComparedSummary) {
+  if (profitUnknown(current)) return { value: "—", footer: "Enter what your items cost" };
+  return {
+    value: formatPeso(Math.round(current.profit)), delta: formatDelta(delta.profit), deltaTone: deltaTone(delta.profit),
+    footer: current.uncosted > 0 ? `${formatPeso(Math.round(current.uncosted))} of sales left out: no cost yet` : `${formatPeso(Math.round(current.cost))} cost of what you sold`,
+  };
+}
+
+/** Under a chart or table with sales nobody entered a cost for. */
+export function CostHint() {
+  const { mode } = useWorkspace();
+  return <p className="mq-cost-hint">Gross profit leaves out sales with no cost. <Link to={withDemo("/dashboard/menu", mode === "demo")}>Enter what your items cost</Link></p>;
+}
+
+function ProfitCell({ sales }: { sales: { revenue: number; uncosted: number; profit: number; margin: number } }) {
+  if (profitUnknown(sales)) return <span className="mq-profit-cell"><b>—</b><small>no cost entered</small></span>;
+  return <span className="mq-profit-cell"><b>{formatPeso(sales.profit)}</b><small>{sales.margin.toFixed(1)}% margin</small></span>;
+}
+
+/** "₱240 profit", or why there is none, for the small print under an order's total. */
+export function profitNote(order: { total: number; uncosted: number; profit: number }) {
+  return profitUnknown({ revenue: order.total, uncosted: order.uncosted }) ? "no cost entered" : `${formatPeso(Math.round(order.profit))} profit`;
+}
+
 /** Revenue and profit panel used on Reports. */
 export function RevenuePanel({ data, window, now }: { data: WorkspaceData; window: AnalyticsWindow; now: Date }) {
   const series = useMemo(() => buildRevenueSeries(data, window.days, now), [data, window.days, now]);
-  const totalOrders = series.reduce((sum, point) => sum + point.orders, 0);
   const best = [...series].sort((a, b) => b.revenue - a.revenue)[0];
   return <section className="mq-panel mq-modern-panel">
-    <header><div><p className="mq-eyebrow">SALES</p><h2>Revenue &amp; gross profit</h2><p>Daily sales and gross profit for the last {window.days} days · {formatNumber(totalOrders)} billable orders{best && best.revenue > 0 ? ` · best day ${best.label} (${formatPeso(best.revenue)})` : ""}.</p></div><button type="button" className="mq-mini-export" onClick={() => exportCsv(`${data.business!.slug}-revenue-${window.days}d.csv`, [["Date", "Revenue", "Cost", "Gross profit", "Orders", "Room nights"], ...series.map((point) => [point.key, point.revenue, point.cost, point.profit, point.orders, point.roomNights])])}><ArrowDownToLine /> CSV</button></header>
-    <RevenueChart series={series} />
+    <header><div><p className="mq-eyebrow">SALES</p><h2>Revenue &amp; gross profit</h2><p>What you sold, and what was left after the cost of it.{best && best.revenue > 0 ? ` Best day: ${best.label}, ${formatPeso(best.revenue)}.` : ""}</p></div><button type="button" className="mq-mini-export" onClick={() => exportCsv(`${data.business!.slug}-revenue-${window.days}d.csv`, [["Date", "Revenue", "Cost", "No cost entered", "Gross profit", "Orders", "Room nights"], ...series.map((point) => [point.key, point.revenue, point.cost, point.uncosted, point.profit, point.orders, point.roomNights])])}><ArrowDownToLine /> CSV</button></header>
+    <RevenueChart key={window.days} series={series} />
+    {series.some((point) => point.uncosted > 0) && <CostHint />}
   </section>;
 }
 
@@ -61,7 +85,7 @@ export function CategoryPanel({ data, window }: { data: WorkspaceData; window: A
       { key: "category", header: "Category", render: (entry) => <span className="mq-cat-label"><i style={{ background: entry.color }} /><b>{entry.label}</b></span> },
       { key: "orders", header: "Orders", render: (entry) => formatNumber(entry.orders) },
       { key: "revenue", header: "Revenue", render: (entry) => <b>{formatPeso(entry.revenue)}</b> },
-      { key: "profit", header: "Gross profit", render: (entry) => <span className="mq-profit-cell"><b>{formatPeso(entry.profit)}</b><small>{entry.margin.toFixed(1)}% margin</small></span> },
+      { key: "profit", header: "Gross profit", render: (entry) => <ProfitCell sales={entry} /> },
       { key: "share", header: "Share", render: (entry) => <span className="mq-share-cell"><span><i style={{ width: `${Math.min(100, entry.share)}%`, background: entry.color }} /></span><small>{entry.share.toFixed(1)}%</small></span> },
     ]} rows={categories} getRowKey={(entry) => entry.label} empty={<div className="mq-modern-empty"><Boxes /><p>No sales in this period</p><span>Recorded orders will be grouped by category here.</span></div>} />
   </section>;
@@ -80,8 +104,8 @@ export function ProductPanel({ data, window }: { data: WorkspaceData; window: An
       { key: "item", header: "Item", render: (product) => <span className="mq-modern-table__stack"><b>{product.name}</b><small>{product.category} · {formatNumber(product.orders)} orders</small></span> },
       { key: "qty", header: "Qty", render: (product) => formatNumber(product.quantity) },
       { key: "revenue", header: "Revenue", render: (product) => <b>{formatPeso(product.revenue)}</b> },
-      { key: "cost", header: "Cost", render: (product) => formatPeso(product.cost) },
-      { key: "profit", header: "Gross profit", render: (product) => <span className="mq-profit-cell"><b>{formatPeso(product.profit)}</b><small>{product.margin.toFixed(1)}% margin</small></span> },
+      { key: "cost", header: "Cost", render: (product) => profitUnknown(product) ? "—" : formatPeso(product.cost) },
+      { key: "profit", header: "Gross profit", render: (product) => <ProfitCell sales={product} /> },
     ]} rows={rows.length ? rows : all.slice(0, 8)} getRowKey={(product) => product.key} empty={<div className="mq-modern-empty"><TrendingDown /><p>No item sales yet</p><span>Items appear once an order includes them.</span></div>} />
   </section>;
 }
@@ -100,7 +124,7 @@ export function RoomPanel({ data, window, now, compact = false }: { data: Worksp
       <div><small>Period occupancy</small><b>{insights.occupancy.toFixed(1)}%</b><span>{formatNumber(insights.nightsSold)} room nights</span></div>
       <div><small>ADR</small><b>{formatPeso(Math.round(insights.adr))}</b><span>Average daily rate</span></div>
       <div><small>RevPAR</small><b>{formatPeso(Math.round(insights.revPar))}</b><span>Per available room</span></div>
-      <div><small>Room revenue</small><b>{formatPeso(insights.revenue)}</b><span>{formatPeso(insights.profit)} gross profit</span></div>
+      <div><small>Room revenue</small><b>{formatPeso(insights.revenue)}</b><span>{profitUnknown(insights) ? "No nightly cost entered" : `${formatPeso(insights.profit)} gross profit`}</span></div>
     </div>
     {!compact && <DataTable columns={[
       { key: "room", header: "Room type", render: (room) => <span className="mq-modern-table__stack"><b>{room.name}</b><small>{room.units} {room.units === 1 ? "unit" : "units"} · {room.nightlyRate > 0 ? `${formatPeso(room.nightlyRate)}/night` : "rate not set"}</small></span> },
@@ -211,7 +235,7 @@ export function RecentOrdersTable({ data, window, limit = 8 }: { data: Workspace
   return <DataTable columns={[
     { key: "order", header: "Order", render: (order) => <span className="mq-modern-table__stack"><b>{order.reference}</b><small>{order.customerName}</small></span> },
     { key: "category", header: "Category", render: (order) => <span className="mq-modern-table__stack"><b>{order.category}</b><small>{order.items.map((item) => `${item.quantity}× ${item.name}`).join(", ").slice(0, 46)}{order.items.map((item) => `${item.quantity}× ${item.name}`).join(", ").length > 46 ? "…" : ""}</small></span> },
-    { key: "total", header: "Total", render: (order) => <span className="mq-profit-cell"><b>{formatPeso(order.total)}</b><small>{formatPeso(order.profit)} profit</small></span> },
+    { key: "total", header: "Total", render: (order) => <span className="mq-profit-cell"><b>{formatPeso(order.total)}</b><small>{profitNote(order)}</small></span> },
     { key: "payment", header: "Payment", render: (order) => <span className="mq-modern-table__stack"><b>{order.paymentMethod}</b><small>{order.paymentStatus.replace(/_/g, " ")}</small></span> },
     { key: "when", header: "When", render: (order) => <time>{relativeTime(order.createdAt)}</time> },
   ]} rows={rows} getRowKey={(order) => order.id} empty={<div className="mq-modern-empty"><TrendingUp /><p>No orders in this period</p><span>Try a longer date range or record a front-desk charge.</span></div>} />;
@@ -222,7 +246,7 @@ export function ActivityPanel({ data, window, now }: { data: WorkspaceData; wind
   const series = useMemo(() => buildActivitySeries(data, window.days, now), [data, window.days, now]);
   const channelMix = useMemo(() => getChannelMix(data, window), [data, window]);
   return <div className="mq-modern-report-grid">
-    <section className="mq-panel mq-modern-panel"><header><div><p className="mq-eyebrow">DISCOVERY</p><h2>Scans &amp; orders</h2><p>Scans and orders for the last {window.days} days.</p></div></header><ActivityChart series={series} demo={isSampleWorkspace(data)} /></section>
+    <section className="mq-panel mq-modern-panel"><header><div><p className="mq-eyebrow">DISCOVERY</p><h2>Scans &amp; orders</h2><p>Scans and orders for the last {window.days} days.</p></div></header><ActivityChart series={series} /></section>
     <section className="mq-panel mq-modern-panel"><header><div><p className="mq-eyebrow">ARRIVALS</p><h2>How guests arrive</h2><p>QR codes versus NFC taps in this period.</p></div></header><DonutChart items={channelMix} label="Scans" /></section>
   </div>;
 }

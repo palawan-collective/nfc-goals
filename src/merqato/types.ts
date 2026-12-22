@@ -58,6 +58,8 @@ export type MenuItem = {
   name: string;
   description: string;
   price: number;
+  /** What it costs the business. Only the team sees it. Missing until someone enters it. */
+  cost?: number;
   imageUrl: string;
   available: boolean;
   special: boolean;
@@ -69,7 +71,7 @@ export type OrderItem = {
   name: string;
   price: number;
   quantity: number;
-  /** Estimated unit cost used for margin reporting. Optional for older or live records. */
+  /** What one cost the business. Missing when nobody had entered it. */
   cost?: number;
   /** Revenue group such as "Stays", "Breakfast extras" or "Bar & drinks". */
   category?: string;

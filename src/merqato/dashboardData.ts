@@ -131,8 +131,9 @@ export type LedgerTransaction = {
   customerPhone: string;
   items: OrderItem[];
   total: number;
-  /** 0 means no unit costs are recorded, so profit is unknown rather than 100%. */
   cost: number;
+  /** Value of the lines nobody entered a cost for. */
+  uncosted: number;
   profit: number;
   category: string;
   paymentMethod: string;
@@ -148,11 +149,31 @@ export type LedgerTransaction = {
   isStay: boolean;
 };
 
-/** Unit cost, or 0 when none is recorded. Seeded items are matched by id, because other businesses sell "Pancakes" too. */
+type Sales = { revenue: number; cost: number; uncosted: number };
+
+/** Gross profit counts only sales with a known cost. The rest would look like pure profit. */
+function withProfit<T extends Sales>(sales: T) {
+  const known = sales.revenue - sales.uncosted;
+  const profit = known - sales.cost;
+  return { ...sales, profit, margin: known > 0 ? (profit / known) * 100 : 0 };
+}
+
+/** True when none of these sales has a cost, so there is no gross profit to show. */
+export function profitUnknown({ revenue, uncosted }: Pick<Sales, "revenue" | "uncosted">) {
+  return uncosted > 0 && uncosted >= revenue;
+}
+
+/** Unit cost, if someone entered one. Seeded items are matched by id, because other businesses sell "Pancakes" too. */
 function itemCost(item: OrderItem) {
   if (typeof item.cost === "number" && Number.isFinite(item.cost)) return item.cost;
   const seeded = sampleProductById(item.menuItemId);
-  return seeded && seeded.price === item.price ? seeded.cost : 0;
+  return seeded && seeded.price === item.price ? seeded.cost : undefined;
+}
+
+/** What a line of an order adds to the cost, or to the sales without one. */
+function lineCost(item: OrderItem): Pick<Sales, "cost" | "uncosted"> {
+  const cost = itemCost(item);
+  return cost === undefined ? { cost: 0, uncosted: item.price * item.quantity } : { cost: cost * item.quantity, uncosted: 0 };
 }
 
 function itemCategory(item: OrderItem): string | undefined {
@@ -179,7 +200,9 @@ function orderCategory(order: Order, items: OrderItem[]): string {
 }
 
 export function toTransaction(order: Order): LedgerTransaction {
-  const cost = order.items.reduce((sum, item) => sum + itemCost(item) * item.quantity, 0);
+  const lines = order.items.map(lineCost);
+  const cost = lines.reduce((sum, line) => sum + line.cost, 0);
+  const uncosted = lines.reduce((sum, line) => sum + line.uncosted, 0);
   const total = Number.isFinite(order.total) ? order.total : order.items.reduce((sum, item) => sum + item.price * item.quantity, 0);
   const category = orderCategory(order, order.items);
   return {
@@ -192,7 +215,8 @@ export function toTransaction(order: Order): LedgerTransaction {
     items: order.items,
     total,
     cost,
-    profit: total - cost,
+    uncosted,
+    profit: withProfit({ revenue: total, cost, uncosted }).profit,
     category,
     paymentMethod: order.paymentMethod,
     paymentStatus: order.paymentStatus,
@@ -221,6 +245,7 @@ export function buildLedger(data: WorkspaceData): LedgerTransaction[] {
 export type PeriodSummary = {
   revenue: number;
   cost: number;
+  uncosted: number;
   profit: number;
   margin: number;
   collected: number;
@@ -267,7 +292,7 @@ function firstOrderByGuest(orders: Order[]) {
 
 function emptySummary(): PeriodSummary {
   return {
-    revenue: 0, cost: 0, profit: 0, margin: 0, collected: 0, outstanding: 0, refunds: 0, averageOrder: 0,
+    revenue: 0, cost: 0, uncosted: 0, profit: 0, margin: 0, collected: 0, outstanding: 0, refunds: 0, averageOrder: 0,
     orderCount: 0, guestOrders: 0, completedOrders: 0, cancelledOrders: 0, cancellationRate: 0, paidOrders: 0, pendingVerification: 0,
     bookingCount: 0, bookingGuests: 0, scanCount: 0, feedbackCount: 0, averageRating: 0,
     uniqueGuests: 0, returningGuests: 0, newGuests: 0, repeatRate: 0,
@@ -292,6 +317,7 @@ export function getPeriodSummary(data: WorkspaceData, window: TimeWindow): Perio
     const transaction = toTransaction(order);
     summary.revenue += transaction.total;
     summary.cost += transaction.cost;
+    summary.uncosted += transaction.uncosted;
     if (order.paymentStatus === "paid") {
       summary.collected += transaction.total;
       summary.paidOrders += 1;
@@ -301,8 +327,7 @@ export function getPeriodSummary(data: WorkspaceData, window: TimeWindow): Perio
     }
   }
 
-  summary.profit = summary.revenue - summary.cost;
-  summary.margin = summary.revenue > 0 ? (summary.profit / summary.revenue) * 100 : 0;
+  Object.assign(summary, withProfit(summary));
   const billableOrders = summary.orderCount - summary.cancelledOrders;
   summary.averageOrder = billableOrders > 0 ? summary.revenue / billableOrders : 0;
   summary.cancellationRate = summary.orderCount > 0 ? (summary.cancelledOrders / summary.orderCount) * 100 : 0;
@@ -426,7 +451,9 @@ export type RevenuePoint = {
   label: string;
   revenue: number;
   cost: number;
+  uncosted: number;
   profit: number;
+  margin: number;
   orders: number;
   roomNights: number;
 };
@@ -438,7 +465,7 @@ export function buildRevenueSeries(data: WorkspaceData, days: number, now: Date 
   for (let index = 0; index < window.days; index += 1) {
     const day = addDays(new Date(window.startMs), index);
     const key = businessDayKey(day);
-    buckets.set(key, { key, label: businessKeyLabel(key), revenue: 0, cost: 0, profit: 0, orders: 0, roomNights: 0 });
+    buckets.set(key, { key, label: businessKeyLabel(key), revenue: 0, cost: 0, uncosted: 0, profit: 0, margin: 0, orders: 0, roomNights: 0 });
   }
   for (const order of data.orders) {
     if (order.orderStatus === "cancelled") continue;
@@ -448,10 +475,30 @@ export function buildRevenueSeries(data: WorkspaceData, days: number, now: Date 
     const transaction = toTransaction(order);
     bucket.revenue += transaction.total;
     bucket.cost += transaction.cost;
+    bucket.uncosted += transaction.uncosted;
     bucket.orders += 1;
     if (transaction.isStay) bucket.roomNights += order.items.filter((item) => itemCategory(item) === "Stays").reduce((sum, item) => sum + item.quantity, 0);
   }
-  return Array.from(buckets.values()).map((bucket) => ({ ...bucket, profit: bucket.revenue - bucket.cost }));
+  return Array.from(buckets.values()).map(withProfit);
+}
+
+/** Adds days up to one longer period, keyed by its last day. */
+export function sumSales(days: RevenuePoint[], label: string): RevenuePoint {
+  const sum = (key: "revenue" | "cost" | "uncosted" | "orders" | "roomNights") => days.reduce((total, day) => total + day[key], 0);
+  return withProfit({
+    key: days[days.length - 1].key, label,
+    revenue: sum("revenue"), cost: sum("cost"), uncosted: sum("uncosted"), orders: sum("orders"), roomNights: sum("roomNights"),
+  });
+}
+
+/** Whole weeks, counted back from the latest day. */
+export function weeklySales(days: RevenuePoint[]): RevenuePoint[] {
+  const weeks: RevenuePoint[] = [];
+  for (let end = days.length; end > 0; end -= 7) {
+    const week = days.slice(Math.max(0, end - 7), end);
+    weeks.unshift(sumSales(week, `${week[0].label} – ${week[week.length - 1].label}`));
+  }
+  return weeks;
 }
 
 export function getChannelMix(data: WorkspaceData, window?: TimeWindow): MixItem[] {
@@ -512,6 +559,7 @@ export type CategoryPerformance = {
   label: string;
   revenue: number;
   cost: number;
+  uncosted: number;
   profit: number;
   margin: number;
   orders: number;
@@ -525,19 +573,18 @@ export function getCategoryPerformance(data: WorkspaceData, window: TimeWindow):
     if (order.orderStatus === "cancelled" || !inWindow(order.createdAt, window)) continue;
     const transaction = toTransaction(order);
     const entry = totals.get(transaction.category) ?? {
-      label: transaction.category, revenue: 0, cost: 0, profit: 0, margin: 0, orders: 0, share: 0, color: categoryColor(transaction.category),
+      label: transaction.category, revenue: 0, cost: 0, uncosted: 0, profit: 0, margin: 0, orders: 0, share: 0, color: categoryColor(transaction.category),
     };
     entry.revenue += transaction.total;
     entry.cost += transaction.cost;
+    entry.uncosted += transaction.uncosted;
     entry.orders += 1;
     totals.set(transaction.category, entry);
   }
   const list = Array.from(totals.values()).sort((a, b) => b.revenue - a.revenue);
   const totalRevenue = list.reduce((sum, entry) => sum + entry.revenue, 0);
   return list.map((entry) => ({
-    ...entry,
-    profit: entry.revenue - entry.cost,
-    margin: entry.revenue > 0 ? ((entry.revenue - entry.cost) / entry.revenue) * 100 : 0,
+    ...withProfit(entry),
     share: totalRevenue > 0 ? (entry.revenue / totalRevenue) * 100 : 0,
   }));
 }
@@ -550,6 +597,7 @@ export type ProductPerformance = {
   orders: number;
   revenue: number;
   cost: number;
+  uncosted: number;
   profit: number;
   margin: number;
   color: string;
@@ -563,22 +611,22 @@ export function getProductPerformance(data: WorkspaceData, window: TimeWindow): 
       const key = item.menuItemId || item.name;
       const category = itemCategory(item) ?? orderCategory(order, order.items);
       const entry = products.get(key) ?? {
-        key, name: item.name, category, quantity: 0, orders: 0, revenue: 0, cost: 0, profit: 0, margin: 0,
+        key, name: item.name, category, quantity: 0, orders: 0, revenue: 0, cost: 0, uncosted: 0, profit: 0, margin: 0,
         color: categoryColor(category), orderIds: new Set<string>(),
       };
       entry.quantity += item.quantity;
       entry.revenue += item.price * item.quantity;
-      entry.cost += itemCost(item) * item.quantity;
+      const line = lineCost(item);
+      entry.cost += line.cost;
+      entry.uncosted += line.uncosted;
       entry.orderIds.add(order.id);
       products.set(key, entry);
     }
   }
   return Array.from(products.values())
     .map(({ orderIds, ...entry }) => ({
-      ...entry,
+      ...withProfit(entry),
       orders: orderIds.size,
-      profit: entry.revenue - entry.cost,
-      margin: entry.revenue > 0 ? ((entry.revenue - entry.cost) / entry.revenue) * 100 : 0,
     }))
     .sort((a, b) => b.revenue - a.revenue);
 }
@@ -594,12 +642,13 @@ export type ProductInsights = {
 export function getProductInsights(data: WorkspaceData, window: TimeWindow): ProductInsights {
   const products = getProductPerformance(data, window);
   const withRevenue = products.filter((product) => product.revenue > 0);
+  const withKnownProfit = withRevenue.filter((product) => !profitUnknown(product));
   return {
     products,
     top: withRevenue.slice(0, 6),
     bottom: [...withRevenue].reverse().slice(0, 5),
-    mostProfitable: [...withRevenue].sort((a, b) => b.profit - a.profit).slice(0, 5),
-    leastProfitable: [...withRevenue].sort((a, b) => a.profit - b.profit).slice(0, 5),
+    mostProfitable: [...withKnownProfit].sort((a, b) => b.profit - a.profit).slice(0, 5),
+    leastProfitable: [...withKnownProfit].sort((a, b) => a.profit - b.profit).slice(0, 5),
   };
 }
 
@@ -699,6 +748,7 @@ export type RoomPerformance = RoomType & {
   nightsSold: number;
   stayRevenue: number;
   stayCost: number;
+  stayUncosted: number;
   occupancy: number;
   adr: number;
   revPar: number;
@@ -716,13 +766,14 @@ export type RoomInsights = {
   nightsSold: number;
   revenue: number;
   cost: number;
+  uncosted: number;
   profit: number;
   adr: number;
   revPar: number;
   windowDays: number;
 };
 
-type StayStayNight = { productId: string; name: string; checkInMs: number; checkOutMs: number; unitPrice: number; unitCost: number; roomNumber?: string };
+type StayStayNight = { productId: string; name: string; checkInMs: number; checkOutMs: number; unitPrice: number; unitCost?: number; roomNumber?: string };
 
 function extractStays(data: WorkspaceData): StayStayNight[] {
   const stays: StayStayNight[] = [];
@@ -756,7 +807,7 @@ export function getRoomInsights(data: WorkspaceData, window: TimeWindow, now: Da
   const perRoom = new Map<string, RoomPerformance>();
   for (const room of rooms) {
     perRoom.set(room.id, {
-      ...room, nightsSold: 0, stayRevenue: 0, stayCost: 0, occupancy: 0, adr: 0, revPar: 0,
+      ...room, nightsSold: 0, stayRevenue: 0, stayCost: 0, stayUncosted: 0, occupancy: 0, adr: 0, revPar: 0,
       occupiedTonight: 0, availableTonight: room.units,
     });
   }
@@ -780,7 +831,8 @@ export function getRoomInsights(data: WorkspaceData, window: TimeWindow, now: Da
     if (overlap > 0) {
       room.nightsSold += overlap;
       room.stayRevenue += stay.unitPrice * overlap;
-      room.stayCost += stay.unitCost * overlap;
+      if (stay.unitCost === undefined) room.stayUncosted += stay.unitPrice * overlap;
+      else room.stayCost += stay.unitCost * overlap;
     }
   }
 
@@ -800,6 +852,7 @@ export function getRoomInsights(data: WorkspaceData, window: TimeWindow, now: Da
   const nightsSold = list.reduce((sum, room) => sum + room.nightsSold, 0);
   const revenue = list.reduce((sum, room) => sum + room.stayRevenue, 0);
   const cost = list.reduce((sum, room) => sum + room.stayCost, 0);
+  const uncosted = list.reduce((sum, room) => sum + room.stayUncosted, 0);
   const occupiedTonight = list.reduce((sum, room) => sum + room.occupiedTonight, 0);
   const capacity = totalUnits * windowDays;
   return {
@@ -810,9 +863,7 @@ export function getRoomInsights(data: WorkspaceData, window: TimeWindow, now: Da
     occupancyTonight: totalUnits > 0 ? (occupiedTonight / totalUnits) * 100 : 0,
     occupancy: capacity > 0 ? (nightsSold / capacity) * 100 : 0,
     nightsSold,
-    revenue,
-    cost,
-    profit: revenue - cost,
+    ...withProfit({ revenue, cost, uncosted }),
     adr: nightsSold > 0 ? revenue / nightsSold : 0,
     revPar: capacity > 0 ? revenue / capacity : 0,
     windowDays,
@@ -903,6 +954,7 @@ export type MonthlyPoint = {
   label: string;
   revenue: number;
   cost: number;
+  uncosted: number;
   profit: number;
   orders: number;
 };
@@ -916,7 +968,7 @@ export function getMonthlyTrend(data: WorkspaceData, months = 6, now: Date = new
     const date = new Date(Date.UTC(year, month - 1 - index, 1));
     const key = `${date.getUTCFullYear()}-${String(date.getUTCMonth() + 1).padStart(2, "0")}`;
     const label = new Intl.DateTimeFormat("en-PH", { month: "short", year: "2-digit", timeZone: "UTC" }).format(date);
-    const point: MonthlyPoint = { key, label, revenue: 0, cost: 0, profit: 0, orders: 0 };
+    const point: MonthlyPoint = { key, label, revenue: 0, cost: 0, uncosted: 0, profit: 0, orders: 0 };
     list.push(point);
     lookup.set(key, point);
   }
@@ -928,9 +980,10 @@ export function getMonthlyTrend(data: WorkspaceData, months = 6, now: Date = new
     const transaction = toTransaction(order);
     point.revenue += transaction.total;
     point.cost += transaction.cost;
+    point.uncosted += transaction.uncosted;
     point.orders += 1;
   }
-  return list.map((point) => ({ ...point, profit: point.revenue - point.cost }));
+  return list.map(withProfit);
 }
 
 // ---------------------------------------------------------------------------
@@ -985,6 +1038,7 @@ export function buildWorkbookSheets(data: WorkspaceData, window: AnalyticsWindow
     ["Metric", "Current", "Previous", "Change %"],
     ["Revenue", summary.current.revenue, summary.previous.revenue, summary.delta.revenue ?? ""],
     ["Cost", summary.current.cost, summary.previous.cost, percentChange(summary.current.cost, summary.previous.cost) ?? ""],
+    ["Revenue without a cost entered", summary.current.uncosted, summary.previous.uncosted, ""],
     ["Gross profit", summary.current.profit, summary.previous.profit, summary.delta.profit ?? ""],
     ["Margin %", summary.current.margin, summary.previous.margin, ""],
     ["Collected", summary.current.collected, summary.previous.collected, summary.delta.collected ?? ""],
@@ -1066,8 +1120,9 @@ export function getWindowTransactions(data: WorkspaceData, window: TimeWindow): 
   return buildLedger(data).filter((transaction) => inWindow(transaction.createdAt, window));
 }
 
-export function formatDelta(delta: number | null): string {
-  if (delta === null || !Number.isFinite(delta)) return "No prior data";
+/** Nothing at all when there is no earlier period to compare with. */
+export function formatDelta(delta: number | null): string | undefined {
+  if (delta === null || !Number.isFinite(delta)) return undefined;
   if (Math.abs(delta) < 0.05) return "No change";
   const rounded = Math.abs(delta) >= 100 ? Math.round(delta) : Math.round(delta * 10) / 10;
   return `${delta > 0 ? "+" : "−"}${Math.abs(rounded)}%`;

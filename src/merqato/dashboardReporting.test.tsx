@@ -4,12 +4,13 @@ import { createDemoData } from "./demo";
 import {
   buildActivitySeries, buildEventsCsv, buildExcelWorkbook, buildRevenueSeries, buildWorkbookSheets, compareSummary,
   getCategoryPerformance, getChannelMix, getGuestInsights, getInventoryInsights, getOrderStatusMix,
-  getPeriodSummary, getProductInsights, getRoomInsights, isSampleWorkspace, resolveWindow,
+  getPeriodSummary, getProductInsights, getRoomInsights, isSampleWorkspace, resolveWindow, type RevenuePoint,
 } from "./dashboardData";
+import { addDays, businessDayKey, businessKeyLabel } from "./businessTime";
 import { useWorkspace, WorkspaceProvider } from "./WorkspaceContext";
 import type { Order } from "./types";
 import { DashboardOverview } from "./components/DashboardOverview";
-import { BookingsManager, InquiriesManager, MenuManager, OrdersManager } from "./components/DashboardManagers";
+import { BookingsManager, MenuManager, OrdersManager } from "./components/DashboardManagers";
 import { FeedbackManager, PromotionsManager, ReportsManager, StaffManager, TagsManager } from "./components/DashboardManagersMore";
 import DashboardPage from "./pages/DashboardPage";
 import { ActivityChart, DataTable, RevenueChart } from "./components/DashboardVisuals";
@@ -84,6 +85,15 @@ describe("dashboard reporting data", () => {
   });
 });
 
+/** One day per amount, up to 18 December. Each day's sales cost `cost`, or nobody entered what they cost. */
+function salesOf(revenues: number[], cost: number | undefined = undefined): RevenuePoint[] {
+  return revenues.map((revenue, index) => {
+    const key = businessDayKey(addDays(new Date("2026-12-18T04:00:00.000Z"), index - revenues.length + 1));
+    const profit = cost === undefined ? 0 : revenue - cost;
+    return { key, label: businessKeyLabel(key), revenue, cost: cost ?? 0, uncosted: cost === undefined ? revenue : 0, profit, margin: revenue ? (profit / revenue) * 100 : 0, orders: 1, roomNights: 0 };
+  });
+}
+
 describe("modern reporting interfaces", () => {
   beforeEach(() => {
     sessionStorage.clear();
@@ -96,11 +106,11 @@ describe("modern reporting interfaces", () => {
     return render(<MemoryRouter initialEntries={["/dashboard/reports?demo=1"]}><WorkspaceProvider>{ui}</WorkspaceProvider></MemoryRouter>);
   }
 
-  it("labels overview sample visuals and renders live-data table containers", () => {
+  it("shows sales, activity and orders on the overview", () => {
     renderWithWorkspace(<DashboardOverview />);
 
     expect(screen.getByRole("heading", { name: "Your business, at a glance." })).toBeInTheDocument();
-    expect(screen.getByText("Sample workspace")).toBeInTheDocument();
+    expect(screen.getByRole("slider", { name: "Sales by day" })).toHaveAttribute("aria-valuemax", "30");
     expect(screen.getByRole("img", { name: "Scans and orders activity over the selected period" })).toBeInTheDocument();
     expect(screen.getByRole("img", { name: "Scans breakdown" })).toBeInTheDocument();
     expect(screen.getByText("Recent activity")).toBeInTheDocument();
@@ -118,7 +128,7 @@ describe("modern reporting interfaces", () => {
     const cards = document.querySelectorAll(".mq-modern-metric");
     expect(cards).toHaveLength(4);
     expect(cards[0]).toHaveClass("mq-modern-metric--featured");
-    expect(screen.getAllByText("Last 30 days")).toHaveLength(4);
+    cards.forEach((card) => expect(card).toHaveTextContent("Last 30 days"));
     expect(screen.getByRole("img", { name: "Daily revenue trend over the last 30 days" })).toBeInTheDocument();
     expect(screen.getByRole("img", { name: `Gross margin ${summary.margin.toFixed(1)}%` })).toBeInTheDocument();
     expect(screen.getByRole("img", { name: new RegExp(`${formatPeso(Math.round(summary.collected))} collected and ${formatPeso(Math.round(summary.outstanding))} outstanding`) })).toBeInTheDocument();
@@ -138,7 +148,7 @@ describe("modern reporting interfaces", () => {
   it("switches report ranges and exports the actual workspace events as CSV", () => {
     renderWithWorkspace(<ReportsManager />);
 
-    expect(screen.getByText("Exploring with sample data")).toBeInTheDocument();
+    expect(screen.getByRole("slider", { name: "Sales by day" })).toHaveAttribute("aria-valuemax", "30");
     expect(screen.getByText("ORD-2031")).toBeInTheDocument();
     fireEvent.change(screen.getByLabelText("Activity chart range"), { target: { value: "7" } });
     expect(screen.getByText("Scans and orders for the last 7 days.")).toBeInTheDocument();
@@ -158,7 +168,6 @@ describe("modern reporting interfaces", () => {
       { ui: <MenuManager />, text: "Catalogue items" },
       { ui: <OrdersManager />, text: "Total orders" },
       { ui: <BookingsManager />, text: "Guest places" },
-      { ui: <InquiriesManager />, text: "Average rating" },
       { ui: <PromotionsManager />, text: "Scheduled" },
       { ui: <FeedbackManager />, text: "Needs attention" },
       { ui: <TagsManager />, text: "Recorded scans" },
@@ -185,17 +194,44 @@ describe("modern reporting interfaces", () => {
     expect(screen.getByText("No workspace events yet")).toBeInTheDocument();
   });
 
-  it("labels chart axes without repeats on quiet and empty days", () => {
-    const axis = (container: HTMLElement) => Array.from(container.querySelectorAll(".mq-modern-chart__axis")).map((label) => label.textContent).slice(0, -1);
+  it("gives every chart a scale in whole, round steps", () => {
+    const axis = (container: HTMLElement) => Array.from(container.querySelectorAll(".mq-plot__scale span")).map((label) => label.textContent);
     const quiet = render(<ActivityChart series={[{ label: "Dec 18", scans: 5, orders: 1, bookings: 0, feedback: 0 }]} />);
-    expect(axis(quiet.container)).toEqual(["8", "6", "4", "2", "0"]);
+    expect(axis(quiet.container)).toEqual(["0", "2", "4", "6"]);
 
-    const day = { key: "2026-12-18", label: "Dec 18", revenue: 0, cost: 0, profit: 0, orders: 0, roomNights: 0 };
-    const sales = render(<RevenueChart series={[{ ...day, revenue: 2400, cost: 1500, profit: 900, orders: 2 }]} />);
-    expect(axis(sales.container)).toEqual(["₱2.4k", "₱1.8k", "₱1.2k", "₱600", "₱0"]);
+    const sales = render(<RevenueChart series={salesOf([2400])} />);
+    expect(axis(sales.container)).toEqual(["₱0", "₱1k", "₱2k", "₱3k"]);
 
-    const empty = render(<RevenueChart series={[day]} />);
-    expect(axis(empty.container)).toEqual(["₱0"]);
+    const empty = render(<RevenueChart series={salesOf([0])} />);
+    expect(empty.getByText("No sales in this period")).toBeInTheDocument();
+  });
+
+  it("shows the amounts of the whole period, then of the day that is tapped", () => {
+    const { container } = render(<RevenueChart series={salesOf([1000, 2400], 400)} />);
+    const amounts = () => container.querySelector(".mq-sales__amounts")!.textContent;
+    expect(amounts()).toContain("Last 2 days");
+    expect(amounts()).toContain("₱3,400");
+    expect(amounts()).toContain("₱2,600");
+
+    const bars = screen.getByRole("slider", { name: "Sales by day" });
+    fireEvent.keyDown(bars, { key: "ArrowLeft" });
+    expect(amounts()).toContain("Dec 18");
+    expect(amounts()).toContain("₱2,400");
+    expect(amounts()).toContain("₱2,000");
+    fireEvent.keyDown(bars, { key: "Escape" });
+    expect(amounts()).toContain("Last 2 days");
+  });
+
+  it("adds longer periods up by week", () => {
+    render(<RevenueChart series={salesOf(Array.from({ length: 90 }, () => 100))} />);
+    expect(screen.getByRole("slider", { name: "Sales by week" })).toHaveAttribute("aria-valuemax", "13");
+  });
+
+  it("shows no gross profit for sales nobody entered a cost for", () => {
+    const { container } = render(<RevenueChart series={salesOf([600], undefined)} />);
+    const text = container.textContent;
+    expect(text).toContain("Gross profit—");
+    expect(text).toContain("Sales with no cost entered₱600");
   });
 });
 
@@ -215,6 +251,7 @@ describe("dashboard analytics selectors and exports", () => {
     const comparison = compareSummary(data, window);
 
     expect(summary.revenue).toBeGreaterThan(0);
+    expect(summary.uncosted).toBe(0);
     expect(summary.profit).toBeCloseTo(summary.revenue - summary.cost, 5);
     expect(comparison.current).toEqual(summary);
     expect(comparison.previous.revenue).toBeGreaterThan(0);
@@ -261,7 +298,8 @@ describe("dashboard analytics selectors and exports", () => {
     expect(isSampleWorkspace(data)).toBe(true);
     expect(isSampleWorkspace(cafe)).toBe(false);
     expect(summary.revenue).toBe(300);
-    expect(summary.cost).toBe(0);
+    expect(summary.uncosted).toBe(300);
+    expect(summary.profit).toBe(0);
   });
 
   it("builds CSV and multi-sheet Excel exports from live workspace records", () => {

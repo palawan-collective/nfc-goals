@@ -130,6 +130,7 @@ export const mapMenu = (row: Row) => ({
   name: row.name,
   description: row.description || "",
   price: Number(row.price || 0),
+  cost: row.cost == null ? undefined : Number(row.cost),
   imageUrl: row.image_url || "",
   available: bool(row.available),
   special: bool(row.special),
@@ -312,13 +313,21 @@ export async function loadWorkspace(db: D1Database, businessRow: Row) {
   const business = mapBusiness(businessRow);
   const paymentMethods = paymentRows.map(mapPaymentMethod);
   business.paymentMethods = paymentMethods.length ? paymentMethods : business.paymentMethods;
-  const orders = orderRows.map(mapOrder);
+  const menu = menuRows.map(mapMenu);
+  // An order keeps the cost and category its items had. Where nobody had entered them yet, the menu fills them in.
+  const orders = orderRows.map(mapOrder).map((order) => ({
+    ...order,
+    items: order.items.map((line) => {
+      const item = menu.find((entry) => entry.id === line.menuItemId);
+      return { ...line, cost: line.cost ?? item?.cost, category: line.category ?? item?.category };
+    }),
+  }));
   const bookings = bookingRows.map(mapBooking);
   const feedback = feedbackRows.map(mapFeedback);
   const scans = scanRows.map(mapScan);
   return {
     business,
-    menu: menuRows.map(mapMenu),
+    menu,
     orders,
     bookings,
     feedback,
@@ -351,7 +360,8 @@ export async function loadPublicWorkspace(db: D1Database, env: Env, slug: string
   ]);
   const business = mapBusiness(businessRow);
   business.paymentMethods = paymentRows.map(mapPaymentMethod);
-  return { ...emptyData(), business, menu: menuRows.map(mapMenu), promotions: promotionRows.map(mapPromotion) };
+  const menu = menuRows.map(mapMenu).map((item) => ({ ...item, cost: undefined })); // What an item costs is for the team only.
+  return { ...emptyData(), business, menu, promotions: promotionRows.map(mapPromotion) };
 }
 
 function cookies(request: Request) {

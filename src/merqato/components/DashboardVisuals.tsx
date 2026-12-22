@@ -1,11 +1,11 @@
-import { useId, type ReactNode } from "react";
+import { useId, useState, type HTMLAttributes, type KeyboardEvent, type PointerEvent, type ReactNode } from "react";
 import type { LucideIcon } from "lucide-react";
-import { TrendingDown, TrendingUp } from "lucide-react";
-import type { ActivityPoint, MixItem, RevenuePoint } from "../dashboardData";
-import { compactPeso, formatNumber } from "../utils";
+import { BarChart3, TrendingDown, TrendingUp } from "lucide-react";
+import { profitUnknown, sumSales, weeklySales, type ActivityPoint, type MixItem, type RevenuePoint } from "../dashboardData";
+import { businessKeyLabel } from "../businessTime";
+import { compactPeso, formatNumber, formatPeso } from "../utils";
 
 const TEAL = "#2f7d73";
-const GOLD = "#d9a441";
 
 /** Catmull-Rom style smoothing so KPI sparklines read as a calm trend, not jagged noise. */
 function smoothPath(points: Array<[number, number]>) {
@@ -69,7 +69,7 @@ export function MiniBars({ values, color = TEAL, label = "Daily values" }: { val
 }
 
 /** Compact radial gauge for a percentage KPI such as gross margin. */
-export function MiniRing({ percent, color = GOLD, caption, valueLabel, label }: { percent: number; color?: string; caption?: string; valueLabel?: string; label?: string }) {
+export function MiniRing({ percent, color = "#d9a441", caption, valueLabel, label }: { percent: number; color?: string; caption?: string; valueLabel?: string; label?: string }) {
   const clamped = Math.max(0, Math.min(100, Number.isFinite(percent) ? percent : 0));
   const radius = 22;
   const circumference = 2 * Math.PI * radius;
@@ -149,123 +149,104 @@ export function MetricCard({ label, value, icon: Icon, tone = "violet", delta, f
   </article>;
 }
 
-export function ActivityChart({ series, demo = false }: { series: ActivityPoint[]; demo?: boolean }) {
-  const rawId = useId();
-  const id = rawId.replace(/:/g, "");
-  const width = 760;
-  const height = 260;
-  const left = 46;
-  const right = 18;
-  const top = 18;
-  const bottom = 38;
-  const base = height - bottom;
-  // A multiple of four keeps every line on the axis a whole number.
-  const max = Math.ceil(Math.max(4, ...series.flatMap((point) => [point.scans, point.orders])) / 4) * 4;
-  const x = (index: number) => left + (index / Math.max(1, series.length - 1)) * (width - left - right);
-  const y = (value: number) => top + (1 - value / max) * (base - top);
-  const line = (key: "scans" | "orders") => series.map((point, index) => `${index === 0 ? "M" : "L"}${x(index).toFixed(2)} ${y(point[key]).toFixed(2)}`).join(" ");
-  const area = (key: "scans" | "orders") => series.length ? `${line(key)} L${x(series.length - 1)} ${base} L${x(0)} ${base} Z` : "";
-  const labelIndexes = Array.from(new Set([0, Math.floor((series.length - 1) * 0.25), Math.floor((series.length - 1) * 0.5), Math.floor((series.length - 1) * 0.75), series.length - 1])).filter((index) => index >= 0);
-  return <div className="mq-modern-chart">
-    <div className="mq-modern-chart__legend"><span><i className="is-scans" />Scans</span><span><i className="is-orders" />Orders</span>{demo && <small>Sample activity</small>}</div>
-    <svg className="mq-modern-chart__svg" viewBox={`0 0 ${width} ${height}`} role="img" aria-label="Scans and orders activity over the selected period">
-      <defs>
-        <linearGradient id={`scan-fill-${id}`} x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor={TEAL} stopOpacity=".24" /><stop offset="100%" stopColor={TEAL} stopOpacity="0" /></linearGradient>
-        <linearGradient id={`order-fill-${id}`} x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor={GOLD} stopOpacity=".2" /><stop offset="100%" stopColor={GOLD} stopOpacity="0" /></linearGradient>
-      </defs>
-      {[0, 1, 2, 3, 4].map((step) => {
-        const lineY = top + (step / 4) * (base - top);
-        return <g key={step}><line x1={left} x2={width - right} y1={lineY} y2={lineY} className="mq-modern-chart__grid" /><text x={left - 9} y={lineY + 3} textAnchor="end" className="mq-modern-chart__axis">{formatNumber(max * (1 - step / 4))}</text></g>;
-      })}
-      {series.length > 0 && <><path d={area("scans")} fill={`url(#scan-fill-${id})`} /><path d={area("orders")} fill={`url(#order-fill-${id})`} /><path d={line("scans")} className="mq-modern-chart__line mq-modern-chart__line--scans" /><path d={line("orders")} className="mq-modern-chart__line mq-modern-chart__line--orders" /></>}
-      {labelIndexes.map((index) => <text key={index} x={x(index)} y={height - 10} textAnchor={index === 0 ? "start" : index === series.length - 1 ? "end" : "middle"} className="mq-modern-chart__axis">{series[index]?.label}</text>)}
-    </svg>
+/** Steps of 1, 2 or 5, so a scale reads 0, 5k, 10k and never a fraction of the best day. */
+function roundScale(highest: number) {
+  const rough = Math.max(1, highest / 4);
+  const power = 10 ** Math.floor(Math.log10(rough));
+  const step = power * [1, 2, 5, 10].find((size) => size * power >= rough)!;
+  return Array.from({ length: Math.max(1, Math.ceil(highest / step)) + 1 }, (_, index) => index * step);
+}
+
+/** About five dates under a chart, always with the latest one. */
+const hasLabel = (index: number, count: number) => count <= 7 || (count - 1 - index) % Math.ceil(count / 5) === 0;
+
+/** A scale with a line for each step, and the chart on top of it. Laid out in percentages, so it fits any screen and its text keeps its size. */
+function Plot({ scale, format, children, ...area }: { scale: number[]; format: (value: number) => string; children: ReactNode } & HTMLAttributes<HTMLDivElement>) {
+  const height = (value: number) => ({ bottom: `${(value / scale[scale.length - 1]) * 100}%` });
+  return <div className="mq-plot">
+    <div className="mq-plot__scale" aria-hidden="true">{scale.map((value) => <span key={value} style={height(value)}>{format(value)}</span>)}</div>
+    <div className="mq-plot__area" {...area}>{scale.map((value) => <hr key={value} style={height(value)} />)}{children}</div>
   </div>;
 }
 
-/** Grouped revenue and gross-profit columns per business day. */
-export function RevenueChart({ series, ariaLabel = "Daily revenue and gross profit for the selected period" }: { series: RevenuePoint[]; ariaLabel?: string }) {
-  const rawId = useId();
-  const id = rawId.replace(/:/g, "");
-  const width = 760;
-  const height = 260;
-  const left = 56;
-  const right = 16;
-  const top = 18;
-  const bottom = 38;
-  const base = height - bottom;
-  const plotWidth = width - left - right;
-  const max = Math.max(1, ...series.flatMap((point) => [point.revenue, Math.max(0, point.profit)]));
-  const step = plotWidth / Math.max(1, series.length);
-  const groupWidth = Math.max(2, Math.min(26, step * 0.72));
-  const barWidth = Math.max(1, groupWidth / 2 - 0.6);
-  const labelCount = Math.min(5, series.length);
-  const labelIndexes = new Set<number>();
-  for (let index = 0; index < labelCount; index += 1) {
-    labelIndexes.add(labelCount === 1 ? 0 : Math.round((index / (labelCount - 1)) * (series.length - 1)));
-  }
-  const hasSales = series.some((point) => point.revenue > 0);
-  return <div className="mq-modern-chart mq-revenue-chart">
-    <div className="mq-modern-chart__legend"><span><i className="is-scans" />Revenue</span><span><i className="is-orders" />Gross profit</span></div>
-    <svg className="mq-modern-chart__svg" viewBox={`0 0 ${width} ${height}`} role="img" aria-label={ariaLabel}>
-      <defs>
-        <linearGradient id={`rev-bar-${id}`} x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor="#3d9186" /><stop offset="100%" stopColor="#1f5b54" /></linearGradient>
-        <linearGradient id={`profit-bar-${id}`} x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor="#e6b75a" /><stop offset="100%" stopColor="#c98f2c" /></linearGradient>
-      </defs>
-      {[0, 1, 2, 3, 4].map((tick) => {
-        const lineY = top + (tick / 4) * (base - top);
-        return <g key={tick}><line x1={left} x2={width - right} y1={lineY} y2={lineY} className="mq-modern-chart__grid" />{(hasSales || tick === 4) && <text x={left - 9} y={lineY + 3} textAnchor="end" className="mq-modern-chart__axis">{compactPeso(max * (1 - tick / 4))}</text>}</g>;
-      })}
-      {series.map((point, index) => {
-        const groupX = left + index * step + (step - groupWidth) / 2;
-        const revenueHeight = Math.max(0, (point.revenue / max) * (base - top));
-        const profitHeight = Math.max(0, (Math.max(0, point.profit) / max) * (base - top));
-        return <g key={point.key}>
-          {point.revenue > 0 && <rect x={groupX} y={base - revenueHeight} width={barWidth} height={revenueHeight} rx={Math.min(2, barWidth / 2)} fill={`url(#rev-bar-${id})`} />}
-          {point.profit > 0 && <rect x={groupX + groupWidth / 2 + 0.6} y={base - profitHeight} width={barWidth} height={profitHeight} rx={Math.min(2, barWidth / 2)} fill={`url(#profit-bar-${id})`} />}
-        </g>;
-      })}
-      {series.length > 0 && Array.from(labelIndexes).sort((a, b) => a - b).map((index) => {
-        const center = left + index * step + step / 2;
-        return <text key={index} x={center} y={height - 10} textAnchor={index === 0 ? "start" : index === series.length - 1 ? "end" : "middle"} className="mq-modern-chart__axis">{series[index]?.label}</text>;
-      })}
-      {!hasSales && <text x={width / 2} y={base - 18} textAnchor="middle" className="mq-modern-chart__empty">No sales recorded in this period</text>}
-    </svg>
+export function ActivityChart({ series }: { series: ActivityPoint[] }) {
+  const scale = roundScale(Math.max(0, ...series.flatMap((point) => [point.scans, point.orders])));
+  const x = (index: number) => ((index + 0.5) / series.length) * 100;
+  const line = (key: "scans" | "orders") => series.map((point, index) => `${x(index).toFixed(2)} ${(100 - (point[key] / scale[scale.length - 1]) * 100).toFixed(2)}`).join(" L");
+  return <div>
+    <div className="mq-chart-legend"><span><i className="is-scans" />Scans</span><span><i className="is-orders" />Orders</span></div>
+    <Plot scale={scale} format={formatNumber} role="img" aria-label="Scans and orders activity over the selected period">
+      {series.length > 0 && <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
+        <path className="is-area" d={`M${x(0).toFixed(2)} 100 L${line("scans")} L${x(series.length - 1).toFixed(2)} 100 Z`} />
+        <path className="is-scans" d={`M${line("scans")}`} />
+        <path className="is-orders" d={`M${line("orders")}`} />
+      </svg>}
+      {series.map((point, index) => <div key={index}>{hasLabel(index, series.length) && <span>{point.label}</span>}</div>)}
+    </Plot>
+  </div>;
+}
+
+/**
+ * Sales per day, or per week for longer periods. A bar is the revenue, split into what the items cost and what was left.
+ * The amounts above the bars are for the whole period, or for the bar being pointed at or tapped.
+ */
+export function RevenueChart({ series }: { series: RevenuePoint[] }) {
+  const weekly = series.length > 31;
+  const bars = weekly ? weeklySales(series) : series;
+  const [picked, setPicked] = useState<number | null>(null);
+  const shown = picked === null ? sumSales(series, `Last ${series.length} days`) : bars[Math.min(picked, bars.length - 1)];
+  const scale = roundScale(Math.max(0, ...bars.map((bar) => bar.revenue)));
+  const share = (value: number) => `${(Math.max(0, value) / scale[scale.length - 1]) * 100}%`;
+  const unknown = profitUnknown(shown);
+
+  const point = (event: PointerEvent<HTMLDivElement>) => {
+    const box = event.currentTarget.getBoundingClientRect();
+    setPicked(Math.min(bars.length - 1, Math.max(0, Math.floor(((event.clientX - box.left) / box.width) * bars.length))));
+  };
+  const step = (event: KeyboardEvent) => {
+    const move = { ArrowLeft: -1, ArrowRight: 1 }[event.key];
+    if (move) setPicked((current) => Math.min(bars.length - 1, Math.max(0, (current ?? bars.length) + move)));
+    if (event.key === "Escape") setPicked(null);
+  };
+
+  if (!series.some((day) => day.revenue > 0)) return <div className="mq-modern-empty"><BarChart3 /><p>No sales in this period</p><span>Guest orders and front-desk charges show up here.</span></div>;
+  return <div className="mq-sales">
+    <div className="mq-sales__amounts">
+      <p><b>{shown.label}</b><small>{formatNumber(shown.orders)} {shown.orders === 1 ? "order" : "orders"}</small></p>
+      <p><span>Revenue</span><b>{formatPeso(Math.round(shown.revenue))}</b></p>
+      {(shown.cost > 0 || !unknown) && <p><span><i className="is-cost" />Cost of what you sold</span><b>{formatPeso(Math.round(shown.cost))}</b></p>}
+      <p><span><i className="is-profit" />Gross profit</span><b>{unknown ? "—" : formatPeso(Math.round(shown.profit))}</b>{!unknown && shown.revenue > 0 && <small>{shown.margin.toFixed(0)}% margin</small>}</p>
+      {shown.uncosted > 0 && <p><span><i />Sales with no cost entered</span><b>{formatPeso(Math.round(shown.uncosted))}</b></p>}
+    </div>
+    <Plot
+      scale={scale} format={compactPeso} role="slider" tabIndex={0} aria-label={weekly ? "Sales by week" : "Sales by day"}
+      aria-valuemin={1} aria-valuemax={bars.length} aria-valuenow={(picked ?? bars.length - 1) + 1} aria-valuetext={`${shown.label}: ${formatPeso(Math.round(shown.revenue))} revenue`}
+      onPointerDown={point} onPointerMove={point} onPointerLeave={(event) => { if (event.pointerType === "mouse") setPicked(null); }} onKeyDown={step} onBlur={() => setPicked(null)}
+    >
+      {bars.map((bar, index) => <div key={bar.key} className={index === picked ? "is-picked" : ""}>
+        <i style={{ height: share(bar.uncosted) }} />
+        <i className="is-cost" style={{ height: share(Math.min(bar.cost, bar.revenue - bar.uncosted)) }} />
+        <i className="is-profit" style={{ height: share(bar.profit) }} />
+        {hasLabel(index, bars.length) && <span>{businessKeyLabel(bar.key)}</span>}
+      </div>)}
+    </Plot>
+    <p className="mq-sales__hint">{weekly ? "One bar is one week." : "One bar is one day."} Tap a bar to see its amounts.</p>
   </div>;
 }
 
 /** Compact vertical columns for hourly, weekday or monthly comparisons. */
-export function ColumnChart({ items, ariaLabel, formatValue = formatNumber, labelEvery = 1, color = TEAL, height = 190 }: {
+export function ColumnChart({ items, ariaLabel, formatValue = formatNumber, labelEvery = 1 }: {
   items: MixItem[];
   ariaLabel: string;
   formatValue?: (value: number) => string;
   labelEvery?: number;
-  color?: string;
-  height?: number;
 }) {
-  const width = 760;
-  const top = 14;
-  const bottom = 34;
-  const left = 12;
-  const right = 12;
-  const base = height - bottom;
   const max = Math.max(1, ...items.map((item) => item.value));
-  const step = (width - left - right) / Math.max(1, items.length);
-  const barWidth = Math.max(3, Math.min(38, step * 0.58));
-  return <div className="mq-modern-chart mq-column-chart">
-    <svg className="mq-modern-chart__svg" viewBox={`0 0 ${width} ${height}`} role="img" aria-label={ariaLabel}>
-      <line x1={left} x2={width - right} y1={base} y2={base} className="mq-modern-chart__grid" />
-      {items.map((item, index) => {
-        const barHeight = item.value > 0 ? Math.max(2, (item.value / max) * (base - top)) : 0;
-        const center = left + index * step + step / 2;
-        return <g key={item.label}>
-          {barHeight > 0 && <rect x={center - barWidth / 2} y={base - barHeight} width={barWidth} height={barHeight} rx={Math.min(4, barWidth / 2)} fill={item.color || color} />}
-          {barHeight > 0 && items.length <= 8 && <text x={center} y={base - barHeight - 5} textAnchor="middle" className="mq-modern-chart__value">{formatValue(item.value)}</text>}
-          {index % labelEvery === 0 && <text x={center} y={height - 10} textAnchor="middle" className="mq-modern-chart__axis">{item.label}</text>}
-        </g>;
-      })}
-    </svg>
-  </div>;
+  return <div className="mq-columns" role="img" aria-label={ariaLabel}>{items.map((item, index) => <div key={item.label}>
+    {item.value > 0 && items.length <= 8 && <b>{formatValue(item.value)}</b>}
+    <i style={{ height: `${(item.value / max) * 100}%`, background: item.color }} />
+    {index % labelEvery === 0 && <span>{item.label}</span>}
+  </div>)}</div>;
 }
 
 export function DonutChart({ items, label = "Total", valueFormatter = formatNumber }: {
