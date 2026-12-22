@@ -183,7 +183,7 @@ For master admin, put the email addresses in `MASTER_ADMIN_EMAILS` in `wrangler.
 | Remote D1 | Schema migrated; no business in it yet |
 | R2 bucket | Configured in `wrangler.toml`; not used yet, so photos and logos are added as web links |
 | `go.merqato.digital` | Configured; exists from the next deploy |
-| `MASTER_ADMIN_EMAILS` | Empty; set before using master admin |
+| `MASTER_ADMIN_EMAILS` | `agent@merqato.digital`; create an account with it at `/dashboard` to use master admin |
 | Sign-in | On for every page without `?demo=1` |
 | Cayo Coco Booking.com public review text | Not imported; only the supplied score and category scores are shown |
 | Wi-Fi | Official network `Cayo Coco Starlink` with the guest password supplied by the owner; the guest page offers copy buttons, a one-tap "Copy & connect" and a `WIFI:` join QR. Editable from the owner dashboard |
