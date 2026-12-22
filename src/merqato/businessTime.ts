@@ -1,9 +1,9 @@
 /**
  * Business-time helpers.
  *
- * Cayo Coco Island Glamping is in Palawan, Philippines (UTC+8, no daylight
- * saving). Dashboard reporting groups days, hours and weekdays in business
- * time so results are the same no matter which timezone the viewer is in.
+ * Businesses are in Palawan, Philippines (UTC+8, no daylight saving).
+ * Dashboard reporting groups days, hours and weekdays in business time so
+ * results are the same no matter which timezone the viewer is in.
  */
 export const BUSINESS_UTC_OFFSET_MINUTES = 480;
 export const DAY_MS = 86_400_000;
@@ -41,14 +41,6 @@ export function businessDayKey(value: Date | number | string) {
 /** Local calendar day key offset from `value` by `days`. */
 export function businessDateKey(value: Date | number | string, days = 0) {
   return businessDayKey(new Date(new Date(value).getTime() + days * DAY_MS));
-}
-
-/** Format an instant or day-start as short business-time text, e.g. "Dec 18". */
-export function businessDateLabel(
-  value: Date | number | string,
-  options: Intl.DateTimeFormatOptions = { month: "short", day: "numeric" },
-) {
-  return new Intl.DateTimeFormat("en-PH", { ...options, timeZone: "UTC" }).format(new Date(new Date(value).getTime() + OFFSET_MS));
 }
 
 /** Format a "YYYY-MM-DD" key as short business-time text. */

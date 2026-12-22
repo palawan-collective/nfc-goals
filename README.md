@@ -31,9 +31,9 @@ merqato-one/
 |-- wrangler.toml               Worker, static assets, D1, R2, x.merqato.digital route
 |-- .dev.vars.example           Non-secret local Worker variables example
 |-- worker/
-|   |-- src/index.ts            Worker fetch handler: /api routes, static assets fallback
+|   |-- src/index.ts            Worker fetch handler: /api routes
 |   |-- src/lib.ts              Session, auth, D1 and API helpers
-|   `-- migrations/0001_init.sql D1 schema
+|   `-- migrations/             D1 schema (0001_init, 0002_operations)
 |-- public/
 |   |-- favicon.png, apple-touch-icon.png, robots.txt, sitemap.xml, llms.txt
 |   `-- images/
@@ -62,8 +62,8 @@ merqato-one/
 |       |-- components/
 |       |   |-- Brand.tsx, Showcase.tsx, marketing sections and guest hub views
 |       |   |-- Reviews.tsx                 Google-first rating panel + branded Google review guide with QR code
-|       |   |-- Rewards.tsx                 Digital VIP loyalty pass (stamps, QR, member number) + published offers
-|       |   |-- FeatureVisuals.tsx         Live generic previews for all six platform feature cards
+|       |   |-- Rewards.tsx                 Loyalty pass (sample member for Cayo Coco, blank card elsewhere) + published offers
+|       |   |-- FeatureVisuals.tsx         Live preview for the homepage "Promotions & rewards" card
 |       |   |-- DashboardVisuals.tsx     SVG chart, metric, donut, progress, table primitives
 |       |   |-- DashboardAnalytics.tsx   Overview/report panels, range tabs, export helpers
 |       |   |-- DashboardOverview.tsx    Overview page and digital hub manager
@@ -99,7 +99,8 @@ Guest hub sub-routes are `menu`, `book`, `payments`, `wifi`, `rewards`, `feedbac
 
 - The app opens directly into the browser-local workspace on the Cayo Coco account.
 - No sign-in or live API call is required for the UI.
-- Workspace edits persist in `localStorage` under `merqato-one-demo-v2`.
+- Workspace edits persist in `localStorage`: the open business under `merqato-one-demo-v2`, any others under `merqato-one-demo-v2-others`.
+- A guest address opens the business it names; an unknown address shows "This destination isn’t available".
 - The Worker API and its authentication remain intact; the build UI simply does not call them.
 
 Set `BUILD_OPEN_ACCESS = false` to restore live sign-in and D1-backed workspaces.
@@ -114,7 +115,7 @@ Set `BUILD_OPEN_ACCESS = false` to restore live sign-in and D1-backed workspaces
 - **Rooms & Rates and Stock & Supplies** are first-class dashboard sections, feeding overview occupancy, stock alerts and restock suggestions.
 - **Sample provenance.** For the Cayo Coco account, room types, unit counts, nightly rates/costs, stock items, prices/costs, orders, payments, bookings, scans, loyalty and feedback are deterministic sample data anchored to the current date. Real resort identity, menu, services, contacts, Wi-Fi network name and password and imagery remain the official Cayo Coco content; sample transactions and sample feedback are labelled as sample throughout the UI.
 
-The demo business lists the real payment avenues: Moretta Pay (for foreign guests), GCash, Maya and QR Ph (one wallet choice), Bank transfer, PayPal and Cash at the resort. The guest Payments page groups GCash/Maya/QR Ph into a single “GCash / Maya / QR Ph” choice, keeps Moretta Pay, Bank to bank transfer, PayPal and Cash at the resort as separate options, and shows each option's verified instructions (for example the resort's GCash QR) without storing payment data. Order confirmation adds an “Open payment options” link that carries the order reference and total as query parameters.
+The demo business lists the real payment avenues: Moreta Pay (for foreign guests), GCash, Maya and QR Ph (one wallet choice), Bank transfer, PayPal and Cash at the resort. In the build workspace Cayo Coco's guest Payments page is a static showcase of the supplied design: its ₱1,240 total, encryption line and instant-receipt wording are design copy, not features. Every other business gets a working chooser that lists only the methods it has switched on, wallets (GCash/Maya/QR Ph) grouped as one choice, with the account details, QR code or instructions it saved. No payment is processed or verified automatically; staff confirm each one.
 
 ## Local development
 
@@ -136,7 +137,7 @@ npm run build
 npx wrangler deploy --dry-run
 ```
 
-Current baseline: typecheck passes, 10 test files / 46 tests pass, production build succeeds.
+Current baseline: typecheck passes, 10 test files / 48 tests pass, production build succeeds.
 
 ## Production deployment
 
@@ -162,22 +163,22 @@ Set `MASTER_ADMIN_EMAILS` as a comma-separated list in the Worker environment (o
 | Cayo Coco guest hub content, logo and images | Done (official resort website + supplied Booking logo); reviews section shows the real Google rating (4.3/5, 70 reviews) first, the Booking.com score breakdown second, and a branded Google review guide whose button opens Cayo Coco's verified Google review form (`placeid=ChIJ-Zrrz34XtzMRJPi68T3jlIk`), plus a scannable QR code and a separate private feedback form |
 | Cayo Coco owner dashboard (analytics, reports, rooms, stock, payments ledger) | Done with deterministic sample transactional data; dates, costs, rates and stock are sample |
 | Cayo Coco booking/order/feedback/content persistence | Browser-local sample workspace only while `BUILD_OPEN_ACCESS = true` |
-| Worker API routes, auth, D1 schema | Implemented and covered by local API tests |
+| Worker API routes, auth, D1 schema | Implemented; no automated Worker tests yet |
 | Remote D1 | Schema migrated; no live business row seeded yet |
 | R2 bucket | Configured in `wrangler.toml`; not used by build-stage UI |
 | `MASTER_ADMIN_EMAILS` | Empty; set before using live master admin |
 | Live sign-in | Implemented; bypassed while build mode is on |
-| Cayo Coco Booking.com public review text | Not imported; only supplied score, category scores and reviewer names are shown |
+| Cayo Coco Booking.com public review text | Not imported; only the supplied score and category scores are shown |
 | Wi-Fi | Official network `Cayo Coco Starlink` with the guest password supplied by the owner; the guest page offers copy buttons, a one-tap "Copy & connect" and a `WIFI:` join QR. Editable from the owner dashboard |
 
 ## Data notes
 
 - Real resort facts come from `cayococoisland.com` and the Booking.com listing details: location, contacts, rooms, included meals, restaurant/bar/spa/tours, prices published by the resort, transfer guidance and guest rating.
-- Only priced menu items are individually orderable (extra breakfast at PHP 300 each, with one complimentary breakfast included). Included full-board meals and bar drinks are displayed as included or "Ask at the bar" and cannot be ordered.
+- Only priced menu items are individually orderable (extra breakfast at PHP 300 each, with one complimentary breakfast included). Items priced at ₱0 cannot be ordered and show "Included" (when their description says so), "Ask at the bar" (bar categories) or "Ask for price".
 - Promotions, rewards, bookings, orders, feedback and loyalty entries are sample workspace data, with sample feedback explicitly labelled.
 - The platform header/marketing page keep Palawan Collective branding and generic sample imagery; Cayo Coco's logo, photography and copy appear only inside the Cayo Coco account (its guest hub and owner workspace).
-- The Rewards & Offers hub (`components/Rewards.tsx`) is a dark emerald-and-gold digital VIP loyalty pass: Cayo Coco logo, a member name / membership number / valid-until date derived deterministically from the featured sample loyalty member, ten stamp circles with earned vs. pending states (5 and 10 marked as milestones), the count “N / 10 stamps collected”, a QR code that opens the Rewards page on another device, and a clearly labelled sample notice in the build workspace. The pass states only mechanics the business actually controls — stamps are added at reception and reception confirms what a completed card unlocks — with no invented discounts, prices or reward promises. Below it are the resort's real published offers (all-inclusive stay, Mobula Divers reef dives, private beach dinner) rendered as editorial cards; inactive promotions are hidden and an honest empty state appears when none are published. The platform homepage “Promotions & rewards” card uses the generic live preview `RewardsFeatureVisual` (no client logo, name or photos).
+- The Rewards & Offers hub (`components/Rewards.tsx`) is a dark emerald-and-gold digital VIP loyalty pass: Cayo Coco logo, a member name / membership number / valid-until date derived deterministically from the featured sample loyalty member, ten stamp circles with earned vs. pending states (5 and 10 marked as milestones), the count “N / 10 stamps collected”, a QR code that opens the Rewards page on another device, and a clearly labelled sample notice in the build workspace. Guests do not sign in, so the page cannot know whose card to show: every other business gets the same card blank, without a name or number. The pass states only mechanics the business actually controls — stamps are added at reception and reception confirms what a completed card unlocks — with no invented discounts, prices or reward promises. Below it are the resort's real published offers (all-inclusive stay, Mobula Divers reef dives, private beach dinner) rendered as editorial cards; inactive promotions are hidden and an honest empty state appears when none are published. The platform homepage “Promotions & rewards” card uses the generic live preview `RewardsFeatureVisual` (no client logo, name or photos).
 - Dashboard overview KPI cards (`MetricCard` in `components/DashboardVisuals.tsx`) each pair the headline figure with a visual that matches the same ledger totals: the Revenue hero card (dark emerald with a gold botanical accent) shows a smoothed daily-revenue area sparkline, Gross profit shows a margin ring, Collected shows the collected-vs-outstanding split bar, and Orders shows daily order columns. Every visual carries an accessible label with its figures; the cards still expose the plain values and breakdowns when a metric has no chart. Overview totals reconcile with the daily revenue series (revenue and profit sums match, and orders equal billable orders plus cancelled), with Rooms-tonight ADR/RevPAR labelled as 30-day period figures so they are not confused with tonight's occupancy.
-- Guest Wi-Fi (`WifiFlow` in `pages/GuestPage.tsx`) is a cream-and-emerald panel on the Cayo Coco theme: ripple Wi-Fi emblem, Playfair "Guest Wi-Fi" heading, network-name and password fields each with a Copy button, a dark emerald "Copy & connect" button that copies both values, and a "Scan to connect directly" QR that encodes the standard `WIFI:T:WPA;S:…;P:…;;` payload so a phone camera can join the network in one tap. The page also notes resort-wide Starlink coverage, links to reception and the Google Maps resort pin, and falls back to "Ask reception" (no QR) if a business has not published a password.
-- All six platform feature cards on the marketing homepage use the real interface imagery in `public/images/merqato/features/` (menus, orders & bookings, payments, guest Wi-Fi, promotions & rewards, reviews & feedback) instead of generic mock previews. Each image shows the actual destination screen; the cards link to the Cayo Coco demo hub. Marketing motion (scroll reveal, ambient image drift, hover sheen/spotlight, template reveals, and 3D flip cards for the three “How it works” steps with animated UI previews on the back) is CSS-driven and disabled under `prefers-reduced-motion`; on desktop the steps flip on hover, on touch devices on tap, and via keyboard Enter/Space.
+- Guest Wi-Fi (`WifiFlow` in `pages/GuestPage.tsx`) is a cream-and-emerald panel: ripple Wi-Fi emblem, Playfair "Guest Wi-Fi" heading, network-name and password fields each with a Copy button, a dark emerald "Copy & connect" button that copies both values, and a "Scan to connect directly" QR that encodes the standard `WIFI:T:WPA;S:…;P:…;;` payload so a phone camera can join the network in one tap. For Cayo Coco the page also notes resort-wide Starlink coverage. It links to reception and the business's map when one is saved, and falls back to "Ask reception" (no QR) if a business has not published a password.
+- Five of the six feature cards on the marketing homepage use pictures from `public/images/merqato/features/` (menus, orders & bookings, payments, guest Wi-Fi, reviews & feedback); "Promotions & rewards" uses the live preview `RewardsFeatureVisual`. The cards link to the Cayo Coco demo hub. Marketing motion (scroll reveal, ambient image drift, hover sheen/spotlight, template reveals, and 3D flip cards for the three “How it works” steps with animated UI previews on the back) is CSS-driven and disabled under `prefers-reduced-motion`; on desktop the steps flip on hover, on touch devices on tap, and via keyboard Enter/Space.
 - The reviews experience (`components/Reviews.tsx`) uses only verified public data: Google Business Profile rating 4.3/5 from 70 reviews and the 7.8/10 Booking.com score from 42 stays with its category scores. It does not show invented quotes, the reviewer list, or 5-star claims on Cayo Coco. **Google is the primary review channel for every business and the final button opens Google, never Booking.com:** Cayo Coco ships with its verified Google review form link (`https://search.google.com/local/writereview?placeid=ChIJ-Zrrz34XtzMRJPi68T3jlIk`) derived from the Maps place ID. Any owner can paste a Google review link (`https://g.page/r/…/review`, a `writereview?placeid=…` link, or a Google Maps link containing a `place_id:ChIJ…`) in Dashboard → Settings → Google reviews; place links are converted to a one-tap review form link automatically. That guide also shows a scannable QR code (SVG, download from Settings) that opens the same link from another device. When no Google link is saved, the guide opens the saved Google Maps listing or a real Google Maps search for the business and says so. No fake on-site review form is shown — reviews are always submitted on Google's own form. No unverified review deep link is invented.

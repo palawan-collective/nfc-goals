@@ -42,10 +42,6 @@ export function createPaymentMethod(key: PaymentMethodKey, id = uuid()): Payment
   };
 }
 
-export function createPaymentMethodTemplates() {
-  return paymentMethodDefinitions.map((definition) => createPaymentMethod(definition.key));
-}
-
 export function normalizePaymentMethod(method: Partial<PaymentMethod> & Pick<PaymentMethod, "id" | "name">): PaymentMethod {
   const normalized: PaymentMethod = {
     ...method,
@@ -79,14 +75,31 @@ export function ensurePaymentMethodTemplates(methods: PaymentMethod[]) {
   return [...standard, ...custom];
 }
 
-export function isPaymentMethodConfigured(method: PaymentMethod) {
+/** True when a guest can pay without asking: an account, a QR code or a payment link. */
+export function hasPaymentDestination(method: PaymentMethod) {
   const key = paymentMethodKey(method);
   const hasLink = Boolean(method.paymentUrl?.trim() || method.qrCodeUrl?.trim());
   const hasWalletDestination = Boolean(method.accountName?.trim() && method.accountNumber?.trim());
   if (key === "gcash" || key === "maya") return hasLink || hasWalletDestination;
   if (key === "qrph") return Boolean(method.accountName?.trim() && hasLink);
   if (key === "bank") return Boolean(method.bankName?.trim() && method.accountName?.trim() && method.accountNumber?.trim());
-  return Boolean(method.name.trim() && (hasLink || hasWalletDestination));
+  return hasLink || hasWalletDestination;
+}
+
+/** Ready to show guests: somewhere to send money, or instructions such as "pay in cash at reception". */
+export function isPaymentMethodConfigured(method: PaymentMethod) {
+  return Boolean(method.name.trim() && (hasPaymentDestination(method) || method.instructions?.trim()));
+}
+
+/** Method names for a "how will you pay" list: cash first, or `fallback` when the business has no cash method. */
+export function paymentChoices(methods: PaymentMethod[], fallback: string) {
+  const names = methods.map((method) => method.name);
+  return Array.from(new Set([names.find(isCashName) ?? fallback, ...names]));
+}
+
+/** Whole word only, so GCash is not mistaken for cash. */
+export function isCashName(name: string) {
+  return /\bcash\b/i.test(name);
 }
 
 /** Legacy methods did not have a configured flag; new incomplete drafts do. */
@@ -105,7 +118,7 @@ export function paymentMethodErrors(methods: PaymentMethod[], allowPlaceholders 
   for (const method of methods) {
     if (!method.enabled) continue;
     if (method.isPlaceholder && !allowPlaceholders) errors.push(`${method.name} still contains demo placeholders. Replace them before going live.`);
-    if (!isPaymentMethodConfigured(method) && !(allowPlaceholders && method.isPlaceholder)) errors.push(`${method.name} needs a complete payment destination, or disable it.`);
+    if (!isPaymentMethodConfigured(method) && !(allowPlaceholders && method.isPlaceholder)) errors.push(`${method.name} needs a complete payment destination or guest instructions, or disable it.`);
     if (method.paymentUrl && !/^https:\/\//i.test(method.paymentUrl.trim())) errors.push(`${method.name} payment links must use HTTPS.`);
     if (method.qrCodeUrl && !isValidPaymentQrUrl(method.qrCodeUrl)) errors.push(`${method.name} QR images must be HTTPS/site-relative URLs or PNG, JPEG and WebP uploads up to 1 MB.`);
   }

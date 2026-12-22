@@ -143,17 +143,11 @@ export const cayoCocoBookingServices = [
   "Room or guest request",
 ];
 
-export const defaultBookingServices = [
-  "Reservation",
-  "Appointment",
-  "Guest service",
-  "Island tour",
-  "Snorkelling",
-  "Dinner reservation",
-];
-
-export function bookingServicesFor(slug?: string) {
-  return isCayoCoco(slug) ? cayoCocoBookingServices : defaultBookingServices;
+export function bookingServicesFor({ slug, features }: { slug: string; features: string[] }) {
+  if (isCayoCoco(slug)) return cayoCocoBookingServices;
+  if (features.includes("spa")) return ["Spa treatment", "Dinner reservation", "Island tour"];
+  if (features.includes("tours")) return ["Island tour", "Snorkelling", "Dinner reservation"];
+  return ["Reservation", "Appointment", "Guest service"];
 }
 
 export const cayoCocoTransport = {

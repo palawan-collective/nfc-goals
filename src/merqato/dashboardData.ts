@@ -4,7 +4,8 @@ import type {
 import {
   addDays, businessDateKey, businessDayKey, businessDayStart, businessHour, businessKeyLabel, businessWeekday, DAY_MS,
 } from "./businessTime";
-import { sampleCategoryOrder, sampleProductById, sampleProductByName } from "./sampleLedger";
+import { demoBusinessId } from "./demo";
+import { sampleCategoryOrder, sampleProductById } from "./sampleLedger";
 import { formatPeso } from "./utils";
 
 /**
@@ -12,10 +13,13 @@ import { formatPeso } from "./utils";
  *
  * Every number shown in the dashboard is derived from the same workspace
  * records (orders with line-item costs, scans, bookings, feedback, rooms and
- * stock). Nothing is fabricated from static totals. When the workspace is the
- * browser-local Cayo Coco sample, those records are labelled sample data in
- * the UI. Day, hour and weekday grouping uses Palawan business time (UTC+8).
+ * stock). Day, hour and weekday grouping uses Palawan business time (UTC+8).
  */
+
+/** The seeded Cayo Coco workspace. Businesses people create themselves are never "sample data". */
+export function isSampleWorkspace(data: WorkspaceData) {
+  return data.business?.id === demoBusinessId;
+}
 
 export const CHART_COLORS = {
   teal: "#2f7d73",
@@ -99,19 +103,6 @@ export function resolveWindow(days: number, now: Date = new Date()): AnalyticsWi
   };
 }
 
-export function previousWindow(window: AnalyticsWindow): AnalyticsWindow {
-  const span = window.endMs - window.startMs;
-  return {
-    ...window,
-    startMs: window.previousStartMs,
-    endMs: window.previousEndMs,
-    startKey: businessDayKey(new Date(window.previousStartMs)),
-    endKey: businessDayKey(new Date(window.previousEndMs - DAY_MS)),
-    previousStartMs: window.previousStartMs - span,
-    previousEndMs: window.previousStartMs,
-  };
-}
-
 function timeOf(value: string | undefined) {
   if (!value) return Number.NaN;
   return new Date(value).getTime();
@@ -140,8 +131,8 @@ export type LedgerTransaction = {
   customerPhone: string;
   items: OrderItem[];
   total: number;
+  /** 0 means no unit costs are recorded, so profit is unknown rather than 100%. */
   cost: number;
-  hasCost: boolean;
   profit: number;
   category: string;
   paymentMethod: string;
@@ -157,16 +148,16 @@ export type LedgerTransaction = {
   isStay: boolean;
 };
 
+/** Unit cost, or 0 when none is recorded. Seeded items are matched by id, because other businesses sell "Pancakes" too. */
 function itemCost(item: OrderItem) {
-  if (typeof item.cost === "number" && Number.isFinite(item.cost)) return { cost: item.cost, known: true };
-  const fallback = sampleProductById(item.menuItemId) ?? sampleProductByName(item.name);
-  if (fallback && fallback.price === item.price) return { cost: fallback.cost, known: true };
-  return { cost: 0, known: false };
+  if (typeof item.cost === "number" && Number.isFinite(item.cost)) return item.cost;
+  const seeded = sampleProductById(item.menuItemId);
+  return seeded && seeded.price === item.price ? seeded.cost : 0;
 }
 
 function itemCategory(item: OrderItem): string | undefined {
   if (item.category) return item.category;
-  return sampleProductById(item.menuItemId)?.category ?? sampleProductByName(item.name)?.category;
+  return sampleProductById(item.menuItemId)?.category;
 }
 
 function orderCategory(order: Order, items: OrderItem[]): string {
@@ -188,10 +179,8 @@ function orderCategory(order: Order, items: OrderItem[]): string {
 }
 
 export function toTransaction(order: Order): LedgerTransaction {
-  const lines = order.items.map((item) => ({ item, ...itemCost(item) }));
-  const cost = lines.reduce((sum, line) => sum + line.cost * line.item.quantity, 0);
-  const hasCost = lines.length > 0 && lines.every((line) => line.known);
-  const total = Number.isFinite(order.total) ? order.total : lines.reduce((sum, line) => sum + line.item.price * line.item.quantity, 0);
+  const cost = order.items.reduce((sum, item) => sum + itemCost(item) * item.quantity, 0);
+  const total = Number.isFinite(order.total) ? order.total : order.items.reduce((sum, item) => sum + item.price * item.quantity, 0);
   const category = orderCategory(order, order.items);
   return {
     id: order.id,
@@ -203,7 +192,6 @@ export function toTransaction(order: Order): LedgerTransaction {
     items: order.items,
     total,
     cost,
-    hasCost,
     profit: total - cost,
     category,
     paymentMethod: order.paymentMethod,
@@ -240,6 +228,8 @@ export type PeriodSummary = {
   refunds: number;
   averageOrder: number;
   orderCount: number;
+  /** Orders guests placed themselves through a QR code or NFC tag. */
+  guestOrders: number;
   completedOrders: number;
   cancelledOrders: number;
   cancellationRate: number;
@@ -278,7 +268,7 @@ function firstOrderByGuest(orders: Order[]) {
 function emptySummary(): PeriodSummary {
   return {
     revenue: 0, cost: 0, profit: 0, margin: 0, collected: 0, outstanding: 0, refunds: 0, averageOrder: 0,
-    orderCount: 0, completedOrders: 0, cancelledOrders: 0, cancellationRate: 0, paidOrders: 0, pendingVerification: 0,
+    orderCount: 0, guestOrders: 0, completedOrders: 0, cancelledOrders: 0, cancellationRate: 0, paidOrders: 0, pendingVerification: 0,
     bookingCount: 0, bookingGuests: 0, scanCount: 0, feedbackCount: 0, averageRating: 0,
     uniqueGuests: 0, returningGuests: 0, newGuests: 0, repeatRate: 0,
   };
@@ -290,6 +280,7 @@ export function getPeriodSummary(data: WorkspaceData, window: TimeWindow): Perio
   for (const order of data.orders) {
     if (!inWindow(order.createdAt, window)) continue;
     summary.orderCount += 1;
+    if (order.channel !== "front-desk") summary.guestOrders += 1;
     if (order.orderStatus === "completed") summary.completedOrders += 1;
     if (order.orderStatus === "cancelled") {
       summary.cancelledOrders += 1;
@@ -382,29 +373,6 @@ export function compareSummary(data: WorkspaceData, window: AnalyticsWindow): Co
   };
 }
 
-/**
- * Legacy report metrics kept for existing consumers. Counts are taken from the
- * actual workspace records in the selected window (defaults to everything).
- */
-export function getReportMetrics(data: WorkspaceData, window?: TimeWindow) {
-  const orders = window ? data.orders.filter((order) => inWindow(order.createdAt, window)) : data.orders;
-  const scans = window ? data.scans.filter((scan) => inWindow(scan.createdAt, window)) : data.scans;
-  const bookings = window ? data.bookings.filter((booking) => inWindow(booking.createdAt, window)) : data.bookings;
-  const feedback = window ? data.feedback.filter((item) => inWindow(item.createdAt, window)) : data.feedback;
-  const orderValue = orders.filter((order) => order.orderStatus !== "cancelled").reduce((sum, order) => sum + order.total, 0);
-  const paidValue = orders.filter((order) => order.paymentStatus === "paid" && order.orderStatus !== "cancelled").reduce((sum, order) => sum + order.total, 0);
-  return {
-    scans: scans.length,
-    orders: orders.length,
-    bookings: bookings.length,
-    feedback: feedback.length,
-    orderValue,
-    paidValue,
-    pendingPayments: orders.filter((order) => order.orderStatus !== "cancelled" && order.paymentStatus !== "paid" && order.paymentStatus !== "refunded").length,
-    scanToOrder: scans.length ? (orders.length / scans.length) * 100 : 0,
-  };
-}
-
 // ---------------------------------------------------------------------------
 // Activity series and mixes
 // ---------------------------------------------------------------------------
@@ -433,7 +401,7 @@ function countByBusinessDay(items: Array<{ createdAt: string }>) {
 }
 
 /** Scans, orders, bookings and feedback per business day, derived from actual records. */
-export function buildActivitySeries(data: WorkspaceData, days: number, _demo = false, now: Date = new Date()): ActivityPoint[] {
+export function buildActivitySeries(data: WorkspaceData, days: number, now: Date = new Date()): ActivityPoint[] {
   const span = Math.max(1, Math.floor(Number(days) || 1));
   const todayStart = businessDayStart(now);
   const scans = countByBusinessDay(data.scans);
@@ -486,17 +454,8 @@ export function buildRevenueSeries(data: WorkspaceData, days: number, now: Date 
   return Array.from(buckets.values()).map((bucket) => ({ ...bucket, profit: bucket.revenue - bucket.cost }));
 }
 
-export function getChannelMix(data: WorkspaceData, _demo = false): MixItem[] {
-  const qr = data.scans.filter((scan) => scan.source === "qr").length;
-  const nfc = data.scans.filter((scan) => scan.source === "nfc").length;
-  return [
-    { label: "QR scans", value: qr, color: CHART_COLORS.teal },
-    { label: "NFC taps", value: nfc, color: CHART_COLORS.gold },
-  ];
-}
-
-export function getChannelMixForWindow(data: WorkspaceData, window: TimeWindow): MixItem[] {
-  const scans = data.scans.filter((scan) => inWindow(scan.createdAt, window));
+export function getChannelMix(data: WorkspaceData, window?: TimeWindow): MixItem[] {
+  const scans = window ? data.scans.filter((scan) => inWindow(scan.createdAt, window)) : data.scans;
   return [
     { label: "QR scans", value: scans.filter((scan) => scan.source === "qr").length, color: CHART_COLORS.teal },
     { label: "NFC taps", value: scans.filter((scan) => scan.source === "nfc").length, color: CHART_COLORS.gold },
@@ -607,10 +566,9 @@ export function getProductPerformance(data: WorkspaceData, window: TimeWindow): 
         key, name: item.name, category, quantity: 0, orders: 0, revenue: 0, cost: 0, profit: 0, margin: 0,
         color: categoryColor(category), orderIds: new Set<string>(),
       };
-      const { cost } = itemCost(item);
       entry.quantity += item.quantity;
       entry.revenue += item.price * item.quantity;
-      entry.cost += cost * item.quantity;
+      entry.cost += itemCost(item) * item.quantity;
       entry.orderIds.add(order.id);
       products.set(key, entry);
     }
@@ -700,11 +658,6 @@ function summarizeGuests(orders: Order[]): GuestSummary[] {
     .sort((a, b) => b.spend - a.spend);
 }
 
-/** All-time guest directory built from non-cancelled orders. */
-export function getGuestDirectory(data: WorkspaceData): GuestSummary[] {
-  return summarizeGuests(data.orders);
-}
-
 export type GuestInsights = {
   uniqueGuests: number;
   returningGuests: number;
@@ -786,7 +739,7 @@ function extractStays(data: WorkspaceData): StayStayNight[] {
         checkInMs,
         checkOutMs: checkInMs + nights * DAY_MS,
         unitPrice: item.price,
-        unitCost: itemCost(item).cost,
+        unitCost: itemCost(item),
         roomNumber: order.roomNumber,
       });
     }
@@ -917,13 +870,6 @@ export function getUpcomingBookings(data: WorkspaceData, limit = 6, now: Date = 
     .slice(0, limit);
 }
 
-export function getTodayBookings(data: WorkspaceData, now: Date = new Date()) {
-  const todayKey = businessDateKey(now);
-  return data.bookings
-    .filter((booking) => booking.status !== "cancelled" && booking.requestedDate === todayKey)
-    .sort((a, b) => a.requestedTime.localeCompare(b.requestedTime));
-}
-
 export type PatternPoint = { label: string; orders: number; revenue: number };
 
 export function getHourlyPattern(data: WorkspaceData, window: TimeWindow): PatternPoint[] {
@@ -1007,24 +953,6 @@ export function buildEventsCsv(data: WorkspaceData): string {
   for (const order of data.orders) rows.push([order.createdAt, "order", order.reference, `${order.customerName} · ${formatPeso(order.total)} · ${order.paymentStatus}`]);
   for (const booking of data.bookings) rows.push([booking.createdAt, "booking", booking.id, `${booking.guestName} · ${booking.service}`]);
   for (const item of data.feedback) rows.push([item.createdAt, "feedback", item.id, `${item.name} · ${item.rating} stars`]);
-  return toCsv(rows);
-}
-
-export function transactionsToCsv(transactions: LedgerTransaction[]): string {
-  const rows: ExportCell[][] = [[
-    "Reference", "Created", "Guest", "Phone", "Category", "Items", "Total", "Cost", "Profit", "Margin %",
-    "Payment method", "Payment status", "Order status", "Channel", "Paid at", "Refunded", "Sample",
-  ]];
-  for (const transaction of transactions) {
-    rows.push([
-      transaction.reference, transaction.createdAt, transaction.customerName, transaction.customerPhone, transaction.category,
-      transaction.items.map((item) => `${item.quantity} × ${item.name}`).join("; "),
-      transaction.total, transaction.cost, transaction.profit,
-      transaction.total > 0 ? Math.round((transaction.profit / transaction.total) * 1000) / 10 : 0,
-      transaction.paymentMethod, transaction.paymentStatus, transaction.orderStatus, transaction.channel,
-      transaction.paidAt ?? "", transaction.refundedAmount ?? "", transaction.sample ? "yes" : "no",
-    ]);
-  }
   return toCsv(rows);
 }
 
@@ -1131,11 +1059,6 @@ export function buildWorkbookSheets(data: WorkspaceData, window: AnalyticsWindow
     { name: "Rooms", rows: roomRows },
     { name: "Inventory", rows: inventoryRows },
   ];
-}
-
-/** True for the seeded browser-local sample workspace (or any order flagged sample). */
-export function isSampleWorkspace(data: WorkspaceData) {
-  return data.orders.some((order) => order.sample) || data.bookings.some((booking) => booking.sample) || data.feedback.some((item) => item.sample);
 }
 
 /** Orders created in the current window, newest first, with derived cost/profit. */

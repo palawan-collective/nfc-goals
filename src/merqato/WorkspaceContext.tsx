@@ -1,18 +1,21 @@
 /* eslint-disable react-refresh/only-export-components */
-import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { createDemoData, demoBusinessId } from "./demo";
+import { CAYO_COCO_SLUG } from "./cayoCoco";
 import { BUILD_OPEN_ACCESS } from "./buildMode";
 import * as live from "./live";
 import type {
   Booking, Business, Feedback, InventoryItem, LoyaltyMember, MenuItem, NewBooking, NewCharge, NewFeedback,
   NewOrder, Order, OrderItem, Promotion, QrTag, RoomType, StaffInvitation, StaffMember, WorkspaceData,
 } from "./types";
-import { sampleProductById, sampleProductByName } from "./sampleLedger";
+import { sampleProductById } from "./sampleLedger";
 import { normalizeGoogleReviewUrl } from "./googleReviews";
-import { makeId, slugify, uuid } from "./utils";
+import { isGuestHost, makeId, slugify, uuid } from "./utils";
 
 const STORAGE_KEY = "merqato-one-demo-v2";
+/** Demo businesses created in this browser other than the open one, which lives in STORAGE_KEY. */
+const OTHERS_KEY = `${STORAGE_KEY}-others`;
 type Mode = "demo" | "live";
 type LoadState = "loading" | "ready" | "unauthenticated" | "onboarding" | "not-found" | "error";
 
@@ -25,7 +28,6 @@ type WorkspaceContextValue = {
   authenticated: boolean;
   startDemo: () => void;
   startLive: () => void;
-  resetDemo: () => void;
   refresh: () => Promise<void>;
   signIn: (email: string, password: string) => Promise<void>;
   signOut: () => Promise<void>;
@@ -83,6 +85,18 @@ function readDemo(): WorkspaceData {
   return createDemoData();
 }
 
+function readOtherDemos(): Record<string, WorkspaceData> {
+  try {
+    const stored = JSON.parse(localStorage.getItem(OTHERS_KEY) || "[]") as WorkspaceData[];
+    return Object.fromEntries(stored.filter((item) => item?.business && Array.isArray(item.menu)).map((item) => [item.business!.id, item]));
+  } catch { return {}; }
+}
+
+function store(key: string, value: unknown) {
+  try { localStorage.setItem(key, JSON.stringify(value)); }
+  catch { /* Storage is full or blocked: the workspace still works until the page is reloaded. */ }
+}
+
 function initialDemoRequested() {
   if (BUILD_OPEN_ACCESS) return true;
   return new URLSearchParams(window.location.search).get("demo") === "1" || sessionStorage.getItem("merqato-mode") === "demo";
@@ -92,22 +106,18 @@ function emptyWorkspaceData(): WorkspaceData {
   return { business: null, menu: [], orders: [], bookings: [], feedback: [], tags: [], scans: [], promotions: [], staff: [], loyalty: [], inventory: [], rooms: [], metrics: { scans: 0, orders: 0, bookings: 0, reviews: 0 } };
 }
 
-function isGuestHost() {
-  const hostname = window.location.hostname;
-  return hostname === "go.merqato.digital" || hostname.endsWith(".go.merqato.digital");
-}
-
 export function WorkspaceProvider({ children }: { children: ReactNode }) {
   const location = useLocation();
   const navigate = useNavigate();
   const [mode, setMode] = useState<Mode>(() => initialDemoRequested() ? "demo" : "live");
   const [data, setData] = useState<WorkspaceData>(() => readDemo());
-  const [ownerBusinesses, setOwnerBusinesses] = useState<Business[]>([]);
+  const [otherDemos] = useState(readOtherDemos);
+  const [ownerBusinesses, setOwnerBusinesses] = useState<Business[]>(() => mode === "demo" ? Object.values(otherDemos).map((item) => item.business!) : []);
   const [state, setState] = useState<LoadState>(mode === "demo" ? "ready" : "loading");
   const [error, setError] = useState("");
   const [authenticated, setAuthenticated] = useState(mode === "demo");
   const requestRef = useRef(0);
-  const demoWorkspacesRef = useRef<Record<string, WorkspaceData>>({});
+  const demoWorkspacesRef = useRef<Record<string, WorkspaceData>>(otherDemos);
   const ownerArea = location.pathname.startsWith("/dashboard");
   const slug = location.pathname.match(/^\/g\/([^/]+)/)?.[1] || (isGuestHost() ? location.pathname.match(/^\/([^/]+)/)?.[1] : undefined);
   const requestedBusinessId = new URLSearchParams(location.search).get("business") || undefined;
@@ -171,9 +181,13 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       : []);
   }, [mode, data.business]);
 
-  useEffect(() => {
-    if (mode === "demo" && data.business) demoWorkspacesRef.current[data.business.id] = data;
-  }, [mode, data]);
+  // A guest address opens the business it names, never whichever demo business happens to be open.
+  useLayoutEffect(() => {
+    if (mode !== "demo" || !slug || data.business?.slug === slug) return;
+    const target = Object.values(demoWorkspacesRef.current).find((item) => item.business?.slug === slug)
+      ?? (slug === CAYO_COCO_SLUG ? createDemoData() : undefined);
+    if (target) setData(target);
+  }, [mode, slug, data.business?.slug]);
 
   useEffect(() => {
     if (mode !== "demo" || !requestedBusinessId || data.business?.id === requestedBusinessId) return;
@@ -182,8 +196,16 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   }, [mode, requestedBusinessId, data.business?.id]);
 
   useEffect(() => {
-    if (mode === "demo") localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
+    if (mode !== "demo") return;
+    if (data.business) demoWorkspacesRef.current[data.business.id] = data;
+    store(STORAGE_KEY, data);
   }, [data, mode]);
+
+  const openBusinessId = data.business?.id;
+  useEffect(() => {
+    if (mode !== "demo") return;
+    store(OTHERS_KEY, Object.values(demoWorkspacesRef.current).filter((item) => item.business?.id !== openBusinessId));
+  }, [mode, openBusinessId]);
 
   const refresh = useCallback(async () => {
     if (mode === "demo") return;
@@ -209,13 +231,6 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     navigate({ pathname: location.pathname, search: params.toString() }, { replace: true });
     setMode("live");
   }, [location.pathname, location.search, navigate]);
-
-  const resetDemo = useCallback(() => {
-    localStorage.removeItem(STORAGE_KEY);
-    const demoData = createDemoData();
-    demoWorkspacesRef.current = demoData.business ? { [demoData.business.id]: demoData } : {};
-    setData(demoData);
-  }, []);
 
   const signIn = useCallback(async (email: string, password: string) => {
     await live.signIn(email, password);
@@ -260,14 +275,14 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       const catalogueItem = data.menu?.find((menuItem) => menuItem.id === item.menuItemId && menuItem.businessId === data.business?.id);
       if (!catalogueItem?.available || !Number.isInteger(item.quantity) || item.quantity < 1 || item.quantity > 100) throw new Error("One of the selected items is unavailable.");
       if (!(catalogueItem.price > 0)) throw new Error("Items without a set price cannot be ordered in the app.");
-      const product = sampleProductById(catalogueItem.id) ?? sampleProductByName(catalogueItem.name);
-      const line: OrderItem = { menuItemId: item.menuItemId, name: catalogueItem.name, price: catalogueItem.price, quantity: item.quantity };
-      if (product) { line.cost = product.cost; line.category = product.category; }
+      const product = sampleProductById(catalogueItem.id);
+      const line: OrderItem = { menuItemId: item.menuItemId, name: catalogueItem.name, price: catalogueItem.price, quantity: item.quantity, category: product?.category ?? catalogueItem.category };
+      if (product) line.cost = product.cost;
       return line;
     });
     const total = items.reduce((sum, item) => sum + item.price * item.quantity, 0);
     const nowIso = new Date().toISOString();
-    const order: Order = { id: makeId("order"), businessId: data.business.id, reference: `MQ-${Date.now().toString().slice(-8)}`, ...input, items, total, paymentStatus: "pending", orderStatus: "pending", createdAt: nowIso, category: input.category ?? items[0]?.category, channel: input.channel ?? "qr", sample: true, updatedAt: nowIso };
+    const order: Order = { id: makeId("order"), businessId: data.business.id, reference: `MQ-${Date.now().toString().slice(-8)}`, ...input, items, total, paymentStatus: "pending", orderStatus: "pending", createdAt: nowIso, category: input.category ?? items[0]?.category, channel: input.channel ?? "qr", sample: data.business.id === demoBusinessId, updatedAt: nowIso };
     setData((current) => ({ ...current, orders: [order, ...current.orders], metrics: { ...current.metrics, orders: current.metrics.orders + 1 } }));
     return order;
   }, [data.business, data.menu, mode]);
@@ -370,7 +385,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       note: input.note?.trim() || undefined,
       createdAt: nowIso,
       updatedAt: nowIso,
-      sample: true,
+      sample: data.business.id === demoBusinessId,
     };
     setData((current) => ({ ...current, orders: [order, ...current.orders], metrics: { ...current.metrics, orders: current.metrics.orders + 1 } }));
     return order;
@@ -416,11 +431,10 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       await live.recordScan(data.business.id, tagKey, source);
       return;
     }
-    const matchedTag = data.tags.find((tag) => tag.tagKey === tagKey);
-    const event = { id: makeId("scan"), businessId: data.business.id, tagId: matchedTag?.id, tagKey, source, createdAt: new Date().toISOString() };
+    const event = { id: makeId("scan"), businessId: data.business.id, tagKey, source, createdAt: new Date().toISOString() };
     setData((current) => ({
       ...current,
-      scans: [event, ...current.scans].slice(0, 2500),
+      scans: [{ ...event, tagId: current.tags.find((tag) => tag.tagKey === tagKey)?.id }, ...current.scans].slice(0, 2500),
       tags: current.tags.map((tag) => tag.tagKey === tagKey ? { ...tag, scanCount: tag.scanCount + 1 } : tag),
       metrics: { ...current.metrics, scans: current.metrics.scans + 1 },
     }));
@@ -472,7 +486,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       await loadLive();
       return;
     }
-    const clean: InventoryItem = { ...item, name: item.name.trim(), category: item.category.trim() || "General", unit: item.unit.trim() || "units", quantity: Math.round(item.quantity), reorderLevel: Math.max(0, Math.round(item.reorderLevel)), unitCost: item.unitCost, sample: true };
+    const clean: InventoryItem = { ...item, name: item.name.trim(), category: item.category.trim() || "General", unit: item.unit.trim() || "units", quantity: Math.round(item.quantity), reorderLevel: Math.max(0, Math.round(item.reorderLevel)), unitCost: item.unitCost };
     setData((current) => {
       const inventory = current.inventory ?? [];
       return { ...current, inventory: inventory.some((entry) => entry.id === clean.id) ? inventory.map((entry) => entry.id === clean.id ? clean : entry) : [...inventory, clean] };
@@ -488,7 +502,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       await loadLive();
       return;
     }
-    const clean: RoomType = { ...room, name: room.name.trim(), units: Math.round(room.units), nightlyRate: room.nightlyRate, nightlyCost: room.nightlyCost, sample: true };
+    const clean: RoomType = { ...room, name: room.name.trim(), units: Math.round(room.units), nightlyRate: room.nightlyRate, nightlyCost: room.nightlyCost };
     setData((current) => {
       const rooms = current.rooms ?? [];
       return { ...current, rooms: rooms.some((entry) => entry.id === clean.id) ? rooms.map((entry) => entry.id === clean.id ? clean : entry) : [...rooms, clean] };
@@ -538,11 +552,11 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   }, [mode, data]);
 
   const value = useMemo<WorkspaceContextValue>(() => ({
-    mode, data, ownerBusinesses, state, error, authenticated, startDemo, startLive, resetDemo, refresh, signIn, signOut,
+    mode, data, ownerBusinesses, state, error, authenticated, startDemo, startLive, refresh, signIn, signOut,
     updateBusiness, saveMenuItem, createOrder, updateOrderStatus, requestPaymentVerification, markOrderPaid, refundOrder, recordCharge, createBooking,
     updateBookingStatus, submitFeedback, updateFeedbackStatus, recordScan, savePromotion, saveTag, inviteStaff,
     updateLoyaltyStamps, saveInventoryItem, saveRoomType, createBusiness, selectBusiness,
-  }), [mode, data, ownerBusinesses, state, error, authenticated, startDemo, startLive, resetDemo, refresh, signIn, signOut, updateBusiness, saveMenuItem, createOrder, updateOrderStatus, requestPaymentVerification, markOrderPaid, refundOrder, recordCharge, createBooking, updateBookingStatus, submitFeedback, updateFeedbackStatus, recordScan, savePromotion, saveTag, inviteStaff, updateLoyaltyStamps, saveInventoryItem, saveRoomType, createBusiness, selectBusiness]);
+  }), [mode, data, ownerBusinesses, state, error, authenticated, startDemo, startLive, refresh, signIn, signOut, updateBusiness, saveMenuItem, createOrder, updateOrderStatus, requestPaymentVerification, markOrderPaid, refundOrder, recordCharge, createBooking, updateBookingStatus, submitFeedback, updateFeedbackStatus, recordScan, savePromotion, saveTag, inviteStaff, updateLoyaltyStamps, saveInventoryItem, saveRoomType, createBusiness, selectBusiness]);
 
   return <WorkspaceContext.Provider value={value}>{children}</WorkspaceContext.Provider>;
 }
@@ -551,8 +565,4 @@ export function useWorkspace() {
   const context = useContext(WorkspaceContext);
   if (!context) throw new Error("useWorkspace must be used inside WorkspaceProvider");
   return context;
-}
-
-export function isDemoBusiness(data: WorkspaceData) {
-  return data.business?.id === demoBusinessId;
 }

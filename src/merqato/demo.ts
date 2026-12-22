@@ -48,11 +48,11 @@ export function createDemoData(now: Date = new Date()): WorkspaceData {
         {
           id: "pay-moretta",
           methodKey: "custom",
-          name: "Moretta Pay",
+          name: "Moreta Pay",
           kind: "manual",
           enabled: true,
           instructions:
-            "Built for foreign guests visiting Palawan. Pay with an international card, QR Ph, GCash or Maya through Moretta Pay — ask reception for a payment request for your booking, then share the reference with the team.",
+            "Built for foreign guests visiting Palawan. Pay with an international card, QR Ph, GCash or Maya through Moreta Pay — ask reception for a payment request for your booking, then share the reference with the team.",
           accountName: "",
           accountNumber: "",
           qrCodeUrl: "",

@@ -8,6 +8,14 @@ export function formatPeso(value: number) {
   return `₱${new Intl.NumberFormat("en-PH", { maximumFractionDigits: 2 }).format(value)}`;
 }
 
+/** Short form for chart labels: ₱450, ₱12k, ₱1.4M. */
+export function compactPeso(value: number) {
+  if (!Number.isFinite(value) || value === 0) return "₱0";
+  if (Math.abs(value) >= 1_000_000) return `₱${(value / 1_000_000).toFixed(value >= 10_000_000 ? 0 : 1)}M`;
+  if (Math.abs(value) >= 1_000) return `₱${Math.round(value / 1_000)}k`;
+  return `₱${Math.round(value)}`;
+}
+
 export function formatNumber(value: number) {
   return new Intl.NumberFormat("en-PH").format(value);
 }
@@ -39,11 +47,18 @@ export function withDemo(path: string, demo: boolean) {
   return `${urlPath}${search ? `?${search}` : ""}${hash ? `#${hash}` : ""}`;
 }
 
+/** Permanent QR/NFC links live on this host; everywhere else the guest hub is at /g/:slug. */
+export const GUEST_HOST = "go.merqato.digital";
+
+export function isGuestHost(hostname = window.location.hostname) {
+  return hostname === GUEST_HOST || hostname.endsWith(`.${GUEST_HOST}`);
+}
+
 export function permanentGuestUrl(business: Business, tag?: QrTag, source: "qr" | "nfc" = "qr") {
   const params = new URLSearchParams();
   if (tag) params.set("tag", tag.tagKey);
   params.set("source", source);
-  return `https://go.merqato.digital/${business.slug}?${params.toString()}`;
+  return `https://${GUEST_HOST}/${business.slug}?${params.toString()}`;
 }
 
 export function relativeTime(value: string) {

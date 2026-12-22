@@ -87,6 +87,14 @@ describe("guest rewards and offers hub", () => {
     expect(container.textContent).not.toMatch(/Sample pass/);
   });
 
+  it("shows a blank card, never a member's details, when there is no pass to show", () => {
+    const { container } = hub({ loyalty: [], sample: false });
+    expect(screen.getByText("10 stamps fill the card")).toBeInTheDocument();
+    expect(container.querySelectorAll(".mq-vip__stamp")).toHaveLength(LOYALTY_STAMP_GOAL);
+    expect(container.querySelectorAll(".mq-vip__stamp.is-earned")).toHaveLength(0);
+    expect(container.querySelector(".mq-vip__number, .mq-vip__member")).toBeNull();
+  });
+
   it("derives a stable grouped membership number and one-year validity from the member record", () => {
     const detail: LoyaltyMember = {
       id: "lty-1",
@@ -101,7 +109,6 @@ describe("guest rewards and offers hub", () => {
     expect(loyaltyMemberNumber(detail)).toMatch(/^\d{3} \d{3} \d{4} \d{4}$/);
     expect(loyaltyMemberNumber(detail)).toBe(loyaltyMemberNumber({ ...detail }));
     expect(loyaltyMemberNumber(detail)).not.toBe(loyaltyMemberNumber({ ...detail, phone: "+63 918 555 0999" }));
-    expect(loyaltyMemberNumber(undefined)).toBe("000 000 0000 0000");
     expect(loyaltyValidUntil(detail)).toBe("01/27");
     expect(loyaltyValidUntil({ ...detail, createdAt: new Date(2026, 10, 2).toISOString() })).toBe("11/27");
     expect(featuredLoyaltyMember(demo.loyalty)?.name).toBe("Ava Thompson");

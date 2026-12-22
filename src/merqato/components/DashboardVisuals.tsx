@@ -2,7 +2,7 @@ import { useId, type ReactNode } from "react";
 import type { LucideIcon } from "lucide-react";
 import { TrendingDown, TrendingUp } from "lucide-react";
 import type { ActivityPoint, MixItem, RevenuePoint } from "../dashboardData";
-import { formatNumber } from "../utils";
+import { compactPeso, formatNumber } from "../utils";
 
 const TEAL = "#2f7d73";
 const GOLD = "#d9a441";
@@ -182,13 +182,6 @@ export function ActivityChart({ series, demo = false }: { series: ActivityPoint[
   </div>;
 }
 
-function compactPeso(value: number) {
-  if (!Number.isFinite(value) || value === 0) return "₱0";
-  if (Math.abs(value) >= 1_000_000) return `₱${(value / 1_000_000).toFixed(value >= 10_000_000 ? 0 : 1)}M`;
-  if (Math.abs(value) >= 1_000) return `₱${Math.round(value / 1_000)}k`;
-  return `₱${Math.round(value)}`;
-}
-
 /** Grouped revenue and gross-profit columns per business day. */
 export function RevenueChart({ series, ariaLabel = "Daily revenue and gross profit for the selected period" }: { series: RevenuePoint[]; ariaLabel?: string }) {
   const rawId = useId();
@@ -212,7 +205,7 @@ export function RevenueChart({ series, ariaLabel = "Daily revenue and gross prof
   }
   const hasSales = series.some((point) => point.revenue > 0);
   return <div className="mq-modern-chart mq-revenue-chart">
-    <div className="mq-modern-chart__legend"><span><i className="is-scans" />Revenue</span><span><i className="is-orders" />Gross profit</span><small>Sample estimates</small></div>
+    <div className="mq-modern-chart__legend"><span><i className="is-scans" />Revenue</span><span><i className="is-orders" />Gross profit</span></div>
     <svg className="mq-modern-chart__svg" viewBox={`0 0 ${width} ${height}`} role="img" aria-label={ariaLabel}>
       <defs>
         <linearGradient id={`rev-bar-${id}`} x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor="#3d9186" /><stop offset="100%" stopColor="#1f5b54" /></linearGradient>

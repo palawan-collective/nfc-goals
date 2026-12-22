@@ -73,7 +73,7 @@ function buildSteps(business: Business, channel: ReviewChannel): GuideStep[] {
       {
         art: "stars",
         title: "Tap your rating",
-        copy: "Choose 1 to 5 stars for your stay.",
+        copy: "Choose 1 to 5 stars for your visit.",
       },
       {
         art: "post",
@@ -97,7 +97,7 @@ function buildSteps(business: Business, channel: ReviewChannel): GuideStep[] {
       {
         art: "stars",
         title: "Tap your rating",
-        copy: "Choose 1 to 5 stars for your stay.",
+        copy: "Choose 1 to 5 stars for your visit.",
       },
       {
         art: "post",
@@ -125,7 +125,7 @@ function buildSteps(business: Business, channel: ReviewChannel): GuideStep[] {
     {
       art: "post",
       title: "Write and post",
-      copy: "Share a few words about your stay, then tap Post.",
+      copy: "Share a few words about your visit, then tap Post.",
     },
   ];
 }
@@ -140,11 +140,8 @@ function Stars({ value, outOf = 5 }: { value: number; outOf?: number }) {
   );
 }
 
-/**
- * Real review scores for Cayo Coco: Google Business Profile first (4.3/5 from 70 reviews),
- * then the Booking.com score breakdown (7.8/10 from 42 stays). No sample quotes or invented stats.
- */
-export function GuestRatingPanel({ compact = false, showBooking = true }: { compact?: boolean; showBooking?: boolean }) {
+/** Cayo Coco's own published review scores. Never render this for another business. */
+export function GuestRatingPanel({ compact = false }: { compact?: boolean }) {
   const g = cayoCocoGoogle;
   const b = cayoCocoBookingRating;
   const numeric = Number(b.score);
@@ -164,24 +161,22 @@ export function GuestRatingPanel({ compact = false, showBooking = true }: { comp
           <a className="mq-rv-rating__out" href={g.listingUrl} target="_blank" rel="noreferrer">View <ArrowUpRight /></a>
         </div>
       </section>
-      {showBooking && (
-        <section className="mq-rv-rating__booking" aria-label="Booking.com score">
-          <header className="mq-rv-rating__booking-head">
-            <span className="mq-rv-rating__booking-title"><small>BOOKING.COM SCORE</small><span>{b.count} verified stays</span></span>
-            <span className="mq-rv-rating__booking-score"><b>{b.score}</b><small>/10</small></span>
-            <span className="mq-rv-rating__booking-verdict"><b>{bookingVerdict(numeric)}</b><small>Guest score</small></span>
-          </header>
-          <div className="mq-rv-rating__rows" role="list" aria-label="Booking.com category scores">
-            {b.categories.map((item) => (
-              <div className="mq-rv-rating__row" role="listitem" key={item.label}>
-                <span className="mq-rv-rating__label">{item.label}</span>
-                <span className="mq-rv-rating__bar" aria-hidden="true"><i style={{ width: `${Math.min(100, Number(item.score) * 10)}%` }} /></span>
-                <b className="mq-rv-rating__value">{item.score}</b>
-              </div>
-            ))}
-          </div>
-        </section>
-      )}
+      <section className="mq-rv-rating__booking" aria-label="Booking.com score">
+        <header className="mq-rv-rating__booking-head">
+          <span className="mq-rv-rating__booking-title"><small>BOOKING.COM SCORE</small><span>{b.count} verified stays</span></span>
+          <span className="mq-rv-rating__booking-score"><b>{b.score}</b><small>/10</small></span>
+          <span className="mq-rv-rating__booking-verdict"><b>{bookingVerdict(numeric)}</b><small>Guest score</small></span>
+        </header>
+        <div className="mq-rv-rating__rows" role="list" aria-label="Booking.com category scores">
+          {b.categories.map((item) => (
+            <div className="mq-rv-rating__row" role="listitem" key={item.label}>
+              <span className="mq-rv-rating__label">{item.label}</span>
+              <span className="mq-rv-rating__bar" aria-hidden="true"><i style={{ width: `${Math.min(100, Number(item.score) * 10)}%` }} /></span>
+              <b className="mq-rv-rating__value">{item.score}</b>
+            </div>
+          ))}
+        </div>
+      </section>
       {!compact && <p className="mq-rv-rating__foot">Google and Booking.com scores are shown as published on our listings. Public reviews are collected and verified by each platform.</p>}
     </article>
   );
@@ -268,7 +263,7 @@ export function ReviewGuideCard({
           : <span className="mq-rv-guide__logo mq-rv-guide__logo--fallback"><PalmMark /></span>}
         <div className="mq-rv-guide__title">
           <small>GOOGLE REVIEW GUIDE</small>
-          <Heading>Share your stay</Heading>
+          <Heading>Share your experience</Heading>
         </div>
         <span className="mq-rv-guide__badge">{channel.mode === "direct" ? "1 tap" : "4 steps"}</span>
       </header>
@@ -304,7 +299,7 @@ export function ReviewGuideCard({
           <b><Smartphone /> {channel.mode === "direct" ? "Scan to review from another device" : channel.mode === "listing" ? "Scan to open our Google listing" : "Scan to find us on Google Maps"}</b>
           <span>
             {channel.mode === "direct"
-              ? "Point your phone camera at the code — it opens the same Google review form for this stay."
+              ? "Point your phone camera at the code — it opens the same Google review form."
               : channel.mode === "listing"
                 ? "Point your phone camera at the code to open our Google listing, then tap “Write a review”."
                 : "Point your phone camera at the code to open Google Maps on your phone."}

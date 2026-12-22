@@ -1,5 +1,7 @@
 /* Owner workspace */
 .mq-dashboard { display: flex; background: #f5f7f5; color: #163b3d; }
+/* `.mq-dashboard button { font: inherit }` outranks single-class button styles, so set the size here too. */
+.mq-dashboard .mq-primary-button, .mq-dashboard .mq-secondary-button { font-size: 12px; font-weight: 700; }
 .mq-dashboard-sidebar { position: fixed; z-index: 100; inset: 0 auto 0 0; display: flex; width: 238px; flex-direction: column; overflow-y: auto; background: #0d3034; color: #fff; scrollbar-width: thin; scrollbar-color: #ffffff25 transparent; }
 .mq-dashboard-sidebar__top { display: flex; align-items: center; justify-content: space-between; padding: 24px 20px 20px; }
 .mq-dashboard-sidebar__top .mq-logo__img { height: 40px; width: auto; }
@@ -176,6 +178,7 @@
 .mq-data-table__head, .mq-data-table__row { display: grid; grid-template-columns: minmax(220px, 2fr) minmax(110px, 1fr) minmax(90px, .7fr) minmax(100px, .8fr) 38px; gap: 12px; align-items: center; padding: 12px 16px; }
 .mq-data-table__head { border-bottom: 1px solid #e3e9e4; background: #f7f9f7; color: #71807e; font-size: 9px; font-weight: 700; text-transform: uppercase; letter-spacing: .06em; }
 .mq-data-table__row { border-bottom: 1px solid #edf0ed; color: #42615b; font-size: 10px; }
+.mq-data-table__row > .mq-status-badge { justify-self: start; }
 .mq-data-table__row:last-child { border-bottom: 0; }
 .mq-data-table__row > div { display: flex; min-width: 0; flex-direction: column; gap: 4px; }
 .mq-data-table__row small { color: #71807e; font-size: 9px; }
@@ -264,7 +267,15 @@
 .mq-wifi-settings form > p { margin: -8px 0 5px; color: #71807e; font-size: 11px; }
 .mq-wifi-preview { padding: 25px; }
 .mq-wifi-preview > .mq-eyebrow { text-align: center; }
-.mq-wifi-preview .mq-wifi-card { margin-top: 20px; }
+.mq-wifi-card { margin-top: 20px; border: 1px solid #e2e8e1; border-radius: 12px; background: #fff; padding: 25px 20px; text-align: center; }
+.mq-wifi-card__icon { display: grid; width: 55px; height: 55px; margin: 0 auto 17px; place-items: center; border-radius: 50%; background: #e3f4e9; color: #3b8d62; }
+.mq-wifi-card__icon svg { width: 26px; height: 26px; }
+.mq-wifi-card h2 { margin: 0; font-size: 27px; }
+.mq-wifi-card > p { margin: 5px 0 18px; color: #71807e; font-size: 11px; }
+.mq-wifi-detail { display: grid; grid-template-columns: 1fr auto auto; gap: 8px; align-items: center; border-top: 1px solid #edf0ed; padding: 13px 0; text-align: left; }
+.mq-wifi-detail > span { color: #71807e; font-size: 10px; }
+.mq-wifi-detail > b { color: #163b3d; font-size: 12px; }
+.mq-wifi-detail > svg { width: 13px; height: 13px; color: #5c8b76; }
 .mq-promotion-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 15px; }
 .mq-promotion-card { overflow: hidden; border: 1px solid #e3e9e4; border-radius: 10px; background: #fff; }
 .mq-promotion-card__image { position: relative; height: 170px; background-position: center; background-size: cover; }
@@ -417,7 +428,7 @@
 .mq-operations-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 15px; }
 .mq-operations-bar .mq-secondary-button { min-height: 36px; padding: 7px 12px; font-size: 10.5px; }
 .mq-panel-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; }
-.mq-mini-export { display: inline-flex; align-items: center; gap: 5px; min-height: 32px; flex: 0 0 auto; border: 1px solid #ddd5c4; border-radius: 8px; background: #fff; padding: 6px 10px; color: #1f5b54; font-size: 10px; font-weight: 700; cursor: pointer; transition: background .2s, border-color .2s; }
+.mq-dashboard .mq-mini-export { display: inline-flex; align-items: center; gap: 5px; min-height: 32px; flex: 0 0 auto; border: 1px solid #ddd5c4; border-radius: 8px; background: #fff; padding: 6px 10px; color: #1f5b54; font-size: 10px; font-weight: 700; cursor: pointer; transition: background .2s, border-color .2s; }
 .mq-mini-export:hover { border-color: #9dbfb4; background: #f2f7f4; }
 .mq-mini-export svg { width: 13px; height: 13px; }
 
@@ -525,7 +536,7 @@
 .mq-modern-overview__grid--bottom { grid-template-columns: minmax(0, 1.5fr) minmax(270px, 1fr); }
 .mq-overview-three { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr) minmax(0, 1.05fr); gap: 15px; }
 .mq-modern-overview__bottom { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(270px, 1fr); gap: 15px; }
-.mq-modern-overview__grid > *, .mq-modern-report-grid > *, .mq-overview-three > *, .mq-modern-overview__bottom > * { min-width: 0; }
+.mq-modern-overview__grid > *, .mq-modern-report-grid > *, .mq-overview-three > *, .mq-modern-overview__bottom > *, .mq-inventory-grid > *, .mq-hub-grid > * { min-width: 0; }
 
 /* Charts */
 .mq-modern-chart { min-width: 0; }

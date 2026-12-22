@@ -2,8 +2,8 @@ import { useEffect, useRef, useState, type CSSProperties, type FormEvent } from 
 import { Link, useLocation, useParams } from "react-router-dom";
 import {
   ArrowLeft, ArrowRight, ArrowUpRight, Banknote, BedDouble, CalendarDays, Check, CheckCircle2,
-  ChevronRight, CircleDollarSign, Clock3, Copy, Compass, CreditCard, Flower2,
-  Facebook, Globe2, Instagram, Landmark, Lock, Mail, MapPin, MessageCircle, Minus, Phone, Plus, QrCode,
+  ChevronRight, CircleDollarSign, Copy, Compass, CreditCard, Flower2,
+  Facebook, Globe2, Instagram, Landmark, Lock, Mail, MapPin, MessageCircle, Minus, Phone, Plus,
   Search, ShieldCheck, Sparkles, Star, Utensils, Wifi, X,
 } from "lucide-react";
 import { toast } from "sonner";
@@ -12,20 +12,21 @@ import { useWorkspace } from "../WorkspaceContext";
 import { BusinessMark, PalmMark } from "../components/Brand";
 import { GuestRatingPanel, ReviewGuideCard } from "../components/Reviews";
 import { RewardsHub } from "../components/Rewards";
-import { isPaymentMethodVisible, isValidPaymentQrUrl, paymentMethodKey } from "../payments";
+import { isCashName, isPaymentMethodVisible, isValidPaymentQrUrl, paymentChoices, paymentMethodKey } from "../payments";
 import {
   bookingServicesFor, cayoCocoExperiences, cayoCocoRooms,
   cayoCocoTransport, guestCardImages, isCayoCoco,
 } from "../cayoCoco";
+import { isSampleWorkspace } from "../dashboardData";
 import type { Business, MenuItem, Order, PaymentMethod } from "../types";
-import { copyText, formatPeso, withDemo } from "../utils";
+import { copyText, formatPeso, isGuestHost, withDemo } from "../utils";
 
 export default function GuestPage() {
   const { slug } = useParams();
-  const { data, state, error, mode } = useWorkspace();
+  const { data, state, error } = useWorkspace();
   if (state === "loading") return <div className="mq-guest-loading"><PalmMark /><span>Opening your digital destination…</span></div>;
   if (state === "error") return <div className="mq-guest-loading"><ShieldCheck /><h1>We couldn’t open this page</h1><p>{error}</p><Link to="/">Return to MerQato</Link></div>;
-  if (state === "not-found" || !data.business || (data.business.slug !== slug && mode !== "demo")) {
+  if (state === "not-found" || !data.business || data.business.slug !== slug) {
     return <div className="mq-guest-loading"><Compass /><h1>This destination isn’t available</h1><p>Check the link or ask the business to publish their digital hub.</p><Link to="/">Return to MerQato</Link></div>;
   }
   return <GuestExperience />;
@@ -57,16 +58,14 @@ function GuestExperience() {
     return () => links.forEach((link, index) => { if (previous[index]) link.setAttribute("href", previous[index]!); });
   }, [business.logoUrl]);
 
-  const hostname = window.location.hostname;
-  const guestHost = hostname === "go.merqato.digital" || hostname.endsWith(".go.merqato.digital");
-  const basePath = guestHost ? `/${slug}` : `/g/${slug}`;
+  const basePath = isGuestHost() ? `/${slug}` : `/g/${slug}`;
   const section = location.pathname.startsWith(`${basePath}/`) ? location.pathname.slice(basePath.length + 1).split("/")[0] : "home";
   const path = (next: string) => withDemo(next === "home" ? basePath : `${basePath}/${next}`, demo);
   const activePromotion = data.promotions.find((promotion) => promotion.active);
 
   return (
     <div className="mq-guest-page" style={{ "--guest-accent": business.accentColor, "--guest-heading": `"${business.headingFont}", Georgia, serif`, "--guest-body": `"${business.bodyFont}", sans-serif` } as CSSProperties}>
-      {section === "home" ? <GuestHome business={business} data={data} path={path} activePromotion={activePromotion} /> : <GuestSection section={section} business={business} data={data} path={path} demo={demo} />}
+      {section === "home" ? <GuestHome business={business} path={path} activePromotion={activePromotion} /> : <GuestSection section={section} business={business} data={data} path={path} demo={demo} />}
       <footer className="mq-guest-powered"><ShieldCheck /><span><b>{business.name}</b> · {business.location}</span></footer>
     </div>
   );
@@ -128,7 +127,7 @@ function GuestBrandMark({ business, className }: { business: Business; className
   return business.logoUrl ? <img className={className} src={business.logoUrl} alt="" /> : <PalmMark className={className} />;
 }
 
-function GuestHome({ business, data, path, activePromotion }: { business: Business; data: ReturnType<typeof useWorkspace>["data"]; path: (section: string) => string; activePromotion?: ReturnType<typeof useWorkspace>["data"]["promotions"][number] }) {
+function GuestHome({ business, path, activePromotion }: { business: Business; path: (section: string) => string; activePromotion?: ReturnType<typeof useWorkspace>["data"]["promotions"][number] }) {
   const images = guestCardImages(business.slug);
   const cayo = isCayoCoco(business.slug);
   const cards = [
@@ -171,9 +170,9 @@ function GuestSection({ section, business, data, path, demo }: { section: string
       <header className="mq-guest-subheader"><Link to={path("home")} aria-label="Back to home"><ArrowLeft /></Link><div><small>{business.name}</small><h1>{titles[section] || "Digital Hub"}</h1></div><Link to={path("home")} className="mq-guest-subheader__home"><MapPin /></Link></header>
       {section === "menu" && <MenuFlow business={business} data={data} path={path} />}
       {section === "book" && <BookingFlow business={business} path={path} />}
-      {section === "payments" && <PaymentsFlow business={business} demo={demo} />}
+      {section === "payments" && <PaymentsFlow business={business} demo={demo} path={path} />}
       {section === "wifi" && <WifiFlow business={business} path={path} />}
-      {section === "rewards" && <RewardsFlow business={business} data={data} path={path} demo={demo} />}
+      {section === "rewards" && <RewardsFlow business={business} data={data} path={path} />}
       {section === "feedback" && <FeedbackFlow business={business} path={path} />}
       {section === "contact" && <ContactFlow business={business} />}
       {!titles[section] && <div className="mq-guest-empty"><Compass /><h2>Explore the digital hub</h2><Link to={path("home")}>Return home <ArrowRight /></Link></div>}
@@ -181,9 +180,11 @@ function GuestSection({ section, business, data, path, demo }: { section: string
   );
 }
 
+/** ₱0 means no price is set. Only call an item included when its own description says so. */
 function menuPriceLabel(item: MenuItem) {
   if (item.price > 0) return formatPeso(item.price);
-  return item.category.toLowerCase().includes("bar") ? "Ask at the bar" : "Included";
+  if (/included (in|throughout) your stay/i.test(item.description)) return "Included";
+  return /\bbar\b/i.test(item.category) ? "Ask at the bar" : "Ask for price";
 }
 
 function MenuFlow({ business, data, path }: { business: Business; data: ReturnType<typeof useWorkspace>["data"]; path: (section: string) => string }) {
@@ -219,11 +220,10 @@ function ShoppingBagIcon({ count }: { count: number }) {
 function OrderForm({ business, total, items, onSubmit }: { business: Business; total: number; items: Array<{ menuItemId: string; name: string; price: number; quantity: number }>; onSubmit: (input: { customerName: string; customerPhone: string; items: Array<{ menuItemId: string; name: string; price: number; quantity: number }>; total: number; paymentMethod: string }) => Promise<void> }) {
   const [name, setName] = useState("");
   const [phone, setPhone] = useState("");
-  const [payment, setPayment] = useState("Pay at the resort");
+  const methods = paymentChoices(business.paymentMethods.filter(isPaymentMethodVisible), "Pay in person");
+  const [payment, setPayment] = useState(methods[0]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const methods = business.paymentMethods.filter(isPaymentMethodVisible).map((method) => method.name);
-  if (!methods.includes("Pay at the resort")) methods.unshift("Pay at the resort");
   const submit = async (event: FormEvent) => {
     event.preventDefault(); setBusy(true); setError("");
     try {
@@ -241,7 +241,7 @@ function OrderConfirmation({ order, business, path, onAgain }: { order: Order; b
 
 function BookingFlow({ business, path }: { business: Business; path: (section: string) => string }) {
   const { createBooking } = useWorkspace();
-  const serviceOptions = bookingServicesFor(business.slug);
+  const serviceOptions = bookingServicesFor(business);
   const [service, setService] = useState(serviceOptions[0]);
   const [date, setDate] = useState(new Date(Date.now() + 86400000).toISOString().slice(0, 10));
   const [time, setTime] = useState("10:00");
@@ -263,7 +263,7 @@ function BookingFlow({ business, path }: { business: Business; path: (section: s
 }
 
 type PayMark = "qrph" | "gcash" | "maya";
-type PayTile = "moretta" | "wallets" | "bank" | "paypal" | "cash";
+type PayTile = "moreta" | "wallets" | "bank" | "paypal" | "cash";
 
 const PAY_ASSETS = "/images/merqato/pay";
 
@@ -271,9 +271,10 @@ function PayMarkChip({ mark }: { mark: PayMark }) {
   return <img className="mq-pay-mark" src={`${PAY_ASSETS}/${mark}.png`} alt={mark === "qrph" ? "QR Ph" : mark === "gcash" ? "GCash" : "Maya"} />;
 }
 
-function PayTileImage({ tile }: { tile: PayTile | "other" }) {
-  if (tile === "moretta") return <span className="mq-pay-card__tile"><img className="mq-pay-tile-logo" src={`${PAY_ASSETS}/moreta.png`} alt="" /></span>;
-  if (tile === "wallets") return <span className="mq-pay-card__tile"><span className="mq-pay-tile-wallets"><span><img className="mq-pay-tile-wallets__app" src={`${PAY_ASSETS}/gcash.png`} alt="" /><img src={`${PAY_ASSETS}/qrph.png`} alt="" /></span><img src={`${PAY_ASSETS}/maya.png`} alt="" /></span></span>;
+function PayTileImage({ tile, methods }: { tile: PayTile | "other"; methods: PaymentMethod[] }) {
+  const accepts = (mark: PayMark) => methods.some((method) => paymentMethodKey(method) === mark);
+  if (tile === "moreta") return <span className="mq-pay-card__tile"><img className="mq-pay-tile-logo" src={`${PAY_ASSETS}/moreta.png`} alt="" /></span>;
+  if (tile === "wallets") return <span className="mq-pay-card__tile"><span className="mq-pay-tile-wallets"><span>{accepts("gcash") && <img className="mq-pay-tile-wallets__app" src={`${PAY_ASSETS}/gcash.png`} alt="" />}{accepts("qrph") && <img src={`${PAY_ASSETS}/qrph.png`} alt="" />}</span>{accepts("maya") && <img src={`${PAY_ASSETS}/maya.png`} alt="" />}</span></span>;
   if (tile === "paypal") return <img className="mq-pay-card__tile mq-pay-card__tile--img" src={`${PAY_ASSETS}/paypal-tile.png`} alt="" />;
   if (tile === "bank") return <span className="mq-pay-card__tile"><Landmark /></span>;
   if (tile === "cash") return <span className="mq-pay-card__tile"><Banknote /></span>;
@@ -284,20 +285,23 @@ type PayOption = {
   id: string;
   title: string;
   copy: string;
-  tag: string;
+  tag?: string;
   badge?: string;
   featured?: boolean;
   marks?: PayMark[];
   tile: PayTile | "other";
   methods: PaymentMethod[];
-  fallback: string;
 };
 
 function payGroup(methods: PaymentMethod[], test: (method: PaymentMethod) => boolean) {
   return methods.filter(test);
 }
 
-function PaymentsFlow({ business, demo }: { business: Business; demo: boolean }) {
+/**
+ * Cayo Coco's build-stage page is a static showcase of the supplied design, wording included.
+ * Every other business gets a working chooser with only the methods it has switched on.
+ */
+function PaymentsFlow({ business, demo, path }: { business: Business; demo: boolean; path: (section: string) => string }) {
   const location = useLocation();
   const showcase = demo && isCayoCoco(business.slug);
   const visible = business.paymentMethods.filter(isPaymentMethodVisible);
@@ -307,42 +311,39 @@ function PaymentsFlow({ business, demo }: { business: Business; demo: boolean })
   const wallets = payGroup(visible, (m) => ["gcash", "qrph", "maya"].includes(paymentMethodKey(m)));
   const banks = payGroup(visible, (m) => paymentMethodKey(m) === "bank");
   const named = (pattern: RegExp) => payGroup(visible, (m) => pattern.test(m.name.toLowerCase()));
-  const moretta = named(/moretta/);
+  const moreta = named(/morett?a/);
   const paypal = named(/paypal|card|international/);
-  const cash = named(/cash/);
-  const used = new Set([...moretta, ...wallets, ...banks, ...paypal, ...cash].map((m) => m.id));
+  const cash = payGroup(visible, (m) => isCashName(m.name));
+  const used = new Set([...moreta, ...wallets, ...banks, ...paypal, ...cash].map((m) => m.id));
   const others = visible.filter((m) => !used.has(m.id));
 
-  const options: PayOption[] = [
+  const allOptions: PayOption[] = [
     {
-      id: "moretta",
-      title: "Moretta Pay (for foreign guests)",
+      id: "moreta",
+      title: "Moreta Pay (for foreign guests)",
       copy: "Perfect for foreigners visiting Palawan. Instantly pay using global cards, QR Ph, GCash, Maya, or international transfer.",
       tag: "Instant Verification · Best for Palawan",
       badge: "Recommended for international visitors",
       featured: true,
       marks: ["qrph", "gcash", "maya"],
-      tile: "moretta",
-      methods: moretta,
-      fallback: "Ask the team for your personal Moretta Pay link — global cards, QR Ph, GCash and Maya with instant verification, arranged over the guest chat.",
+      tile: "moreta",
+      methods: moreta,
     },
     {
       id: "wallets",
-      title: "GCash / Maya / QR Ph",
+      title: wallets.map((method) => method.name).join(" / ") || "GCash / Maya / QR Ph",
       copy: "Scan or pay instantly via your Philippine mobile wallet or any QR Ph code.",
       tag: "Instant Confirmation",
       tile: "wallets",
       methods: wallets,
-      fallback: "Ask reception for the current GCash, Maya or QR Ph details — the team will share the number or code with you.",
     },
     {
       id: "bank",
       title: "Bank to bank transfer",
-      copy: "Direct transfer via BDO, BPI, UnionBank, or InstaPay. Instant receipt generated.",
+      copy: `Direct transfer via BDO, BPI, UnionBank, or InstaPay.${showcase ? " Instant receipt generated." : ""}`,
       tag: "Zero Fee",
       tile: "bank",
       methods: banks,
-      fallback: "Ask reception for the resort’s current bank account details (BDO, BPI, UnionBank or InstaPay).",
     },
     {
       id: "paypal",
@@ -351,30 +352,29 @@ function PaymentsFlow({ business, demo }: { business: Business; demo: boolean })
       tag: "Instant Receipt",
       tile: "paypal",
       methods: paypal,
-      fallback: "Ask the team for a PayPal invoice or card payment link — no PayPal account is needed to pay an invoice.",
     },
     {
       id: "cash",
-      title: "Cash at the resort",
-      copy: "Pay in PHP cash at check-in or settle your tab at the end of your stay.",
+      title: cash[0]?.name ?? "Cash at the resort",
+      copy: showcase ? "Pay in PHP cash at check-in or settle your tab at the end of your stay." : "Pay in person with PHP cash.",
       tag: "On-Site",
       tile: "cash",
       methods: cash,
-      fallback: "Pay in PHP cash at check-in or settle your tab at the end of your stay. Receipts are issued at reception.",
     },
     ...(showcase ? [] : others.map((method) => ({
       id: method.id,
       title: method.name,
       copy: `Settle with ${method.name} arranged directly with ${business.name}.`,
-      tag: "Manual verification",
       tile: "other" as const,
       methods: [method],
-      fallback: `Ask reception how to complete payment with ${method.name}.`,
     }))),
   ];
 
-  const [selected, setSelected] = useState("moretta");
+  const options = showcase ? allOptions : allOptions.filter((option) => option.methods.length);
+
+  const [selected, setSelected] = useState("moreta");
   const current = options.find((option) => option.id === selected) ?? options[0];
+  if (!current) return <div className="mq-payments-flow"><div className="mq-guest-empty"><CreditCard /><h2>Ask us how to pay</h2><p>{business.name} has not listed its payment options here yet.</p><Link to={path("contact")}>Contact reception <ArrowRight /></Link></div></div>;
 
   const proceed = () => {
     if (showcase) { toast("Visual preview — real payments run in your live guest portal."); return; }
@@ -386,14 +386,14 @@ function PaymentsFlow({ business, demo }: { business: Business; demo: boolean })
   return <div className="mq-payments-flow">
     <header className="mq-pay-head">
       <h2>Choose how to pay</h2>
-      <p>Secure instant payments for your stay at {business.name}. Choose your preferred method below.</p>
+      <p>{showcase && `Secure instant payments for your stay at ${business.name}. `}Choose your preferred method below.</p>
     </header>
     <div className="mq-pay-options" role={showcase ? undefined : "radiogroup"} aria-label={showcase ? undefined : "Payment method"}>
       {options.map((option) => {
         const active = !showcase && option.id === current.id;
         const highlight = showcase ? Boolean(option.featured) : active;
         const body = <>
-          <PayTileImage tile={option.tile} />
+          <PayTileImage tile={option.tile} methods={option.methods} />
           <span className="mq-pay-card__body">
             <span className="mq-pay-card__title-row">
               <span className="mq-pay-card__title">{option.title}</span>
@@ -401,7 +401,7 @@ function PaymentsFlow({ business, demo }: { business: Business; demo: boolean })
             </span>
             <span className="mq-pay-card__copy">{option.copy}</span>
             {option.marks && <span className="mq-pay-marks">{option.marks.map((mark) => <PayMarkChip key={mark} mark={mark} />)}</span>}
-            <span className="mq-pay-card__tag">{option.tag}</span>
+            {showcase && <span className="mq-pay-card__tag">{option.tag}</span>}
           </span>
         </>;
         return <article key={option.id} className={`mq-pay-card${highlight ? " is-selected" : ""}`}>
@@ -409,14 +409,13 @@ function PaymentsFlow({ business, demo }: { business: Business; demo: boolean })
             ? <div className="mq-pay-card__select mq-pay-card__select--static">{body}</div>
             : <button type="button" role="radio" aria-checked={active} className="mq-pay-card__select" onClick={() => setSelected(option.id)}>{body}</button>}
           {!showcase && active && <div className="mq-pay-card__details">
-            {option.methods.length ? option.methods.map((method) => <div key={method.id} className="mq-pay-method"><b className="mq-pay-method__name">{method.name}</b>{method.instructions && <p>{method.instructions}</p>}<PaymentDetails method={method} /></div>)
-              : <p className="mq-pay-fallback">{option.fallback}</p>}
+            {option.methods.map((method) => <div key={method.id} className="mq-pay-method"><b className="mq-pay-method__name">{method.name}</b>{method.instructions && <p>{method.instructions}</p>}<PaymentDetails method={method} /></div>)}
           </div>}
         </article>;
       })}
     </div>
     <button type="button" className="mq-pay-proceed" onClick={proceed}>Proceed to pay{amount > 0 ? ` ${formatPeso(amount)}` : ""} <ArrowRight /></button>
-    <p className="mq-pay-trust"><Lock /> 256-bit encrypted secure payments • Instant digital receipt sent to your email</p>
+    {showcase && <p className="mq-pay-trust"><Lock /> 256-bit encrypted secure payments • Instant digital receipt sent to your email</p>}
     {!showcase && <p className="mq-form-note"><ShieldCheck /> If you have already paid, share your transaction reference with reception for manual verification.</p>}
   </div>;
 }
@@ -430,7 +429,7 @@ function PaymentDetails({ method }: { method: PaymentMethod }) {
     {method.bankName && <div><span>Bank</span><b>{method.bankName}</b></div>}
     {method.accountName && <div><span>Account name</span><b>{method.accountName}</b></div>}
     {method.accountNumber && <div><span>{key === "bank" ? "Bank account number" : "Mobile / account number"}</span><b>{method.accountNumber}</b></div>}
-    {qrCodeUrl ? <img className="mq-payment-destination__qr" src={qrCodeUrl} alt={`${method.name} payment QR code`} /> : key === "qrph" && <div className="mq-payment-destination__qr-placeholder"><QrCode /><span>QR Ph image not configured</span></div>}
+    {qrCodeUrl && <img className="mq-payment-destination__qr" src={qrCodeUrl} alt={`${method.name} payment QR code`} />}
     {paymentUrl && <a href={paymentUrl} target="_blank" rel="noreferrer" className="mq-secondary-button">Open official payment link <ArrowUpRight /></a>}
   </div>;
 }
@@ -445,7 +444,7 @@ function WifiFlow({ business, path }: { business: Business; path: (section: stri
   const ssid = business.wifiName?.trim() || "";
   const password = business.wifiPassword?.trim() || "";
   const ready = Boolean(ssid && password);
-  const starlink = /starlink/i.test(ssid);
+  const cayo = isCayoCoco(business.slug);
   const copy = async (value: string, label: string) => { if (!value) return; await copyText(value); toast.success(`${label} copied`); };
   const copyAll = async () => {
     if (!ready) { toast.error("Ask reception for the current Wi-Fi details."); return; }
@@ -453,7 +452,6 @@ function WifiFlow({ business, path }: { business: Business; path: (section: stri
     toast.success("Wi-Fi details copied — open your Wi-Fi settings to join");
   };
   return <div className="mq-wifi-flow">
-    <img className="mq-wifi-hero-image" src="/images/cayo-coco/wifi-design.jpeg" alt="Guest Wi-Fi" />
     <div className="mq-wifi-panel">
       <svg className="mq-wifi-panel__fronds" viewBox="0 0 420 420" aria-hidden="true">
         <g fill="currentColor">
@@ -470,7 +468,7 @@ function WifiFlow({ business, path }: { business: Business; path: (section: stri
         <span className="mq-wifi-hero__icon"><Wifi /></span>
         <p className="mq-eyebrow">STAY CONNECTED</p>
         <h2>Guest Wi-Fi</h2>
-        <p>One-tap connection for guests at {business.name} — available resort-wide.</p>
+        <p>{cayo ? `One-tap connection for guests at ${business.name} — available resort-wide.` : `Use these details to get online at ${business.name}.`}</p>
       </div>
 
       <div className="mq-wifi-sheet">
@@ -497,20 +495,22 @@ function WifiFlow({ business, path }: { business: Business; path: (section: stri
         </div>}
       </div>
 
-      <p className="mq-wifi-status"><Check /> {starlink ? "Starlink Wi-Fi is available resort-wide." : "Wi-Fi is available resort-wide."}</p>
-      <p className="mq-wifi-note">{ready ? "No login page and no reception visit needed. Copy the details or scan the code to join, then keep the password within your group." : `Ask reception for the current password.${starlink ? " Starlink Wi-Fi is available resort-wide." : ""}`}</p>
+      {cayo && <p className="mq-wifi-status"><Check /> Starlink Wi-Fi is available resort-wide.</p>}
+      <p className="mq-wifi-note">{ready ? "No login page and no reception visit needed. Copy the details or scan the code to join, then keep the password within your group." : "Ask reception for the current password."}</p>
 
       <div className="mq-wifi-actions">
         <Link to={path("contact")}><Phone /> Contact reception</Link>
-        {business.googleMapsUrl && <a href={business.googleMapsUrl} target="_blank" rel="noreferrer"><MapPin /> Resort map</a>}
+        {business.googleMapsUrl && <a href={business.googleMapsUrl} target="_blank" rel="noreferrer"><MapPin /> {cayo ? "Resort map" : "Open map"}</a>}
       </div>
     </div>
   </div>;
 }
 
-function RewardsFlow({ business, data, path, demo }: { business: Business; data: ReturnType<typeof useWorkspace>["data"]; path: (section: string) => string; demo: boolean }) {
+function RewardsFlow({ business, data, path }: { business: Business; data: ReturnType<typeof useWorkspace>["data"]; path: (section: string) => string }) {
   const qrUrl = new URL(path("rewards"), window.location.origin).href;
-  return <RewardsHub business={business} loyalty={data.loyalty} promotions={data.promotions} path={path} qrUrl={qrUrl} sample={demo} />;
+  // Guests do not sign in, so a real member's pass must never be shown here: only the sample one is.
+  const sample = isSampleWorkspace(data);
+  return <RewardsHub business={business} loyalty={sample ? data.loyalty : []} promotions={data.promotions} path={path} qrUrl={qrUrl} sample={sample} />;
 }
 
 const ratingWords = ["", "Poor", "Fair", "Good", "Very good", "Excellent"];
@@ -527,7 +527,7 @@ function FeedbackFlow({ business, path }: { business: Business; path: (section: 
   const submit = async (event: FormEvent) => { event.preventDefault(); setBusy(true); setError(""); try { await submitFeedback({ name, rating, message, isPrivate: true }); setSent(true); } catch (cause) { setError(cause instanceof Error ? cause.message : "Unable to send feedback."); } finally { setBusy(false); } };
   return (
     <div className="mq-rv-flow">
-      <GuestRatingPanel />
+      {isCayoCoco(business.slug) && <GuestRatingPanel />}
       <div className="mq-rv-tabs" role="tablist" aria-label="Reviews and feedback">
         <button type="button" role="tab" aria-selected={tab === "guide"} className={tab === "guide" ? "is-active" : ""} onClick={() => setTab("guide")}><Star /> Review guide</button>
         <button type="button" role="tab" aria-selected={tab === "private"} className={tab === "private" ? "is-active" : ""} onClick={() => setTab("private")}><MessageCircle /> Private feedback</button>

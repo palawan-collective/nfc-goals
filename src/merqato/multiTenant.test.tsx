@@ -1,8 +1,10 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { WorkspaceProvider } from "./WorkspaceContext";
+import { createDemoData } from "./demo";
 import OnboardingPage from "./pages/OnboardingPage";
 import DashboardPage from "./pages/DashboardPage";
+import GuestPage from "./pages/GuestPage";
 
 function renderOnboarding() {
   return render(<MemoryRouter initialEntries={["/onboarding?demo=1"]}>
@@ -52,6 +54,34 @@ describe("MerQato multi-business onboarding", () => {
     fireEvent.change(screen.getByLabelText("Switch business"), { target: { value: second!.value } });
     expect((await screen.findAllByText("Second Cafe")).length).toBeGreaterThan(0);
   }, 15000);
+
+  it("opens the business a guest address names, without another business's details", async () => {
+    const seed = createDemoData();
+    const cafe = {
+      ...seed,
+      business: { ...seed.business!, id: "kape", slug: "kape-corner", name: "Kape Corner", wifiName: "Kape Guest", wifiPassword: "kape-pass", features: ["wifi"], logoUrl: "", googleMapsUrl: "" },
+      loyalty: [], promotions: [],
+    };
+    const open = (address: string) => {
+      // Kape Corner is the business that was last open in this browser.
+      localStorage.setItem("merqato-one-demo-v2", JSON.stringify(cafe));
+      return render(<MemoryRouter initialEntries={[address]}><WorkspaceProvider><Routes><Route path="/g/:slug/*" element={<GuestPage />} /></Routes></WorkspaceProvider></MemoryRouter>);
+    };
+
+    const cafeWifi = open("/g/kape-corner/wifi?demo=1");
+    expect(await screen.findByText("kape-pass")).toBeInTheDocument();
+    expect(cafeWifi.container.textContent).not.toMatch(/Cayo Coco|Starlink|resort/i);
+    expect(cafeWifi.container.innerHTML).not.toMatch(/cayo-coco/i);
+    cafeWifi.unmount();
+
+    const cayoWifi = open("/g/cayo-coco-island-glamping/wifi?demo=1");
+    expect(await screen.findByText("Cayo Coco Starlink")).toBeInTheDocument();
+    expect(screen.queryByText("kape-pass")).not.toBeInTheDocument();
+    cayoWifi.unmount();
+
+    open("/g/no-such-place?demo=1");
+    expect(await screen.findByRole("heading", { name: "This destination isn’t available" })).toBeInTheDocument();
+  });
 
   it("keeps demo staff invitations browser-local", async () => {
     window.history.replaceState({}, "", "/dashboard/staff?demo=1");

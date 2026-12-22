@@ -219,7 +219,6 @@
   .mq-confirmation h2 { font-size: 28px; }
   .mq-wifi-detail { grid-template-columns: 1fr auto; }
   .mq-wifi-detail > b { grid-column: 1 / 3; grid-row: 2; }
-  .mq-wifi-detail > button { grid-column: 2; grid-row: 1; }
   .mq-contact-card { padding-inline: 13px; }
   .mq-dashboard-content__heading > a { display: none; }
   .mq-metric-card > strong { font-size: 24px; }
@@ -232,6 +231,7 @@
   .mq-hub-actions { flex-direction: column; }
   .mq-hub-actions > * { width: 100%; }
   .mq-permanent-url { align-items: flex-start; flex-direction: column; }
+  .mq-permanent-url > span { white-space: normal; overflow-wrap: anywhere; }
   .mq-tag-card { grid-template-columns: 1fr; }
   .mq-tag-card__qr { min-height: 180px; }
   .mq-tag-card__info > div { flex-wrap: nowrap; }
@@ -277,13 +277,6 @@
   .mq-wifi-field__copy b { font-size: 12.5px; }
   .mq-wifi-qr { flex-direction: column-reverse; align-items: stretch; text-align: center; }
   .mq-wifi-qr__code { justify-self: center; align-self: center; }
-  .mq-payflow { padding: 18px 12px 15px; }
-  .mq-payflow__head h2 { font-size: 23px; }
-  .mq-payoption__hit { gap: 9px; padding: 11px; }
-  .mq-payoption__icon { width: 40px; height: 40px; }
-  .mq-payoption__icon svg { width: 18px; height: 18px; }
-  .mq-payoption__title { font-size: 13px; }
-  .mq-payoption__copy { font-size: 10px; }
 }
 @media (prefers-reduced-motion: reduce) {
   .mq-marketing *, .mq-guest-page *, .mq-dashboard *, .mq-master-admin *, .mq-onboarding-page *, .mq-auth-page * { scroll-behavior: auto !important; transition: none !important; animation: none !important; }

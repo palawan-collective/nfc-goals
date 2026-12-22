@@ -38,8 +38,13 @@ these: `src/merqato/live.ts`.
 | `PUT /api/businesses/{id}/payment-methods` | `payments:edit` | Replace all payment methods |
 | `PUT /api/menu/{id}` | `menu:edit` | Create/update one menu item (id in body) |
 | `PATCH /api/orders/{id}/status` | `orders:manage` | `pending → confirmed → preparing → ready → completed/cancelled` |
+| `POST /api/charges` | `orders:manage` | Record a front-desk charge `{ businessId, input }` |
+| `POST /api/orders/{id}/mark-paid` | `orders:manage` | Mark an order paid `{ reference? }`; refused if cancelled or refunded |
+| `POST /api/orders/{id}/refund` | `orders:manage` | Refund a paid order in full and cancel it (records it only; no money is moved) |
 | `PATCH /api/bookings/{id}/status` | `bookings:manage` | `pending → confirmed/completed/cancelled` |
 | `PATCH /api/feedback/{id}/status` | `feedback:manage` | `new → read → replied` |
+| `PUT /api/inventory/{id}` | `business:edit` | Create/update a stock item |
+| `PUT /api/rooms/{id}` | `business:edit` | Create/update a room type |
 | `PUT /api/promotions/{id}` | `promotions:manage` | Create/update promotion |
 | `PUT /api/tags/{id}` | `tags:manage` | Create/update QR/NFC tag |
 | `POST /api/invitations` | `staff:invite` | Invite staff → `{ member, token }` (token is the shareable link; no email is sent) |
@@ -65,5 +70,5 @@ another business returns 403).
 ## Demo mode
 
 Anything with `?demo=1` runs entirely in the browser on the mock dataset in
-`src/merqato/demo.ts` (state in `localStorage`, key `merqato-one-demo-v1`).
+`src/merqato/demo.ts` (state in `localStorage`, key `merqato-one-demo-v2`).
 Demo mode never calls the API; the same UI components render both modes.

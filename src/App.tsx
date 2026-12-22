@@ -5,6 +5,7 @@ import { Toaster } from "@/components/ui/toaster";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { ThemeProvider } from "@/lib/theme-provider";
 import { WorkspaceProvider } from "./merqato/WorkspaceContext";
+import { GUEST_HOST, isGuestHost } from "./merqato/utils";
 
 const MerqatoHome = lazy(() => import("./merqato/pages/MerqatoHome"));
 const GuestPage = lazy(() => import("./merqato/pages/GuestPage"));
@@ -12,10 +13,6 @@ const DashboardPage = lazy(() => import("./merqato/pages/DashboardPage"));
 const OnboardingPage = lazy(() => import("./merqato/pages/OnboardingPage"));
 const MasterAdminPage = lazy(() => import("./merqato/pages/MasterAdminPage"));
 const NotFound = lazy(() => import("./merqato/pages/NotFound"));
-
-function isGoHost(hostname = window.location.hostname) {
-  return hostname === "go.merqato.digital" || hostname.endsWith(".go.merqato.digital");
-}
 
 function RouteScrollReset() {
   const { pathname, search } = useLocation();
@@ -28,13 +25,13 @@ function RouteScrollReset() {
 function SearchMeta() {
   const { pathname } = useLocation();
   useEffect(() => {
-    const host = isGoHost() ? "go.merqato.digital" : "merqato.digital";
+    const host = isGuestHost() ? GUEST_HOST : "merqato.digital";
     const url = `https://${host}` + (pathname === "/" ? "/" : pathname.replace(/\/+$/, ""));
     const section = pathname.startsWith("/dashboard")
       ? "Owner dashboard"
       : pathname === "/onboarding"
         ? "Get started"
-        : pathname.startsWith("/g/") || isGoHost()
+        : pathname.startsWith("/g/") || isGuestHost()
           ? "Guest experience"
           : pathname === "/master-admin"
             ? "Platform administration"
@@ -56,14 +53,14 @@ function SearchMeta() {
 }
 
 function AppContent() {
-  const goHost = isGoHost();
+  const guestHost = isGuestHost();
   return (
     <div className="min-h-screen flex flex-col mq-app-main">
       <WorkspaceProvider>
         <main className="flex-1">
           <Suspense fallback={<div className="route-loading" role="status">Loading MerQato One…</div>}>
             <Routes>
-              {goHost ? (
+              {guestHost ? (
                 <Route path="/:slug/*" element={<GuestPage />} />
               ) : (
                 <>

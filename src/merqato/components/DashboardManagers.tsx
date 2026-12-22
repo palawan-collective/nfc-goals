@@ -1,16 +1,16 @@
 import { useMemo, useState, type FormEvent, type ReactNode } from "react";
-import { QRCodeSVG } from "qrcode.react";
 import {
   ArrowDownToLine, CalendarDays, Check, CheckCircle2, ChevronRight, CircleDollarSign, Clock3, Edit3,
   MessageSquareText, Package, Plus, ReceiptText, Search, ShieldCheck, Star, Store, Trash2, WalletCards, X,
 } from "lucide-react";
 import { toast } from "sonner";
 import { useWorkspace } from "../WorkspaceContext";
-import type { Booking, MenuItem, Order, OrderItem } from "../types";
-import { downloadFile, formatNumber, formatPeso, relativeTime, uuid } from "../utils";
+import type { MenuItem, Order, OrderItem } from "../types";
+import { formatNumber, formatPeso, relativeTime, uuid } from "../utils";
 import { MetricCard } from "./DashboardVisuals";
 import { exportCsv } from "./DashboardAnalytics";
-import { buildLedger, toTransaction } from "../dashboardData";
+import { buildLedger, isSampleWorkspace, toTransaction } from "../dashboardData";
+import { paymentChoices } from "../payments";
 import { sampleCategoryOrder, sampleProducts } from "../sampleLedger";
 
 export function SectionTitle({ title, description, action }: { title: string; description: string; action?: ReactNode }) {
@@ -52,7 +52,7 @@ export function MenuManager() {
     finally { setBusy(false); }
   };
   return <div className="mq-manager">
-    <SectionTitle title="Menu & Catalog" description="Update dishes, products, services, prices and availability. Items priced at ₱0 display as Included or Ask at the bar and cannot be ordered." action={<button className="mq-primary-button" onClick={openNew}><Plus /> Add item</button>} />
+    <SectionTitle title="Menu & Catalog" description="Update dishes, products, services, prices and availability. Items priced at ₱0 show as Included, Ask at the bar or Ask for price, and guests cannot order them." action={<button className="mq-primary-button" onClick={openNew}><Plus /> Add item</button>} />
     <div className="mq-modern-metric-grid">{cards.map((card) => <MetricCard key={card.label} {...card} />)}</div>
     <div className="mq-table-tools"><label className="mq-search-input"><Search /><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search items…" /></label><select value={category} onChange={(event) => setCategory(event.target.value)}>{categories.map((item) => <option key={item}>{item}</option>)}</select><span>{items.length} items</span></div>
     <div className="mq-data-table mq-menu-table"><div className="mq-data-table__head"><span>Item</span><span>Category</span><span>Price</span><span>Availability</span><span /></div>{items.map((item) => <div className="mq-data-table__row" key={item.id}><div className="mq-table-item"><img src={item.imageUrl} alt="" /><span><b>{item.name}</b><small>{item.description}</small></span></div><span>{item.category}{item.special && <i className="mq-special-dot">Special</i>}</span><b>{item.price > 0 ? formatPeso(item.price) : "Included / Ask"}</b><button className={`mq-toggle ${item.available ? "is-on" : ""}`} onClick={async () => { try { await saveMenuItem({ ...item, available: !item.available }); toast.success(item.available ? "Item hidden from guests" : "Item is available"); } catch (cause) { toast.error(cause instanceof Error ? cause.message : "Unable to update"); } }} aria-label={`${item.available ? "Hide" : "Show"} ${item.name}`}><i /></button><button className="mq-icon-button" onClick={() => setEditor(item)} aria-label={`Edit ${item.name}`}><Edit3 /></button></div>)}</div>
@@ -73,7 +73,7 @@ function emptyChargeLine(): ChargeLine {
 }
 
 export function OrdersManager() {
-  const { data, updateOrderStatus, requestPaymentVerification, markOrderPaid, refundOrder, recordCharge, mode } = useWorkspace();
+  const { data, updateOrderStatus, requestPaymentVerification, markOrderPaid, refundOrder } = useWorkspace();
   const business = data.business!;
   const [filter, setFilter] = useState("all");
   const [search, setSearch] = useState("");
@@ -109,7 +109,7 @@ export function OrdersManager() {
   const refunded = ledger.filter((transaction) => transaction.paymentStatus === "refunded").reduce((sum, transaction) => sum + (transaction.refundedAmount ?? 0), 0);
 
   const cards = [
-    { label: "Total orders", value: formatNumber(ledger.length), icon: ReceiptText, tone: "teal" as const, footer: `${filtered.length} in this view · ${orderValue ? formatPeso(Math.round(grossProfit)) : formatPeso(0)} sample-cost profit` },
+    { label: "Total orders", value: formatNumber(ledger.length), icon: ReceiptText, tone: "teal" as const, footer: `${filtered.length} in this view · ${formatPeso(Math.round(grossProfit))} gross profit` },
     { label: "Order value", value: formatPeso(Math.round(orderValue)), icon: CircleDollarSign, tone: "amber" as const, footer: `${billable.length} billable · ${ledger.length - billable.length} cancelled` },
     { label: "Collected", value: formatPeso(Math.round(collected)), icon: WalletCards, tone: "blue" as const, footer: `${paidCount} paid orders` },
     { label: "Outstanding", value: formatPeso(Math.round(outstanding)), icon: ShieldCheck, tone: "violet" as const, footer: `${verifying} awaiting verification${refunded > 0 ? ` · ${formatPeso(Math.round(refunded))} refunded` : ""}` },
@@ -148,7 +148,7 @@ export function OrdersManager() {
   };
 
   const exportOrders = () => {
-    exportCsv(`cayo-coco-orders-${new Date().toISOString().slice(0, 10)}.csv`, [
+    exportCsv(`${business.slug}-orders-${new Date().toISOString().slice(0, 10)}.csv`, [
       ["Reference", "Created", "Guest", "Phone", "Category", "Items", "Total", "Cost", "Profit", "Payment method", "Payment status", "Order status", "Channel", "Room", "Refunded"],
       ...filtered.map((transaction) => [
         transaction.reference, transaction.createdAt, transaction.customerName, transaction.customerPhone, transaction.category,
@@ -160,11 +160,11 @@ export function OrdersManager() {
   };
 
   return <div className="mq-manager">
-    <SectionTitle title="Orders" description="Record front-desk charges, follow fulfillment and settle cash or PayPal payments." action={<div className="mq-section-actions"><button className="mq-secondary-button" onClick={exportOrders}><ArrowDownToLine /> Export CSV</button><button className="mq-primary-button" onClick={() => setChargeOpen(true)}><Plus /> Record charge</button></div>} />
+    <SectionTitle title="Orders" description="Record front-desk charges, follow fulfillment and confirm payments." action={<div className="mq-section-actions"><button className="mq-secondary-button" onClick={exportOrders}><ArrowDownToLine /> Export CSV</button><button className="mq-primary-button" onClick={() => setChargeOpen(true)}><Plus /> Record charge</button></div>} />
     <div className="mq-modern-metric-grid">{cards.map((card) => <MetricCard key={card.label} {...card} />)}</div>
     <div className="mq-table-tools">
       <label className="mq-search-input"><Search /><input value={search} onChange={(event) => { setSearch(event.target.value); setVisibleCount(50); }} placeholder="Search orders, guests, rooms…" aria-label="Search orders" /></label>
-      <span>{filtered.length} of {ledger.length} orders · {mode === "demo" ? "sample transactions" : "live transactions"}</span>
+      <span>{filtered.length} of {ledger.length} orders</span>
     </div>
     <div className="mq-filter-tabs" role="group" aria-label="Filter orders">{ORDER_FILTERS.map((status) => <button key={status} type="button" className={filter === status ? "is-active" : ""} onClick={() => { setFilter(status); setVisibleCount(50); }}>{status.replace(/_/g, " ")}</button>)}</div>
     <div className="mq-data-table mq-orders-table">
@@ -241,7 +241,11 @@ export function OrdersManager() {
 function ChargeModal({ onClose, onSaved }: { onClose: () => void; onSaved: (order: Order) => void }) {
   const { data, recordCharge } = useWorkspace();
   const business = data.business!;
-  const methodNames = Array.from(new Set(["Cash at the resort", "PayPal", ...business.paymentMethods.filter((method) => method.enabled).map((method) => method.name)]));
+  // The sample workspace sells stays and tours as well as its menu; every other business charges from its own menu.
+  const sample = isSampleWorkspace(data);
+  const presets: Array<{ id: string; name: string; category: string; price: number; cost?: number }> = sample ? sampleProducts : data.menu.filter((item) => item.price > 0);
+  const presetCategories = sample ? sampleCategoryOrder : Array.from(new Set(presets.map((item) => item.category)));
+  const methodNames = paymentChoices(business.paymentMethods.filter((method) => method.enabled), "Cash");
   const [customerName, setCustomerName] = useState("");
   const [customerPhone, setCustomerPhone] = useState("");
   const [roomNumber, setRoomNumber] = useState("");
@@ -254,9 +258,9 @@ function ChargeModal({ onClose, onSaved }: { onClose: () => void; onSaved: (orde
 
   const patchLine = (key: string, patch: Partial<ChargeLine>) => setLines((current) => current.map((line) => line.key === key ? { ...line, ...patch } : line));
   const applyProduct = (key: string, productId: string) => {
-    const product = sampleProducts.find((item) => item.id === productId);
+    const product = presets.find((item) => item.id === productId);
     if (!product) { patchLine(key, { menuItemId: undefined, name: "", price: 0, cost: "", category: undefined }); return; }
-    patchLine(key, { menuItemId: product.id, name: product.name, price: product.price, cost: product.cost, category: product.category });
+    patchLine(key, { menuItemId: product.id, name: product.name, price: product.price, cost: product.cost ?? "", category: product.category });
     setCategory(product.category);
   };
   const total = lines.reduce((sum, line) => sum + (Number(line.price) || 0) * (Number(line.quantity) || 0), 0);
@@ -283,19 +287,19 @@ function ChargeModal({ onClose, onSaved }: { onClose: () => void; onSaved: (orde
 
   return <Modal title="Record a front-desk charge" onClose={onClose} wide>
     <form className="mq-editor-form mq-charge-form" onSubmit={submit}>
-      <p className="mq-form-note"><ReceiptText /> Walk-in guests, room tabs, bar tabs and activities. Charges are saved in this browser workspace and flow into reports, payments and guest history.</p>
+      <p className="mq-form-note"><ReceiptText /> For walk-ins, tabs and extras. Charges count towards reports, payments and guest history.</p>
       <div className="mq-form-grid">
         <label>Guest name<input required value={customerName} onChange={(event) => setCustomerName(event.target.value)} placeholder="e.g. Maya Villanueva" /></label>
         <label>Phone or room contact<input required value={customerPhone} onChange={(event) => setCustomerPhone(event.target.value)} placeholder="+63… or Room 4" /></label>
-        <label>Room number (optional)<input value={roomNumber} onChange={(event) => setRoomNumber(event.target.value)} placeholder="e.g. OS-1" /></label>
-        <label>Category<select value={category} onChange={(event) => setCategory(event.target.value)}>{[...sampleCategoryOrder, "Other"].map((item) => <option key={item}>{item}</option>)}</select></label>
+        <label>Room number (optional)<input value={roomNumber} onChange={(event) => setRoomNumber(event.target.value)} placeholder="e.g. 4" /></label>
+        <label>Category<select value={category} onChange={(event) => setCategory(event.target.value)}>{Array.from(new Set([...presetCategories, "Other"])).map((item) => <option key={item}>{item}</option>)}</select></label>
         <label>Payment method<select value={paymentMethod} onChange={(event) => setPaymentMethod(event.target.value)}>{methodNames.map((name) => <option key={name}>{name}</option>)}</select></label>
         <label className="mq-checkbox-label"><input type="checkbox" checked={paid} onChange={(event) => setPaid(event.target.checked)} /> Payment received now</label>
       </div>
       <div className="mq-charge-lines">
         <div className="mq-charge-lines__head"><span>Charge lines</span><button type="button" className="mq-text-button" onClick={() => setLines((current) => [...current, emptyChargeLine()])}><Plus /> Add line</button></div>
         {lines.map((line, index) => <div className="mq-charge-line" key={line.key}>
-          <label>Preset<select value={line.menuItemId || ""} onChange={(event) => applyProduct(line.key, event.target.value)} aria-label={`Preset item for line ${index + 1}`}><option value="">Custom line</option>{sampleCategoryOrder.map((group) => <optgroup key={group} label={group}>{sampleProducts.filter((product) => product.category === group).map((product) => <option key={product.id} value={product.id}>{product.name} — {formatPeso(product.price)}</option>)}</optgroup>)}</select></label>
+          <label>Preset<select value={line.menuItemId || ""} onChange={(event) => applyProduct(line.key, event.target.value)} aria-label={`Preset item for line ${index + 1}`}><option value="">Custom line</option>{presetCategories.map((group) => <optgroup key={group} label={group}>{presets.filter((product) => product.category === group).map((product) => <option key={product.id} value={product.id}>{product.name} — {formatPeso(product.price)}</option>)}</optgroup>)}</select></label>
           <label>Description<input required value={line.name} onChange={(event) => patchLine(line.key, { name: event.target.value })} placeholder="Item or service" aria-label={`Description for line ${index + 1}`} /></label>
           <label>Qty<input type="number" min="1" max="100" step="1" required value={line.quantity} onChange={(event) => patchLine(line.key, { quantity: Number(event.target.value) })} aria-label={`Quantity for line ${index + 1}`} /></label>
           <label>Price (PHP)<input type="number" min="0" step="0.01" required value={line.price} onChange={(event) => patchLine(line.key, { price: Number(event.target.value) })} aria-label={`Price for line ${index + 1}`} /></label>
@@ -327,12 +331,12 @@ export function BookingsManager() {
     { label: "Confirmed", value: formatNumber(data.bookings.filter((booking) => booking.status === "confirmed").length), icon: CheckCircle2, tone: "teal" as const, footer: "Ready for guests" },
     { label: "Guest places", value: formatNumber(data.bookings.filter((booking) => booking.status !== "cancelled").reduce((sum, booking) => sum + booking.guests, 0)), icon: Star, tone: "blue" as const, footer: `Across ${data.bookings.filter((booking) => booking.status !== "cancelled").length} active requests` },
   ];
-  const exportBookings = () => exportCsv(`cayo-coco-bookings-${new Date().toISOString().slice(0, 10)}.csv`, [
+  const exportBookings = () => exportCsv(`${data.business!.slug}-bookings-${new Date().toISOString().slice(0, 10)}.csv`, [
     ["Created", "Guest", "Phone", "Service", "Category", "Requested date", "Requested time", "Guests", "Status", "Notes"],
     ...bookings.map((booking) => [booking.createdAt, booking.guestName, booking.phone, booking.service, booking.category || "", booking.requestedDate, booking.requestedTime, booking.guests, booking.status, booking.notes]),
   ], "Bookings exported");
   return <div className="mq-manager">
-    <SectionTitle title="Booking Requests" description="Review tour, spa, dining and guest-service requests, then confirm availability with your guests." action={<div className="mq-section-actions"><button className="mq-secondary-button" onClick={exportBookings}><ArrowDownToLine /> Export CSV</button><span className="mq-count-chip">{data.bookings.filter((booking) => booking.status === "pending").length} pending</span></div>} />
+    <SectionTitle title="Booking Requests" description="Review requests from your guest page, then confirm availability with your guests." action={<div className="mq-section-actions"><button className="mq-secondary-button" onClick={exportBookings}><ArrowDownToLine /> Export CSV</button><span className="mq-count-chip">{data.bookings.filter((booking) => booking.status === "pending").length} pending</span></div>} />
     <div className="mq-modern-metric-grid">{cards.map((card) => <MetricCard key={card.label} {...card} />)}</div>
     <div className="mq-table-tools">
       <label className="mq-search-input"><Search /><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search bookings, guests…" aria-label="Search bookings" /></label>

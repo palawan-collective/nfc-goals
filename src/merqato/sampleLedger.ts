@@ -2,7 +2,7 @@ import type {
   Booking, BookingStatus, Feedback, InventoryItem, LoyaltyMember, Order, OrderItem,
   OrderChannel, OrderStatus, PaymentStatus, RoomType, ScanEvent,
 } from "./types";
-import { addDays, businessDateKey, businessDayStart, businessWeekday, DAY_MS } from "./businessTime";
+import { businessDateKey, businessDayStart, businessWeekday, DAY_MS } from "./businessTime";
 
 /**
  * Deterministic sample ledger for the browser-local Cayo Coco workspace.
@@ -73,18 +73,9 @@ export const sampleCategoryOrder = [
 ];
 
 const productIndex = new Map(sampleProducts.map((product) => [product.id, product]));
-const productByName = new Map(sampleProducts.map((product) => [product.name.toLowerCase(), product]));
 
 export function sampleProductById(id: string) {
   return productIndex.get(id);
-}
-
-export function sampleProductByName(name: string) {
-  return productByName.get(name.trim().toLowerCase());
-}
-
-export function sampleProductsInCategory(category: string) {
-  return sampleProducts.filter((product) => product.category === category);
 }
 
 export function buildSampleRooms(businessId: string): RoomType[] {
@@ -748,5 +739,3 @@ export function sampleTagScanCounts(scans: ScanEvent[]) {
   }
   return counts;
 }
-
-export { addDays as addBusinessDays };

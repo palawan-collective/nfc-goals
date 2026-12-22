@@ -4,7 +4,7 @@ import { createDemoData } from "./demo";
 import {
   buildActivitySeries, buildEventsCsv, buildExcelWorkbook, buildRevenueSeries, buildWorkbookSheets, compareSummary,
   getCategoryPerformance, getChannelMix, getGuestInsights, getInventoryInsights, getOrderStatusMix,
-  getPeriodSummary, getProductInsights, getReportMetrics, getRoomInsights, resolveWindow,
+  getPeriodSummary, getProductInsights, getRoomInsights, isSampleWorkspace, resolveWindow,
 } from "./dashboardData";
 import { useWorkspace, WorkspaceProvider } from "./WorkspaceContext";
 import type { Order } from "./types";
@@ -41,7 +41,7 @@ describe("dashboard reporting data", () => {
     data.feedback = [{ ...data.feedback[0], createdAt: "2026-12-18T09:00:00.000Z" }];
     data.metrics = { scans: 9999, orders: 9999, bookings: 9999, reviews: 9999 };
 
-    const series = buildActivitySeries(data, 2, false);
+    const series = buildActivitySeries(data, 2);
 
     expect(series).toHaveLength(2);
     // Business dates use UTC+8: the late-UTC scan falls on 18 December in Palawan,
@@ -50,36 +50,14 @@ describe("dashboard reporting data", () => {
     expect(series[1]).toMatchObject({ scans: 3, orders: 1, bookings: 0, feedback: 1 });
   });
 
-  it("keeps demo activity explicitly sample-based and within the requested range", () => {
+  it("keeps activity within the requested range", () => {
     const data = createDemoData();
-    const series = buildActivitySeries(data, 7, true);
+    const series = buildActivitySeries(data, 7);
 
     expect(series).toHaveLength(7);
     expect(series.every((point) => point.scans >= 0 && point.orders >= 0 && point.bookings >= 0 && point.feedback >= 0)).toBe(true);
     expect(series.reduce((sum, point) => sum + point.scans, 0)).toBeGreaterThan(0);
     expect(series.reduce((sum, point) => sum + point.scans, 0)).not.toBe(data.scans.length);
-  });
-
-  it("calculates order value, paid value, pending reviews and conversion from records", () => {
-    const data = createDemoData();
-    data.orders = data.orders.slice(0, 2);
-    data.orders[0] = { ...data.orders[0], orderStatus: "completed", paymentStatus: "paid" };
-    data.orders[1] = { ...data.orders[1], orderStatus: "confirmed", paymentStatus: "pending_verification" };
-    data.bookings = data.bookings.slice(0, 4);
-    data.feedback = data.feedback.slice(0, 6);
-    data.scans = data.scans.slice(0, 10);
-    data.metrics = { scans: 100, orders: 10, bookings: 4, reviews: 6 };
-
-    expect(getReportMetrics(data)).toEqual({
-      scans: 10,
-      orders: 2,
-      bookings: 4,
-      feedback: 6,
-      orderValue: data.orders[0].total + data.orders[1].total,
-      paidValue: data.orders[0].total,
-      pendingPayments: 1,
-      scanToOrder: 20,
-    });
   });
 
   it("derives live channel and order-status mixes from workspace records", () => {
@@ -95,7 +73,7 @@ describe("dashboard reporting data", () => {
       { ...data.orders[2], id: "mix-completed", orderStatus: "completed" },
     ];
 
-    expect(getChannelMix(data, false)).toEqual([
+    expect(getChannelMix(data)).toEqual([
       { label: "QR scans", value: 2, color: "#2f7d73" },
       { label: "NFC taps", value: 1, color: "#d9a441" },
     ]);
@@ -103,7 +81,6 @@ describe("dashboard reporting data", () => {
     expect(getOrderStatusMix(data).find((item) => item.label === "Confirmed")?.value).toBe(0);
     expect(getOrderStatusMix(data).find((item) => item.label === "Preparing")?.value).toBe(1);
     expect(getOrderStatusMix(data).find((item) => item.label === "Completed")?.value).toBe(1);
-    expect(getChannelMix(data, true).reduce((sum, item) => sum + item.value, 0)).toBe(data.scans.length);
   });
 });
 
@@ -143,7 +120,7 @@ describe("modern reporting interfaces", () => {
     expect(cards[0]).toHaveClass("mq-modern-metric--featured");
     expect(screen.getAllByText("Last 30 days")).toHaveLength(4);
     expect(screen.getByRole("img", { name: "Daily revenue trend over the last 30 days" })).toBeInTheDocument();
-    expect(screen.getByRole("img", { name: `Gross margin ${summary.margin.toFixed(1)}% after sample item costs` })).toBeInTheDocument();
+    expect(screen.getByRole("img", { name: `Gross margin ${summary.margin.toFixed(1)}%` })).toBeInTheDocument();
     expect(screen.getByRole("img", { name: new RegExp(`${formatPeso(Math.round(summary.collected))} collected and ${formatPeso(Math.round(summary.outstanding))} outstanding`) })).toBeInTheDocument();
     expect(screen.getByRole("img", { name: `Daily orders over the last 30 days; busiest day ${busiest} orders` })).toBeInTheDocument();
     expect(cards[0].textContent).toContain(formatPeso(Math.round(summary.revenue)));
@@ -258,6 +235,20 @@ describe("dashboard analytics selectors and exports", () => {
     expect(stock.stockValue).toBeCloseTo(stock.items.reduce((sum, item) => sum + item.quantity * item.unitCost, 0), 5);
     expect(stock.suggestions.length).toBe(stock.outOfStock.length + stock.lowStock.length);
     for (const suggestion of stock.suggestions) expect(suggestion.estimatedCost).toBe(suggestion.suggestedQty * suggestion.item.unitCost);
+  });
+
+  it("does not borrow the sample price list's costs for another business", () => {
+    const data = createDemoData();
+    const now = new Date();
+    const cafe = { ...data, business: { ...data.business!, id: "cafe", slug: "cafe" } };
+    // Same name and price as an item on the sample price list, but no cost of its own.
+    cafe.orders = [{ ...data.orders[0], businessId: "cafe", orderStatus: "completed", total: 300, createdAt: now.toISOString(), items: [{ menuItemId: "cafe-1", name: "Pancakes", price: 300, quantity: 1 }] }];
+    const summary = getPeriodSummary(cafe, resolveWindow(30, now));
+
+    expect(isSampleWorkspace(data)).toBe(true);
+    expect(isSampleWorkspace(cafe)).toBe(false);
+    expect(summary.revenue).toBe(300);
+    expect(summary.cost).toBe(0);
   });
 
   it("builds CSV and multi-sheet Excel exports from live workspace records", () => {

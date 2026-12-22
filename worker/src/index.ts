@@ -326,7 +326,7 @@ async function route(request: Request, env: Env): Promise<Response> {
       env.DB,
       "INSERT INTO orders (id, business_id, reference, customer_name, customer_phone, items, total, payment_method, payment_status, order_status, payment_reference, paid_at, category, channel, room_number, note, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
       id, businessId, reference, customerName, customerPhone, JSON.stringify(items), total,
-      text(input.paymentMethod) || "Cash at the resort",
+      text(input.paymentMethod) || "Cash",
       paid ? "paid" : "pending",
       paid ? "completed" : "confirmed",
       paid ? "Recorded at front desk" : null,
