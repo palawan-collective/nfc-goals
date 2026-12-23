@@ -40,3 +40,36 @@ jobs:
       # in transitive/dev dependencies. Do not block merges on this yet.
       - name: Dependency audit (informational)
         run: npm audit --audit-level=critical || true
+
+  # Puts a push online once the checks have passed. It needs the secret CLOUDFLARE_API_TOKEN (README.md, "Production deployment").
+  publish:
+    needs: verify
+    if: github.event_name == 'push' && (github.ref_name == 'main' || github.ref_name == 'arena/2450cbe9-nfc-goals')
+    runs-on: ubuntu-latest
+    concurrency: publish
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      DASHBOARD_LINK_HASH: d28881110efc1c8beaf3ec23a1d50e61b38ca8de2ce563123254edc2bb9dbda0
+    steps:
+      - name: Look for the Cloudflare key
+        id: key
+        run: |
+          if [ -n "$CLOUDFLARE_API_TOKEN" ]; then echo "found=yes" >> "$GITHUB_OUTPUT"
+          else echo "::warning::Not published: this repository has no secret CLOUDFLARE_API_TOKEN yet."; fi
+
+      - uses: actions/checkout@v4
+        if: steps.key.outputs.found
+
+      - uses: actions/setup-node@v4
+        if: steps.key.outputs.found
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        if: steps.key.outputs.found
+        run: npm ci
+
+      - name: Publish
+        if: steps.key.outputs.found
+        run: npm run go-live

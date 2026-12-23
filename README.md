@@ -175,7 +175,14 @@ Current baseline: typecheck passes, 11 test files / 66 tests pass, production bu
 - Custom domain `go.merqato.digital`: the address inside every QR code and NFC tag. Cloudflare creates its DNS record on the first deploy. Without a business name it leads to the platform.
 - Static assets from `./dist`, SPA fallback, Worker first on `/api/*`
 
-Publishing is done by hand; a push or merge does not publish anything.
+**GitHub publishes every push to `main` by itself** once the checks have passed: the job `publish` in `.github/workflows/ci.yml`, which runs `npm run go-live`. Until pull request 3 is merged, a push to its branch publishes too. This needs a Cloudflare key, once:
+
+1. [Make the key](https://dash.cloudflare.com/profile/api-tokens?permissionGroupKeys=%5B%7B%22key%22%3A%22workers_scripts%22%2C%22type%22%3A%22edit%22%7D%2C%7B%22key%22%3A%22d1%22%2C%22type%22%3A%22edit%22%7D%2C%7B%22key%22%3A%22workers_r2%22%2C%22type%22%3A%22edit%22%7D%2C%7B%22key%22%3A%22workers_routes%22%2C%22type%22%3A%22edit%22%7D%2C%7B%22key%22%3A%22dns%22%2C%22type%22%3A%22edit%22%7D%2C%7B%22key%22%3A%22zone%22%2C%22type%22%3A%22read%22%7D%2C%7B%22key%22%3A%22account_settings%22%2C%22type%22%3A%22read%22%7D%5D&accountId=%2A&zoneId=all&name=MerQato%20One) with the Cloudflare login that has merqato.digital. The form is filled in already: "Continue to summary", "Create Token", "Copy".
+2. [Save it in GitHub](https://github.com/palawan-collective/nfc-goals/settings/secrets/actions/new) with the name `CLOUDFLARE_API_TOKEN`.
+
+Without the key the job publishes nothing and says so.
+
+It also works from a computer, with that computer's own Cloudflare login. A browser window opens if there is none yet.
 
 ```sh
 npm ci
@@ -186,20 +193,9 @@ npm run deploy              # build and publish
 npm run load:cayo-coco      # Cayo Coco's real content, and a link to its dashboard; safe to run again
 ```
 
-On a computer that is not logged in to Cloudflare yet, a browser window opens for that first. Use the account that has merqato.digital.
+`npm run load:cayo-coco` loads the profile (published at once), Wi-Fi, menu, offers, payment methods, displays, rooms with their photos, activities, directions and review scores. Room rates, unit counts, item costs, stock and payment account details are for the resort to fill in. Running it again adds only what is missing and never changes the owner's edits.
 
-Later versions need only `npm run db:migrate:live` and `npm run deploy`.
-
-If `db:migrate:live` stops with `duplicate column name: category`, the second file was run by hand before. Mark it as done and start again:
-
-```sh
-npx wrangler d1 execute merqato-one --remote --command "INSERT INTO d1_migrations (name) VALUES ('0002_operations.sql')"
-npm run go-live
-```
-
-`npm run load:cayo-coco` asks nothing. It loads the profile (published at once), Wi-Fi, menu, offers, payment methods, displays, rooms with their photos, activities, directions and review scores. Room rates, unit counts, item costs, stock and payment account details are for the resort to fill in. Running it again adds only what is missing and never changes the owner's edits.
-
-**At the end it prints a link that opens the dashboard without a login**, on any phone or computer. The link belongs to the master admin's account, `agent@merqato.digital`, which is created if it is new, so it opens `/master-admin` too. A lost link does not matter: run the command again for a new one.
+**The dashboard opens without a login from a link**, on any phone or computer. The link belongs to the master admin's account, `agent@merqato.digital`, which is created if it is new, so it opens `/master-admin` too. On a computer, `npm run load:cayo-coco` ends with a new one each time. GitHub prints none, because everyone can read its log. There, the link is `https://x.merqato.digital/api/open/` plus a key that only the team has, and `DASHBOARD_LINK_HASH` in the workflow is that key's SHA-256. For another link, make a new random key and put its SHA-256 there.
 
 For another master admin, add the email address to `MASTER_ADMIN_EMAILS` in `wrangler.toml` (comma-separated), deploy, and create an account with it at `/master-admin`. Never commit API keys, `.dev.vars`, or customer data.
 

@@ -18,6 +18,7 @@ import { build } from "vite";
 
 const site = (process.argv[2] || "https://x.merqato.digital").replace(/\/+$/, "");
 const email = (process.env.EMAIL || "agent@merqato.digital").trim().toLowerCase();
+const inGitHub = Boolean(process.env.GITHUB_ACTIONS);
 let cookie = "";
 
 async function call(method, path, body) {
@@ -32,12 +33,12 @@ async function call(method, path, body) {
   return result;
 }
 
-/** Creates the account if it is new, and a link that signs in to it for ten years. */
+/** Creates the account if it is new, and a link that signs in to it for ten years. In GitHub the link is only for this script, so a day is enough. */
 function makeLink() {
   const key = randomBytes(32).toString("hex");
   const quote = (value) => `'${value.replaceAll("'", "''")}'`;
   const created = quote(new Date().toISOString());
-  const expires = quote(new Date(Date.now() + 3650 * 24 * 60 * 60 * 1000).toISOString());
+  const expires = quote(new Date(Date.now() + (inGitHub ? 1 : 3650) * 24 * 60 * 60 * 1000).toISOString());
   const wrangler = fileURLToPath(new URL("../node_modules/wrangler/bin/wrangler.js", import.meta.url));
   const database = ["127.0.0.1", "localhost"].includes(new URL(site).hostname) ? "--local" : "--remote";
   const statements = [
@@ -94,6 +95,7 @@ async function main() {
   console.log(open && !added.length ? "Already complete. Nothing changed." : `Added: ${[!open && "the business", ...added].filter(Boolean).join(", ")}.`);
   if (!open) console.log("To fill in from the dashboard: room rates and unit counts, payment account details, stock.");
   console.log(`\nGuest page: ${site}/g/${business.slug}`);
+  if (inGitHub) return; // Everyone can read this log.
   console.log(`Dashboard:  ${dashboard}`);
   if (!noLogin) console.log("            This link opens it without a login, on any phone or computer. Keep it.");
 }
