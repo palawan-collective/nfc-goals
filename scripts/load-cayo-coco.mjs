@@ -64,9 +64,13 @@ async function readContent() {
 }
 
 async function main() {
-  // An older version has no place for room texts and directions. It would drop them without a word.
-  const activity = await fetch(`${site}/api/activity`).catch(() => null);
-  if (activity?.status === 404) throw new Error(`${site} still runs an older version. Publish this one first: npm run deploy`);
+  // An older version has no place for room texts and directions and would drop them without a word. Right after publishing, it can answer for a moment.
+  const isOlder = async () => (await fetch(`${site}/api/activity`).catch(() => null))?.status === 404;
+  for (let tries = 0; await isOlder(); tries += 1) {
+    if (tries === 0) console.log(`Waiting for ${site} to switch to the new version…`);
+    if (tries === 18) throw new Error(`${site} still runs an older version. Publish this one with "npm run deploy", then run "npm run load:cayo-coco" again.`);
+    await new Promise((resolve) => setTimeout(resolve, 5000));
+  }
   const content = await readContent();
   console.log(`Loading ${content.business.name} into ${site}`);
   const { id: _sampleId, ...profile } = content.business;
