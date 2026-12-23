@@ -16,9 +16,6 @@
 .mq-guest-brand > span { display: flex; flex-direction: column; gap: 4px; }
 .mq-guest-brand strong { font-family: var(--guest-heading, "Playfair Display"), serif; font-size: 15px; font-weight: 600; }
 .mq-guest-brand small { color: #ffffffb0; font-size: 10px; font-weight: 700; letter-spacing: .15em; }
-.mq-guest-language { display: flex; align-items: center; gap: 5px; color: #ffffffc9; font-size: 11.5px; }
-.mq-guest-language svg { width: 13px; }
-.mq-guest-language svg:last-child { width: 10px; }
 .mq-guest-hero__copy { position: absolute; right: 23px; bottom: 35px; left: 23px; }
 .mq-guest-hero__copy > p:first-child { margin: 0 0 5px; color: #ffffffc9; font-size: 12px; }
 .mq-guest-hero__copy h1 { margin: 0; color: #fff; font-size: 42px; font-weight: 600; line-height: 1.05; }

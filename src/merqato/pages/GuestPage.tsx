@@ -153,7 +153,7 @@ function GuestHome({ business, data, path }: { business: Business; data: ReturnT
   return (
     <>
       <section className="mq-guest-hero" style={{ backgroundImage: `linear-gradient(90deg, rgba(3, 20, 35, .38), rgba(3, 20, 35, .08)), linear-gradient(0deg, rgba(3,20,35,.42), transparent 65%), url(${business.heroImageUrl})` }}>
-        <div className="mq-guest-hero__top"><Link to={path("home")} className="mq-guest-brand"><GuestBrandMark business={business} className="mq-guest-brand__logo" /><span><strong>{business.name}</strong><small>{business.category.toUpperCase()}</small></span></Link><span className="mq-guest-language"><Globe2 /> EN <ChevronRight /></span></div>
+        <div className="mq-guest-hero__top"><Link to={path("home")} className="mq-guest-brand"><GuestBrandMark business={business} className="mq-guest-brand__logo" /><span><strong>{business.name}</strong><small>{business.category.toUpperCase()}</small></span></Link></div>
         <div className="mq-guest-hero__copy"><p>Welcome to</p><h1>{business.name}</h1><span />
           <p className="mq-guest-hero__tagline">{business.tagline}</p></div>
       </section>
