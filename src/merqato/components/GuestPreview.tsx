@@ -13,8 +13,8 @@ export default function GuestPreview({ onClose }: { onClose: () => void }) {
   const navigate = useNavigate();
   const business = data.business!;
   const address = withDemo(`/g/${business.slug}`, mode === "demo");
-  const notOnPhones = mode === "demo"
-    ? !isSampleWorkspace(data) && "A business made in the demo opens in this browser only."
+  const notOnPhones = import.meta.env.DEV ? "Once the site is online, you find a code here to open it on a phone."
+    : mode === "demo" ? !isSampleWorkspace(data) && "A business made in the demo opens in this browser only."
     : !business.published && !user?.noLogin && "Publish your guest page to open it on a phone.";
 
   useEffect(() => {
