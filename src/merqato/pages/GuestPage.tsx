@@ -1,23 +1,23 @@
-import { useEffect, useRef, useState, type CSSProperties, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Link, useLocation, useParams } from "react-router-dom";
 import {
   ArrowLeft, ArrowRight, ArrowUpRight, Banknote, BedDouble, CalendarDays, Check, CheckCircle2,
-  ChevronRight, Copy, Compass, CreditCard, Flower2,
+  ChevronRight, Compass, CreditCard, Flower2,
   Facebook, Globe2, Instagram, Landmark, Lock, Mail, MapPin, MessageCircle, Minus, Phone, Plus,
   Search, ShieldCheck, Sparkles, Star, Utensils, Wifi, X,
 } from "lucide-react";
 import { toast } from "sonner";
-import { QRCodeSVG } from "qrcode.react";
 import { useWorkspace } from "../WorkspaceContext";
 import { BusinessMark, PalmMark } from "../components/Brand";
 import { GuestRatingPanel, ReviewGuideCard, hasReviewScores, reviewScoreLine } from "../components/Reviews";
 import { RewardsHub } from "../components/Rewards";
+import WifiPanel from "../components/WifiPanel";
 import { isCashName, isPaymentMethodVisible, isValidPaymentQrUrl, paymentChoices, paymentMethodKey } from "../payments";
 import { guestCardImages, isCayoCoco } from "../cayoCoco";
 import { bookingServices, guestInfo } from "../guestInfo";
 import { isSampleWorkspace } from "../dashboardData";
 import type { Business, MenuItem, Order, PaymentMethod, RoomType } from "../types";
-import { copyText, formatPeso, isGuestHost, withDemo } from "../utils";
+import { formatPeso, guestTheme, hasWifi, isGuestHost, withDemo } from "../utils";
 
 export default function GuestPage() {
   const { slug } = useParams();
@@ -63,7 +63,7 @@ function GuestExperience() {
   const path = (next: string) => withDemo(next === "home" ? basePath : `${basePath}/${next}`, demo);
 
   return (
-    <div className="mq-guest-page" style={{ "--guest-accent": business.accentColor, "--guest-heading": `"${business.headingFont}", Georgia, serif`, "--guest-body": `"${business.bodyFont}", sans-serif` } as CSSProperties}>
+    <div className="mq-guest-page" style={guestTheme(business)}>
       {!business.published && <p className="mq-guest-draft">Draft preview: only your team can open this page. <Link to={withDemo(`/dashboard/settings?business=${business.id}`, demo)}>Publish it</Link> to let guests in.</p>}
       {section === "home" ? <GuestHome business={business} data={data} path={path} /> : <GuestSection section={section} business={business} data={data} path={path} demo={demo} />}
       <footer className="mq-guest-powered"><ShieldCheck /><span><b>{business.name}</b> · {business.location}</span></footer>
@@ -75,7 +75,8 @@ function GuestExperience() {
 const PAGE_SWITCHES: Record<string, string[]> = {
   menu: ["menu"], book: ["bookings", "tours", "spa"], payments: ["payments"], wifi: ["wifi"], rewards: ["promotions", "rewards"], feedback: ["feedback"],
 };
-const isPageOn = (business: Business, page: string) => !PAGE_SWITCHES[page] || PAGE_SWITCHES[page].some((feature) => business.features.includes(feature));
+const isPageOn = (business: Business, page: string) => !PAGE_SWITCHES[page]
+  || (PAGE_SWITCHES[page].some((feature) => business.features.includes(feature)) && (page !== "wifi" || hasWifi(business)));
 
 function GuestStay({ business, rooms }: { business: Business; rooms: RoomType[] }) {
   const { stayTitle, stayNotes, experiencesTitle, experiences } = guestInfo(business);
@@ -145,7 +146,7 @@ function GuestHome({ business, data, path }: { business: Business; data: ReturnT
   const more = [
     { label: "Payments", icon: CreditCard, to: "payments", show: isPageOn(business, "payments") && business.paymentMethods.some(isPaymentMethodVisible) },
     { label: "Rewards & Offers", icon: Sparkles, to: "rewards", show: isPageOn(business, "rewards") },
-    { label: "Guest Wi-Fi", icon: Wifi, to: "wifi", show: isPageOn(business, "wifi") && Boolean(business.wifiName) },
+    { label: "Guest Wi-Fi", icon: Wifi, to: "wifi", show: isPageOn(business, "wifi") },
     { label: "Contact Reception", icon: Phone, to: "contact", show: true },
     { label: "Google Reviews", icon: Star, to: "feedback", show: isPageOn(business, "feedback") },
     { label: "Find Us", icon: MapPin, to: "contact", show: true },
@@ -179,7 +180,7 @@ function GuestSection({ section, business, data, path, demo }: { section: string
         {section === "menu" && <MenuFlow business={business} data={data} path={path} />}
         {section === "book" && <BookingFlow business={business} path={path} />}
         {section === "payments" && <PaymentsFlow business={business} demo={demo} path={path} />}
-        {section === "wifi" && <WifiFlow business={business} path={path} />}
+        {section === "wifi" && <WifiPanel business={business} />}
         {section === "rewards" && <RewardsFlow business={business} data={data} path={path} />}
         {section === "feedback" && <FeedbackFlow business={business} path={path} />}
         {section === "contact" && <ContactFlow business={business} />}
@@ -441,78 +442,6 @@ function PaymentDetails({ method }: { method: PaymentMethod }) {
     {method.accountNumber && <div><span>{key === "bank" ? "Bank account number" : "Mobile / account number"}</span><b>{method.accountNumber}</b></div>}
     {qrCodeUrl && <img className="mq-payment-destination__qr" src={qrCodeUrl} alt={`${method.name} payment QR code`} />}
     {paymentUrl && <a href={paymentUrl} target="_blank" rel="noreferrer" className="mq-secondary-button">Open official payment link <ArrowUpRight /></a>}
-  </div>;
-}
-
-/** QR payload phones understand natively, so a camera scan joins the network in one tap. */
-export function wifiJoinUri(name: string, password: string) {
-  const escape = (value: string) => value.replace(/([\\;,:"])/g, "\\$1");
-  return `WIFI:T:WPA;S:${escape(name)};P:${escape(password)};;`;
-}
-
-function WifiFlow({ business, path }: { business: Business; path: (section: string) => string }) {
-  const ssid = business.wifiName?.trim() || "";
-  const password = business.wifiPassword?.trim() || "";
-  const ready = Boolean(ssid && password);
-  const cayo = isCayoCoco(business.slug);
-  const copy = async (value: string, label: string) => { if (!value) return; await copyText(value); toast.success(`${label} copied`); };
-  const copyAll = async () => {
-    if (!ready) { toast.error("Ask reception for the current Wi-Fi details."); return; }
-    await copyText(`Network: ${ssid}\nPassword: ${password}`);
-    toast.success("Wi-Fi details copied — open your Wi-Fi settings to join");
-  };
-  return <div className="mq-wifi-flow">
-    <div className="mq-wifi-panel">
-      <svg className="mq-wifi-panel__fronds" viewBox="0 0 420 420" aria-hidden="true">
-        <g fill="currentColor">
-          <path d="M412 8c-52 18-96 46-132 82-22 22-38 48-48 78 32-6 60-20 83-42 36-34 65-76 97-118Z" />
-          <path d="M8 412c18-52 46-96 82-132 22-22 48-38 78-48-6 32-20 60-42 83-34 36-76 65-118 97Z" />
-        </g>
-        <g fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round">
-          <path d="M400 18C330 62 268 112 214 172M262 76c-4 18-2 36 6 53M320 44c-4 20-1 39 8 57M96 404c44-70 94-132 154-186M82 300c18-4 36-2 53 6M50 358c20-4 39-1 57 8" />
-        </g>
-      </svg>
-
-      <div className="mq-wifi-hero">
-        <span className="mq-wifi-ripple" aria-hidden="true"><i /><i /><i /></span>
-        <span className="mq-wifi-hero__icon"><Wifi /></span>
-        <p className="mq-eyebrow">STAY CONNECTED</p>
-        <h2>Guest Wi-Fi</h2>
-        <p>{cayo ? `One-tap connection for guests at ${business.name} — available resort-wide.` : `Use these details to get online at ${business.name}.`}</p>
-      </div>
-
-      <div className="mq-wifi-sheet">
-        <div className="mq-wifi-field">
-          <span className="mq-wifi-field__copy"><small>Network name</small><b>{ssid || "Ask reception"}</b></span>
-          {ssid && <button type="button" onClick={() => void copy(ssid, "Network name")} aria-label="Copy network name"><Copy /><span>Copy</span></button>}
-        </div>
-        <div className="mq-wifi-field">
-          <span className="mq-wifi-field__copy"><small>Network password</small><b>{password || "Ask reception"}</b></span>
-          {password && <button type="button" onClick={() => void copy(password, "Password")} aria-label="Copy password"><Copy /><span>Copy</span></button>}
-        </div>
-
-        <button type="button" className="mq-wifi-connect" onClick={() => void copyAll()}>
-          <span><b>Copy &amp; connect</b><small>One tap copies both details</small></span>
-          <ArrowRight />
-        </button>
-
-        {ready && <div className="mq-wifi-qr">
-          <span className="mq-wifi-qr__copy">
-            <b>Scan to connect directly</b>
-            <small>Point your camera at the code to join {ssid} without typing.</small>
-          </span>
-          <span className="mq-wifi-qr__code"><QRCodeSVG value={wifiJoinUri(ssid, password)} size={86} level="M" fgColor="#123b36" bgColor="#ffffff" /></span>
-        </div>}
-      </div>
-
-      {cayo && <p className="mq-wifi-status"><Check /> Starlink Wi-Fi is available resort-wide.</p>}
-      <p className="mq-wifi-note">{ready ? "No login page and no reception visit needed. Copy the details or scan the code to join, then keep the password within your group." : "Ask reception for the current password."}</p>
-
-      <div className="mq-wifi-actions">
-        <Link to={path("contact")}><Phone /> Contact reception</Link>
-        {business.googleMapsUrl && <a href={business.googleMapsUrl} target="_blank" rel="noreferrer"><MapPin /> {cayo ? "Resort map" : "Open map"}</a>}
-      </div>
-    </div>
   </div>;
 }
 

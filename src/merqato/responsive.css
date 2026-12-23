@@ -201,7 +201,7 @@
   .mq-guest-content { padding-inline: 13px; }
   .mq-guest-feature { height: 125px; }
   .mq-guest-more a { padding: 8px; }
-  .mq-menu-flow, .mq-guest-form, .mq-payments-flow, .mq-wifi-flow, .mq-rewards-flow, .mq-contact-flow { padding: 14px; }
+  .mq-menu-flow, .mq-guest-form, .mq-payments-flow, .mq-rewards-flow, .mq-contact-flow { padding: 14px; }
   .mq-menu-item { grid-template-columns: 75px 1fr 28px; gap: 8px; }
   .mq-menu-item > img { width: 75px; height: 82px; }
   .mq-menu-item h2 { font-size: 14px; }
@@ -209,8 +209,6 @@
   .mq-order-form { padding-inline: 14px; }
   .mq-confirmation { padding-inline: 18px; }
   .mq-confirmation h2 { font-size: 28px; }
-  .mq-wifi-detail { grid-template-columns: 1fr auto; }
-  .mq-wifi-detail > b { grid-column: 1 / 3; grid-row: 2; }
   .mq-contact-card { padding-inline: 13px; }
   .mq-metric-card > strong { font-size: 24px; }
   .mq-metric-card > svg { opacity: .65; }
@@ -262,18 +260,21 @@
   .mq-vip__member em { letter-spacing: .08em; }
   .mq-rewards-steps { gap: 6px; }
   .mq-rewards-steps > div { padding: 8px 7px; }
-  .mq-wifi-panel { padding: 24px 12px 18px; }
-  .mq-wifi-hero h2 { font-size: 26px; }
-  .mq-wifi-sheet { padding: 10px; }
-  .mq-wifi-field__copy b { font-size: 12.5px; }
-  .mq-wifi-qr { flex-direction: column-reverse; align-items: stretch; text-align: center; }
-  .mq-wifi-qr__code { justify-self: center; align-self: center; }
 }
 /* Below 16px an iPhone zooms the whole page in when someone taps a field. */
 @media (max-width: 720px) {
   #root :is(input, select, textarea) { font-size: 16px; }
 }
 
+/* Small phones: the Wi-Fi password still fits on one line. */
+@media (max-width: 380px) {
+  .mq-wifi { padding-inline: 14px; }
+  .mq-wifi-card { padding-inline: 14px; }
+  .mq-wifi-field { padding-inline: 12px 10px; }
+  .mq-wifi-field b { gap: 6px; font-size: 16px; }
+  .mq-wifi-field button { gap: 5px; padding-inline: 10px; }
+  .mq-wifi-status { padding-inline: 10px; font-size: 13.5px; }
+}
 @media (prefers-reduced-motion: reduce) {
   .mq-marketing *, .mq-guest-page *, .mq-dashboard *, .mq-master-admin *, .mq-onboarding-page *, .mq-auth-page * { scroll-behavior: auto !important; transition: none !important; animation: none !important; }
 }

@@ -269,23 +269,15 @@
 .mq-verification-queue small { color: #71807e; font-size: 11px; }
 .mq-verification-queue a { display: flex; align-items: center; gap: 4px; color: #e87556 !important; font-size: 11px; font-weight: 700; }
 .mq-verification-queue a svg { width: 12px; }
-.mq-wifi-settings { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; }
+.mq-wifi-settings { display: grid; grid-template-columns: 1fr 1fr; align-items: start; gap: 18px; }
 .mq-wifi-settings > form { padding: 25px; }
 .mq-settings-icon { display: grid; width: 42px; height: 42px; place-items: center; border-radius: 10px; background: #e3f4e9; color: #3b8d62; }
 .mq-settings-icon svg { width: 21px; }
 .mq-wifi-settings h3 { margin: 0; font-size: 20px; }
 .mq-wifi-settings form > p { margin: -8px 0 5px; color: #71807e; font-size: 12.5px; }
-.mq-wifi-preview { padding: 25px; }
-.mq-wifi-preview > .mq-eyebrow { text-align: center; }
-.mq-wifi-card { margin-top: 20px; border: 1px solid #e2e8e1; border-radius: 12px; background: #fff; padding: 25px 20px; text-align: center; }
-.mq-wifi-card__icon { display: grid; width: 55px; height: 55px; margin: 0 auto 17px; place-items: center; border-radius: 50%; background: #e3f4e9; color: #3b8d62; }
-.mq-wifi-card__icon svg { width: 26px; height: 26px; }
-.mq-wifi-card h2 { margin: 0; font-size: 27px; }
-.mq-wifi-card > p { margin: 5px 0 18px; color: #71807e; font-size: 12.5px; }
-.mq-wifi-detail { display: grid; grid-template-columns: 1fr auto auto; gap: 8px; align-items: center; border-top: 1px solid #edf0ed; padding: 13px 0; text-align: left; }
-.mq-wifi-detail > span { color: #71807e; font-size: 12px; }
-.mq-wifi-detail > b { color: #163b3d; font-size: 13px; }
-.mq-wifi-detail > svg { width: 13px; height: 13px; color: #5c8b76; }
+.mq-dashboard .mq-wifi-settings > .mq-wifi-preview { overflow: hidden; padding: 0; }
+.mq-wifi-preview .mq-empty-state { border: 0; background: none; }
+.mq-wifi-preview > .mq-eyebrow { display: block; margin: 0; border-bottom: 1px solid #edf0ed; padding: 15px; text-align: center; }
 .mq-promotion-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 15px; }
 .mq-promotion-card { overflow: hidden; border: 1px solid #e3e9e4; border-radius: 10px; background: #fff; }
 .mq-promotion-card__image { position: relative; height: 170px; background-color: #1f5b54; background-position: center; background-size: cover; }
@@ -1096,6 +1088,8 @@
 
 /* The guest page as on a phone, on top of the dashboard */
 .mq-modal.mq-guest-preview { width: auto; overflow: hidden; }
+/* A blur here would be drawn again for everything that moves on the guest page. */
+.mq-modal-backdrop:has(> .mq-guest-preview) { background: #08252bd9; backdrop-filter: none; }
 .mq-guest-preview > div { display: flex; }
 .mq-guest-preview iframe { width: 406px; height: min(800px, calc(100vh - 160px)); margin: 20px 24px; border: 8px solid #10282c; border-radius: 30px; background: #f8f7f2; }
 .mq-guest-preview aside { display: flex; width: 216px; flex-direction: column; align-items: center; justify-content: center; border-left: 1px solid var(--mq-line); background: #fbfaf5; padding: 24px; text-align: center; }

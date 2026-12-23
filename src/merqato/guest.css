@@ -63,7 +63,7 @@
 .mq-guest-subheader > div { flex: 1; }
 .mq-guest-subheader small { display: block; margin-bottom: 3px; color: #71807e; font-size: 11.5px; }
 .mq-guest-subheader h1 { margin: 0; color: #163b3d; font-size: 21px; font-weight: 600; }
-.mq-menu-flow, .mq-guest-form, .mq-payments-flow, .mq-wifi-flow, .mq-rewards-flow, .mq-contact-flow { padding: 18px; }
+.mq-menu-flow, .mq-guest-form, .mq-payments-flow, .mq-rewards-flow, .mq-contact-flow { padding: 18px; }
 .mq-menu-search { display: flex; align-items: center; gap: 8px; border: 1px solid #dfe7df; border-radius: 8px; background: #fff; padding: 0 11px; }
 .mq-menu-search > svg { width: 16px; color: #8aa19a; }
 .mq-menu-search input { width: 100%; min-height: 41px; border: 0; outline: 0; background: transparent; color: #163b3d; font-size: 13.5px; }
@@ -187,45 +187,36 @@
 .mq-confirmation__payment .mq-payment-destination { width: 100%; margin-top: 9px; }
 .mq-confirmation__payment .mq-payment-destination > div { padding-bottom: 4px; }
 .mq-confirmation__payment .mq-payment-destination b { font-size: 12.5px; }
-/* Guest Wi-Fi — cream frond panel, credential sheet, one-tap copy and a join QR */
-/* Guest Wi-Fi hero image */
-.mq-wifi-panel { position: relative; overflow: hidden; border: 1px solid #e7e1d1; border-radius: 18px; background: radial-gradient(120% 80% at 50% 0%, #eef5ef 0%, transparent 62%), linear-gradient(180deg, #fdfbf4 0%, #f5f1e4 100%); padding: 30px 17px 22px; text-align: center; box-shadow: 0 18px 34px -30px #0d303455; }
-.mq-wifi-panel__fronds { position: absolute; inset: 0; width: 100%; height: 100%; color: #bcd4c2; opacity: .42; pointer-events: none; }
-.mq-wifi-hero { position: relative; }
-.mq-wifi-ripple { position: absolute; top: 0; left: 50%; width: 62px; height: 62px; margin-left: -31px; pointer-events: none; }
-.mq-wifi-ripple i { position: absolute; inset: 0; border: 1px solid #2f7d7347; border-radius: 50%; animation: mq-wifi-ping 3.6s ease-out infinite; }
-.mq-wifi-ripple i:nth-child(2) { animation-delay: 1.2s; }
-.mq-wifi-ripple i:nth-child(3) { animation-delay: 2.4s; }
-@keyframes mq-wifi-ping { 0% { transform: scale(1); opacity: .5; } 70%, 100% { transform: scale(2.05); opacity: 0; } }
-.mq-wifi-hero__icon { position: relative; display: grid; width: 62px; height: 62px; margin: 0 auto 14px; place-items: center; border-radius: 50%; background: radial-gradient(circle at 34% 26%, #35847a 0%, #16453f 62%, #0f342f 100%); color: #f4e6c2; box-shadow: 0 0 0 3px #d6a83e3d, 0 12px 24px -12px #0f342fb0; }
-.mq-wifi-hero__icon svg { width: 25px; height: 25px; stroke-width: 2; }
-.mq-wifi-hero .mq-eyebrow { position: relative; margin: 0 0 3px; color: #b0812f; font-size: 10.5px; letter-spacing: .2em; }
-.mq-wifi-hero h2 { position: relative; margin: 0; color: #14332f; font-size: 30px; font-weight: 600; letter-spacing: -.015em; }
-.mq-wifi-hero > p:last-child { position: relative; max-width: 300px; margin: 8px auto 0; color: #6f7d78; font-size: 13.5px; line-height: 1.55; }
-.mq-wifi-sheet { position: relative; margin-top: 18px; border: 1px solid #ece5d5; border-radius: 14px; background: #fffdf8; padding: 13px; text-align: left; box-shadow: 0 16px 30px -26px #0d303466; }
-.mq-wifi-field { display: flex; align-items: center; justify-content: space-between; gap: 10px; border: 1px solid #eee7d8; border-radius: 10px; background: #fff; padding: 10px 11px; }
-.mq-wifi-field + .mq-wifi-field { margin-top: 8px; }
-.mq-wifi-field__copy { display: flex; min-width: 0; flex-direction: column; gap: 2px; }
-.mq-wifi-field__copy small { color: #a08f6c; font-size: 10.5px; font-weight: 800; letter-spacing: .14em; text-transform: uppercase; }
-.mq-wifi-field__copy b { overflow: hidden; color: #14332f; font-size: 14px; font-weight: 700; letter-spacing: -.01em; text-overflow: ellipsis; white-space: nowrap; }
-.mq-wifi-field button { display: inline-flex; flex: 0 0 auto; align-items: center; gap: 4px; border: 1px solid #e6ddc9; border-radius: 8px; background: #fbf7ee; padding: 5px 8px; color: #4a5c56; font-size: 11.5px; font-weight: 700; }
-.mq-wifi-field button svg { width: 11px; height: 11px; }
-.mq-wifi-connect { display: flex; width: 100%; align-items: center; justify-content: space-between; gap: 10px; margin-top: 11px; border: 1px solid #d6a83e70; border-radius: 11px; background: linear-gradient(135deg, #16453f 0%, #0f342f 100%); padding: 12px 14px; color: #f6efd8; text-align: left; box-shadow: 0 14px 26px -18px #0f342fb0; }
-.mq-wifi-connect b { display: block; font-size: 13.5px; font-weight: 800; letter-spacing: .07em; text-transform: uppercase; }
-.mq-wifi-connect small { display: block; margin-top: 2px; color: #cdbf9c; font-size: 12px; }
-.mq-wifi-connect > svg { width: 15px; height: 15px; flex: 0 0 auto; color: #e8c77a; }
-.mq-wifi-qr { display: flex; align-items: center; gap: 12px; margin-top: 11px; border: 1px solid #eee7d8; border-radius: 11px; background: #fbf8f0; padding: 10px 11px; }
-.mq-wifi-qr__copy { display: flex; min-width: 0; flex: 1; flex-direction: column; gap: 3px; }
-.mq-wifi-qr__copy b { color: #14332f; font-size: 13px; font-weight: 700; }
-.mq-wifi-qr__copy small { color: #7c8783; font-size: 12px; line-height: 1.45; }
-.mq-wifi-qr__code { display: grid; flex: 0 0 auto; place-items: center; border: 1px solid #e6ddc9; border-radius: 8px; background: #fff; padding: 4px; }
-.mq-wifi-qr__code svg { display: block; width: 68px; height: 68px; }
-.mq-wifi-status { position: relative; display: inline-flex; align-items: center; gap: 6px; margin: 16px auto 0; border: 1px solid #e4ddc9; border-radius: 999px; background: #fffdf8; padding: 6px 12px; color: #4d5f59; font-size: 12.5px; font-weight: 600; }
-.mq-wifi-status svg { width: 11px; height: 11px; color: #2f7d73; }
-.mq-wifi-note { position: relative; max-width: 320px; margin: 10px auto 0; color: #8b948f; font-size: 12.5px; line-height: 1.6; }
-.mq-wifi-actions { position: relative; display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin-top: 14px; }
-.mq-wifi-actions a { display: inline-flex; align-items: center; gap: 5px; border: 1px solid #e2dac7; border-radius: 9px; background: #fffdf8; padding: 7px 11px; color: #35544e; font-size: 12.5px; font-weight: 700; text-decoration: none; }
-.mq-wifi-actions a svg { width: 11px; height: 11px; }
+/* Guest Wi-Fi: a frosted card over palm leaves, after the owner's design */
+.mq-wifi { position: relative; isolation: isolate; overflow: hidden; background: url('/images/merqato/wifi/palms-top.svg') right -46px top -6px / 205px no-repeat, url('/images/merqato/wifi/palms-bottom.svg') left -62px bottom -56px / 225px no-repeat, url('/images/merqato/wifi/leaves-left.svg') left -8px top 268px / 150px no-repeat, url('/images/merqato/wifi/leaves-right.svg') right -8px top 176px / 130px no-repeat, linear-gradient(165deg, #fefdfb 0%, #faf7ef 55%, #f5efe2 100%); padding: 88px 20px 30px; color: #16211f; font-family: var(--guest-body, "DM Sans"), sans-serif; text-align: center; }
+.mq-wifi-card { max-width: 420px; margin: 0 auto; border: 1px solid #fff; border-radius: 20px; background: radial-gradient(150px 170px at 100% 232px, #dcebe3, #dcebe300), radial-gradient(130px 150px at 0 330px, #dfece5, #dfece500), radial-gradient(180px 120px at 100% 0, #f8f3e7, #f8f3e700), #fffefb; padding: 0 20px 20px; box-shadow: 0 26px 50px -24px #5a4a2a66, 0 2px 10px #5a4a2a14; }
+.mq-wifi-icon { position: relative; display: grid; width: 84px; height: 84px; margin: -42px auto 20px; place-items: center; border: 3px solid transparent; border-radius: 50%; background: radial-gradient(circle at 42% 22%, #2b8271, #14443b 74%) padding-box, linear-gradient(150deg, #f3dca6, #b98c45 58%, #e7c887) border-box; color: #e6c383; box-shadow: 0 0 28px 7px #7fd3b56b; }
+.mq-wifi-icon::before, .mq-wifi-icon::after { position: absolute; inset: -16px; border: 2.5px solid transparent; border-inline-color: #8ed6bb; border-radius: 50%; content: ""; animation: mq-wifi-signal 2.6s ease-in-out 3; }
+.mq-wifi-icon::after { inset: -30px; border-inline-color: #a9dfca; animation-delay: .35s; }
+.mq-wifi-icon svg { width: 44px; height: 44px; stroke-width: 2.3; }
+@keyframes mq-wifi-signal { 50% { opacity: .35; } }
+.mq-wifi .mq-eyebrow { margin: 0; color: #a5752c; font-size: 13px; font-weight: 600; letter-spacing: .14em; }
+.mq-wifi h2 { margin: 3px 0 7px; color: #0f2f2d; font-family: var(--guest-heading, "Playfair Display"), Georgia, serif; font-size: 36px; font-weight: 700; letter-spacing: .01em; line-height: 1.1; }
+.mq-wifi-card > h2 + p { margin: 0 0 20px; color: #5d6462; font-size: 14.5px; line-height: 1.5; text-wrap: balance; }
+.mq-wifi-field { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 12px; border: 1px solid #e6dcc8; border-radius: 12px; background: #fffffcb3; padding: 11px 12px 11px 15px; text-align: left; }
+.mq-wifi-field small { display: block; color: #a5752c; font-size: 12px; font-weight: 600; letter-spacing: .05em; text-transform: uppercase; }
+.mq-wifi-field b { display: flex; align-items: center; gap: 8px; margin-top: 3px; font-size: 17px; font-weight: 600; line-height: 1.3; overflow-wrap: anywhere; }
+.mq-wifi-field b svg { width: 18px; height: 18px; flex: 0 0 auto; color: #1c5f53; }
+.mq-wifi-field button, .mq-wifi-actions a { display: inline-flex; min-height: 40px; flex: 0 0 auto; align-items: center; gap: 7px; border: 1px solid #e6dcc8; border-radius: 9px; background: #fff; padding: 7px 13px; color: #16211f; font-size: 14px; font-weight: 600; text-decoration: none; }
+.mq-wifi-field button svg, .mq-wifi-actions a svg { width: 16px; height: 16px; color: #1c5f53; }
+.mq-wifi-connect { display: flex; width: 100%; min-height: 70px; flex-direction: column; align-items: center; justify-content: center; gap: 3px; margin-top: 18px; border: 3px solid transparent; border-radius: 40px; background: linear-gradient(180deg, #1c6759, #0f3f36) padding-box, linear-gradient(90deg, #b98c45, #e7c887 34%, #fff3c9 50%, #e7c887 66%, #b98c45) border-box; padding: 9px 22px; color: #fffaf0; box-shadow: 0 14px 24px -14px #0f3f36; }
+.mq-wifi-connect b { display: inline-flex; align-items: center; gap: 10px; font-size: 16.5px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; }
+.mq-wifi-connect b svg { width: 19px; height: 19px; color: #e3bd77; }
+.mq-wifi-connect small { color: #c6dbd1; font-size: 13.5px; line-height: 1.4; }
+.mq-wifi-scan { display: flex; align-items: center; justify-content: space-between; gap: 14px; margin-top: 18px; border: 1px solid #e6d9c0; border-radius: 12px; background: #f5f0e4b8; padding: 14px 14px 14px 16px; text-align: left; }
+.mq-wifi-scan b { display: block; color: #0f2f2d; font-size: 15px; font-weight: 700; line-height: 1.3; text-transform: uppercase; }
+.mq-wifi-scan small { display: block; margin-top: 4px; color: #666c69; font-size: 13.5px; line-height: 1.45; text-wrap: balance; }
+/* Only the corners of the border show, like a camera's frame. */
+.mq-wifi-scan__code { flex: 0 0 auto; border: 2.5px solid #c39a55; border-radius: 10px; padding: 8px; line-height: 0; mask: conic-gradient(at 20px 20px, #0000 75%, #000 0) 0 0 / calc(100% - 20px) calc(100% - 20px), linear-gradient(#000 0 0) content-box; }
+.mq-wifi-status { display: flex; max-width: 420px; align-items: center; justify-content: center; gap: 8px; margin: 20px auto 0; border: 1px solid #e6d9c0; border-radius: 10px; background: #f4eee1e6; padding: 10px 14px; font-size: 14.5px; font-weight: 500; }
+.mq-wifi-status svg { width: 17px; height: 17px; flex: 0 0 auto; color: #2f8f6b; }
+.mq-wifi-note { max-width: 330px; margin: 14px auto 0; color: #666c69; font-size: 13.5px; line-height: 1.55; text-wrap: balance; }
+.mq-wifi-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; margin-top: 16px; }
 /* Rewards & offers — VIP digital loyalty pass and published offers */
 .mq-rewards__intro { margin-bottom: 14px; }
 .mq-rewards__intro .mq-eyebrow { margin: 0 0 5px; color: var(--guest-accent, #5f9187); font-size: 10.5px; font-weight: 800; letter-spacing: .16em; }

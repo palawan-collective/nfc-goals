@@ -11,6 +11,15 @@ export function isCayoCoco(slug?: string) {
   return slug === CAYO_COCO_SLUG;
 }
 
+/** The words on the owner's design of the guest Wi-Fi page. */
+export const CAYO_COCO_WIFI = {
+  intro: "One-tap connection for guests at Cayo Coco — available resort-wide.",
+  button: "Instant Starlink High-Speed Internet",
+  status: "High-speed Starlink Wi-Fi active resort-wide",
+  note: "No login forms or reception visit required. Tap Connect or scan the code to start browsing.",
+  map: "Resort Map",
+};
+
 export type GuestCardImages = {
   menu: string;
   services: string;

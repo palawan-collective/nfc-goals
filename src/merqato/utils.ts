@@ -1,3 +1,4 @@
+import type { CSSProperties } from "react";
 import type { Business, QrTag } from "./types";
 
 export function cx(...classes: Array<string | false | null | undefined>) {
@@ -124,4 +125,20 @@ export async function copyText(value: string) {
   input.select();
   document.execCommand("copy");
   input.remove();
+}
+
+/** The business's own colour and fonts, under the names the guest styles use. */
+export function guestTheme(business: Business) {
+  return { "--guest-accent": business.accentColor, "--guest-heading": `"${business.headingFont}", Georgia, serif`, "--guest-body": `"${business.bodyFont}", sans-serif` } as CSSProperties;
+}
+
+/** Guests see Wi-Fi once it has a name and a password, so that nobody has to ask for one. */
+export function hasWifi(business: Pick<Business, "wifiName" | "wifiPassword">) {
+  return Boolean(business.wifiName.trim() && business.wifiPassword.trim());
+}
+
+/** What a phone's camera needs to join the network by itself. */
+export function wifiJoinUri(name: string, password: string) {
+  const escape = (value: string) => value.replace(/([\\;,:"])/g, "\\$1");
+  return `WIFI:T:WPA;S:${escape(name)};P:${escape(password)};;`;
 }

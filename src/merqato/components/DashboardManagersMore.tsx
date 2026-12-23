@@ -12,10 +12,11 @@ import { BUILD_OPEN_ACCESS } from "../buildMode";
 import { createPaymentMethod, ensurePaymentMethodTemplates, isPaymentMethodConfigured, paymentMethodErrors } from "../payments";
 import { googleMapsSearchUrl, isDirectGoogleReviewUrl, isGoogleLink, normalizeGoogleReviewUrl } from "../googleReviews";
 import type { Business, InventoryItem, LoyaltyMember, PaymentMethod, RoomType, StaffMember } from "../types";
-import { GUEST_HOST, compactPeso, copyText, downloadFile, formatNumber, formatPeso, permanentGuestUrl, relativeTime, uuid, withDemo } from "../utils";
+import { GUEST_HOST, compactPeso, copyText, downloadFile, formatNumber, formatPeso, guestTheme, hasWifi, permanentGuestUrl, relativeTime, uuid, withDemo } from "../utils";
 import { EmptyState, Modal, SectionTitle, StatusBadge } from "./DashboardManagers";
 import PhotoField from "./PhotoField";
 import PaymentMethodsEditor from "./PaymentMethodsEditor";
+import WifiPanel from "./WifiPanel";
 import { DataTable, DonutChart, MetricCard, ProgressList } from "./DashboardVisuals";
 import {
   ActivityPanel, CategoryPanel, ChannelPanel, GuestPanel, InventoryPanel, PatternPanel, ProductPanel,
@@ -130,13 +131,14 @@ export function WifiManager() {
   const business = data.business!;
   const [name, setName] = useState(business.wifiName);
   const [password, setPassword] = useState(business.wifiPassword);
+  const typed = { ...business, wifiName: name, wifiPassword: password };
   const [busy, setBusy] = useState(false);
   useEffect(() => {
     setName(business.wifiName);
     setPassword(business.wifiPassword);
   }, [business.id, business.wifiName, business.wifiPassword]);
   const save = async (event: FormEvent) => { event.preventDefault(); setBusy(true); try { await updateBusiness({ wifiName: name, wifiPassword: password }); toast.success("Guest Wi-Fi details updated"); } catch (cause) { toast.error(cause instanceof Error ? cause.message : "Unable to save Wi-Fi"); } finally { setBusy(false); } };
-  return <div className="mq-manager"><SectionTitle description="The network name and password shown on your guest page." /><div className="mq-wifi-settings"><form className="mq-panel mq-editor-form" onSubmit={save}><div className="mq-settings-icon"><Wifi /></div><h3>Network details</h3><p>Guests can copy these details from their digital hub.</p><label>Network name (SSID)<input required value={name} onChange={(event) => setName(event.target.value)} placeholder="Business_Guest" /></label><label>Password<input required value={password} onChange={(event) => setPassword(event.target.value)} placeholder="Guest password" /></label><button className="mq-primary-button" disabled={busy}>{busy ? "Saving…" : "Save Wi-Fi details"}<Check /></button></form><div className="mq-panel mq-wifi-preview"><span className="mq-eyebrow">GUEST PREVIEW</span><div className="mq-wifi-card"><span className="mq-wifi-card__icon"><Wifi /></span><h2>Guest Wi-Fi</h2><p>Use these details to connect.</p><div className="mq-wifi-detail"><span>Network name</span><b>{name || "Not set"}</b><Copy /></div><div className="mq-wifi-detail"><span>Password</span><b>{password || "Not set"}</b><Copy /></div></div></div></div></div>;
+  return <div className="mq-manager"><SectionTitle description="The network name and password shown on your guest page." /><div className="mq-wifi-settings"><form className="mq-panel mq-editor-form" onSubmit={save}><div className="mq-settings-icon"><Wifi /></div><h3>Network details</h3><p>Guests can copy these details from their digital hub.</p><label>Network name (SSID)<input required value={name} onChange={(event) => setName(event.target.value)} placeholder="Business_Guest" /></label><label>Password<input required value={password} onChange={(event) => setPassword(event.target.value)} placeholder="Guest password" /></label><button className="mq-primary-button" disabled={busy}>{busy ? "Saving…" : "Save Wi-Fi details"}<Check /></button></form><div className="mq-panel mq-wifi-preview" style={guestTheme(business)}><span className="mq-eyebrow">WHAT YOUR GUESTS SEE</span>{hasWifi(typed) ? <WifiPanel business={typed} /> : <EmptyState icon={<Wifi />} title="Not on your guest page yet" copy="Guests see Wi-Fi once it has a name and a password." />}</div></div></div>;
 }
 
 export function PromotionsManager() {
