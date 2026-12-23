@@ -140,6 +140,40 @@ describe("MerQato live workspace", () => {
     expect(api.calls()).not.toContain("/api/auth/signup");
   });
 
+  it.each([
+    ["the real account", "/dashboard", "/g/live-business"],
+    ["the demo", "/dashboard?demo=1", "/g/cayo-coco-island-glamping?demo=1"],
+  ])("shows the guest page on top of the dashboard, in %s", async (_name, address, guestPage) => {
+    const data = liveWorkspace();
+    stubApi({ "/api/owner": { data, authenticated: true, businesses: [data.business], user: owner } });
+    open(address);
+
+    const [button] = await screen.findAllByRole("link", { name: "View guest page" });
+    expect(button).not.toHaveAttribute("target"); // Some windows may not open a new tab.
+    fireEvent.click(button);
+    expect(screen.getByRole("dialog", { name: "What your guests see" })).toBeInTheDocument();
+    expect(screen.getByTitle(/^Guest page of/)).toHaveAttribute("src", guestPage);
+    fireEvent.click(screen.getByRole("button", { name: "Close dialog" }));
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Overview" })).toBeInTheDocument();
+  });
+
+  it("follows a link from the guest page to the dashboard outside the phone", async () => {
+    const data = liveWorkspace();
+    stubApi({ "/api/owner": { data, authenticated: true, businesses: [data.business], user: owner } });
+    open("/dashboard#guest-page");
+
+    const phone = await screen.findByTitle<HTMLIFrameElement>(/^Guest page of/);
+    const page = phone.contentDocument!;
+    page.write("<a>Publish it</a>"); // Nothing is loaded into a frame here.
+    const link = page.querySelector("a")!;
+    link.href = `${window.location.origin}/dashboard/settings`;
+    fireEvent.load(phone);
+    fireEvent.click(link);
+    expect(await screen.findByRole("heading", { name: "Settings" })).toBeInTheDocument();
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
+
   it("keeps the page up while a change is saved and read back", async () => {
     let saved = liveWorkspace().business!;
     const api = stubApi({
@@ -163,7 +197,7 @@ describe("MerQato live workspace", () => {
     const draft = stubApi({ "/api/public/live-business": { data: liveWorkspace(false) }, "/api/scans": { ok: true } });
     const page = open("/g/live-business");
     expect(await screen.findByText(/Draft preview/)).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Publish it" })).toHaveAttribute("href", "/dashboard/hub?business=live-business");
+    expect(screen.getByRole("link", { name: "Publish it" })).toHaveAttribute("href", "/dashboard/settings?business=live-business");
     expect(draft.calls()).toEqual(["/api/public/live-business"]);
     page.unmount();
 

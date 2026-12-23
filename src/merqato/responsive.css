@@ -134,8 +134,7 @@
   .mq-dashboard-content, .mq-master-content { padding: 18px 14px; }
   .mq-dashboard-content__heading { align-items: flex-start; margin-bottom: 19px; }
   .mq-dashboard-content__heading h1 { font-size: 23px; }
-  .mq-dashboard-content__heading > a { min-height: 31px; padding: 6px 8px; font-size: 10.5px; }
-  .mq-dashboard-content__heading > a span { display: none; }
+  .mq-dashboard-content__heading { gap: 12px; }
   .mq-metric-grid { grid-template-columns: repeat(2, 1fr); }
   .mq-metric-card { min-height: 125px; }
   .mq-panel > header, .mq-panel > .mq-section-title { padding: 16px; }
@@ -213,7 +212,6 @@
   .mq-wifi-detail { grid-template-columns: 1fr auto; }
   .mq-wifi-detail > b { grid-column: 1 / 3; grid-row: 2; }
   .mq-contact-card { padding-inline: 13px; }
-  .mq-dashboard-content__heading > a { display: none; }
   .mq-metric-card > strong { font-size: 24px; }
   .mq-metric-card > svg { opacity: .65; }
   .mq-chart-legend { padding-inline: 15px; }

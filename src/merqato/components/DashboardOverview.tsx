@@ -3,8 +3,8 @@ import { Link } from "react-router-dom";
 import { QRCodeSVG } from "qrcode.react";
 import {
   ArrowRight, ArrowUpRight, BarChart3, BedDouble, CalendarDays, Check, CheckCircle2,
-  ChevronRight, CircleDollarSign, Compass, Copy, ExternalLink, Flower2, Menu as MenuIcon,
-  MessageSquareText, Package, Plus, QrCode, ReceiptText, ShoppingBag, Sparkles, Stamp, Star, Store, WalletCards, Wifi,
+  ChevronRight, CircleDollarSign, Compass, Copy, Flower2, Menu as MenuIcon,
+  MessageSquareText, Package, Plus, QrCode, ReceiptText, ShoppingBag, Smartphone, Sparkles, Stamp, Star, Store, WalletCards, Wifi,
 } from "lucide-react";
 import { toast } from "sonner";
 import { useWorkspace } from "../WorkspaceContext";
@@ -18,7 +18,7 @@ import {
   isSampleWorkspace,
 } from "../dashboardData";
 import { businessKeyLabel } from "../businessTime";
-import { GUEST_HOST, compactPeso, copyText, formatNumber, formatPeso, permanentGuestUrl, relativeTime, withDemo } from "../utils";
+import { GUEST_HOST, GUEST_PREVIEW, compactPeso, copyText, formatNumber, formatPeso, permanentGuestUrl, relativeTime, withDemo } from "../utils";
 
 export function DashboardOverview() {
   const { data, mode } = useWorkspace();
@@ -187,7 +187,7 @@ export function DashboardOverview() {
       <section className="mq-panel mq-modern-panel mq-modern-quick-actions"><header><div><p className="mq-eyebrow">SHORTCUTS</p><h2>Quick actions</h2><p>Jump back into everyday work.</p></div></header><div className="mq-modern-quick-grid">{quickActions.map(({ label, icon: Icon, to }) => <Link key={label} to={link(to)}><span><Icon /></span><b>{label}</b><ChevronRight /></Link>)}</div></section>
       {promotion && <Link to={link("/dashboard/promotions")} className="mq-overview-promotion mq-modern-promotion" style={{ backgroundImage: `linear-gradient(0deg, rgba(6,34,36,.9), rgba(6,34,36,.14)), url(${promotion.imageUrl})` }}><div><small>ACTIVE PROMOTION</small><h3>{promotion.title}</h3><p>{promotion.description}</p><span>Update offer <ArrowRight /></span></div></Link>}
     </div>
-    <section className="mq-panel mq-modern-panel mq-modern-health-strip"><div><Store /><span><b>Your digital hub is {business.published ? "live" : "still a draft"}</b><small>{business.published ? "Guests can browse without an account." : "Publish when you’re ready to share your link."}</small></span></div><Link to={link(`/g/${business.slug}`)} target="_blank">Open guest page <ArrowUpRight /></Link></section>
+    <section className="mq-panel mq-modern-panel mq-modern-health-strip"><div><Store /><span><b>Your digital hub is {business.published ? "live" : "still a draft"}</b><small>{business.published ? "Guests can browse without an account." : "Publish when you’re ready to share your link."}</small></span></div><Link to={link(`/dashboard${GUEST_PREVIEW}`)}>View guest page <Smartphone /></Link></section>
   </div>;
 }
 
@@ -212,7 +212,7 @@ export function DashboardHub() {
   const copy = async () => { await copyText(url); toast.success("Permanent guest link copied"); };
   return <div className="mq-hub-manager">
     <section className="mq-panel mq-hub-preview"><div className="mq-hub-preview__image" style={{ backgroundImage: `url(${business.heroImageUrl})` }}><BusinessMark image={business.logoUrl || business.heroImageUrl} name={business.name} /><span className={business.published ? "mq-published" : "mq-draft"}>{business.published ? "Published" : "Draft"}</span></div><div><p className="mq-eyebrow">YOUR BRANDED DESTINATION</p><h2>{business.name}</h2><p>{business.tagline}</p><span>{business.category} · {business.location}</span></div></section>
-    <div className="mq-hub-grid"><section className="mq-panel mq-hub-link"><header><div><h2>One permanent link</h2><p>QR codes and NFC tags use this same destination.</p></div><QrCode /></header><div className="mq-permanent-url"><span>{GUEST_HOST}/<b>{business.slug}</b></span><button onClick={() => void copy()}><Copy /> Copy</button></div><div className="mq-hub-actions"><Link className="mq-primary-button" to={withDemo(`/g/${business.slug}`, demo)} target="_blank">Open guest experience <ExternalLink /></Link><Link className="mq-secondary-button" to={withDemo(`/dashboard/tags`, demo)}>Manage QR & NFC <ArrowRight /></Link></div><p className="mq-form-note"><CheckCircle2 /> Changes to your content appear here immediately. The URL never needs to change.</p></section><section className="mq-panel mq-hub-qr"><header><h2>Guest QR code</h2><span>Scan to open</span></header><div className="mq-qr-large"><QRCodeSVG id="mq-hub-qr-code" value={url} size={176} level="M" fgColor="#102a2e" bgColor="#ffffff" /></div><p>{GUEST_HOST}/{business.slug}</p><button className="mq-secondary-button" onClick={() => { const svg = document.getElementById("mq-hub-qr-code"); if (svg) { const blob = new Blob([new XMLSerializer().serializeToString(svg)], { type: "image/svg+xml" }); const link = document.createElement("a"); link.href = URL.createObjectURL(blob); link.download = `${business.slug}-qr.svg`; link.click(); } }}>Download QR <ArrowUpRight /></button></section></div>
+    <div className="mq-hub-grid"><section className="mq-panel mq-hub-link"><header><div><h2>One permanent link</h2><p>QR codes and NFC tags use this same destination.</p></div><QrCode /></header><div className="mq-permanent-url"><span>{GUEST_HOST}/<b>{business.slug}</b></span><button onClick={() => void copy()}><Copy /> Copy</button></div><div className="mq-hub-actions"><Link className="mq-primary-button" to={withDemo(`/dashboard/hub${GUEST_PREVIEW}`, demo)}><Smartphone /> View guest page</Link><Link className="mq-secondary-button" to={withDemo(`/dashboard/tags`, demo)}>Manage QR & NFC <ArrowRight /></Link></div><p className="mq-form-note"><CheckCircle2 /> Changes to your content appear here immediately. The URL never needs to change.</p></section><section className="mq-panel mq-hub-qr"><header><h2>Guest QR code</h2><span>Scan to open</span></header><div className="mq-qr-large"><QRCodeSVG id="mq-hub-qr-code" value={url} size={176} level="M" fgColor="#102a2e" bgColor="#ffffff" /></div><p>{GUEST_HOST}/{business.slug}</p><button className="mq-secondary-button" onClick={() => { const svg = document.getElementById("mq-hub-qr-code"); if (svg) { const blob = new Blob([new XMLSerializer().serializeToString(svg)], { type: "image/svg+xml" }); const link = document.createElement("a"); link.href = URL.createObjectURL(blob); link.download = `${business.slug}-qr.svg`; link.click(); } }}>Download QR <ArrowUpRight /></button></section></div>
     <section className="mq-panel mq-feature-manager"><header><div><h2>What is on your guest page</h2><p>Tap to show or hide a part. Your contact details always show.</p></div></header><div>{HUB_SWITCHES.map(({ key, label, icon: Icon }) => {
       const enabled = business.features.includes(key);
       return <button key={key} className={enabled ? "is-enabled" : ""} aria-pressed={enabled} onClick={async () => {

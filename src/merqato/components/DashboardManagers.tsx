@@ -19,8 +19,8 @@ export function SectionTitle({ title, description, action }: { title?: string; d
   return <div className="mq-section-title"><div>{title && <h2>{title}</h2>}<p>{description}</p></div>{action}</div>;
 }
 
-export function Modal({ title, children, onClose, wide = false }: { title: string; children: ReactNode; onClose: () => void; wide?: boolean }) {
-  return <div className="mq-modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}><section className={`mq-modal ${wide ? "mq-modal--wide" : ""}`} role="dialog" aria-modal="true" aria-label={title}><header><h2>{title}</h2><button onClick={onClose} aria-label="Close dialog"><X /></button></header>{children}</section></div>;
+export function Modal({ title, children, onClose, wide = false, className = "" }: { title: string; children: ReactNode; onClose: () => void; wide?: boolean; className?: string }) {
+  return <div className="mq-modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}><section className={`mq-modal ${wide ? "mq-modal--wide" : ""} ${className}`} role="dialog" aria-modal="true" aria-label={title}><header><h2>{title}</h2><button onClick={onClose} aria-label="Close dialog"><X /></button></header>{children}</section></div>;
 }
 
 export function StatusBadge({ status }: { status: string }) {

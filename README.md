@@ -73,6 +73,7 @@ merqato-one/
 |       |   |-- DashboardAnalytics.tsx   Overview/report panels, range tabs, export helpers
 |       |   |-- DashboardOverview.tsx    Overview page with the set-up list, and My Digital Hub with its switches
 |       |   |-- GuestPageEditor.tsx      Forms in My Digital Hub for the guest page's texts and photos
+|       |   |-- GuestPreview.tsx         "View guest page": the guest page as on a phone, on top of the dashboard
 |       |   |-- PhotoField.tsx           Shows a photo and uploads another one from the phone or computer
 |       |   |-- useArrivals.ts           Message, sound and bell for what guests send while the dashboard is open
 |       |   |-- SignIn.tsx, AccountMenu.tsx, DemoBar.tsx, Popover.tsx
@@ -115,6 +116,7 @@ The address decides what a page runs on.
 
 - **Every text, photo and price on a guest page comes from the business's own account.** Menu, offers, payments and Wi-Fi have a dashboard page each. Room texts and photos are in Rooms & Rates, next to the rates, which guests never receive. My Digital Hub has the rest: the stay, things to do, what guests can request, directions and review scores (`GuestInfo` in `types.ts`, one JSON column).
 - **Each switch in My Digital Hub shows or hides one part of the guest page.** A dashboard page whose part is off says so and can switch it on. Contact details always show.
+- **"View guest page" shows the guest page on top of the dashboard**, at any dashboard address that ends in `#guest-page`. It does not open a new tab, because a site shown inside another page, such as a preview window, often may not.
 - **Photos** are made smaller in the browser and stored in R2 under `/api/files/`. A new photo gets a new address. In the demo they stay in the browser.
 - **An open dashboard asks for news every 10 seconds** (`GET /api/activity`) and reads the workspace again only when an order, booking or feedback has come in. Parts that did not change are kept as they are, so a form being filled in keeps its text. Phones and tablets play the sound after the first tap on the page.
 - **A visit counts as a scan only when its address says so:** printed codes and tags carry `source=qr` or `source=nfc`, or a display's `tag`.

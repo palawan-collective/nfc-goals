@@ -53,6 +53,9 @@ export function withDemo(path: string, demo: boolean) {
   return `${urlPath}${search ? `?${search}` : ""}${hash ? `#${hash}` : ""}`;
 }
 
+/** At the end of a dashboard address, it shows the guest page on top of that page. */
+export const GUEST_PREVIEW = "#guest-page";
+
 /** Permanent QR/NFC links live on this host; everywhere else the guest hub is at /g/:slug. */
 export const GUEST_HOST = "go.merqato.digital";
 /** The platform itself: homepage, sign-up, owner dashboard. */
@@ -109,10 +112,10 @@ export function downloadFile(content: string, filename: string, type: string) {
 }
 
 export async function copyText(value: string) {
-  if (navigator.clipboard?.writeText) {
+  try {
     await navigator.clipboard.writeText(value);
     return;
-  }
+  } catch { /* Old browsers have no clipboard, and a site shown inside another page may not use it. Copying a selection still works. */ }
   const input = document.createElement("textarea");
   input.value = value;
   input.style.position = "fixed";

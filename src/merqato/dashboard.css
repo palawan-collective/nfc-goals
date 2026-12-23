@@ -70,7 +70,7 @@
 .mq-dashboard-content__heading { display: flex; align-items: center; justify-content: space-between; gap: 20px; margin-bottom: 25px; }
 .mq-dashboard-content__heading .mq-eyebrow { margin-bottom: 6px; font-size: 10.5px; }
 .mq-dashboard-content__heading h1 { margin: 0; font-size: 27px; font-weight: 700; }
-.mq-dashboard-content__heading > a { min-height: 36px; padding: 8px 12px; font-size: 12px; }
+.mq-dashboard-content__heading > a { flex: 0 0 auto; min-height: 36px; padding: 8px 12px; font-size: 12px; }
 .mq-dashboard-loading { display: flex; min-height: 100vh; flex-direction: column; align-items: center; justify-content: center; gap: 15px; background: #f5f7f5; color: #163b3d; text-align: center; }
 .mq-dashboard-loading > svg { width: 38px; height: 38px; color: #d6a83e; }
 .mq-dashboard-loading h1 { margin: 0; font-size: 25px; }
@@ -1093,3 +1093,21 @@
 .mq-review-qr__info > span { display: block; margin-top: 3px; color: #5f746f; font-size: 12px; line-height: 1.55; }
 .mq-review-qr__actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
 .mq-review-qr__actions .mq-secondary-button { min-height: 36px; padding: 8px 12px; font-size: 12px; }
+
+/* The guest page as on a phone, on top of the dashboard */
+.mq-modal.mq-guest-preview { width: auto; overflow: hidden; }
+.mq-guest-preview > div { display: flex; }
+.mq-guest-preview iframe { width: 406px; height: min(800px, calc(100vh - 160px)); margin: 20px 24px; border: 8px solid #10282c; border-radius: 30px; background: #f8f7f2; }
+.mq-guest-preview aside { display: flex; width: 216px; flex-direction: column; align-items: center; justify-content: center; border-left: 1px solid var(--mq-line); background: #fbfaf5; padding: 24px; text-align: center; }
+.mq-guest-preview aside b { margin-top: 16px; font-size: 14px; }
+.mq-guest-preview aside p { margin: 6px 0 0; color: var(--mq-muted); font-size: 12.5px; line-height: 1.55; }
+.mq-guest-preview aside a { display: inline-flex; align-items: center; gap: 6px; margin-top: 22px; color: #1f5b54; font-size: 12.5px; font-weight: 700; }
+.mq-guest-preview aside a svg { width: 13px; height: 13px; }
+@media (max-width: 720px) {
+  .mq-modal.mq-guest-preview { position: fixed; inset: 0; display: flex; max-height: none; flex-direction: column; border-radius: 0; }
+  .mq-guest-preview > header { flex: 0 0 auto; padding: 10px 14px; }
+  .mq-guest-preview > header button { width: 40px; height: 40px; }
+  .mq-guest-preview > div { min-height: 0; flex: 1; }
+  .mq-guest-preview iframe { width: 100%; height: 100%; margin: 0; border: 0; border-radius: 0; }
+  .mq-guest-preview aside { display: none; }
+}

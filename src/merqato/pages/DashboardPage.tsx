@@ -1,8 +1,8 @@
-import { useState } from "react";
-import { Link, useLocation } from "react-router-dom";
+import { useCallback, useState } from "react";
+import { Link, useLocation, useNavigate } from "react-router-dom";
 import {
   BarChart3, BedDouble, Bell, BellOff, Boxes, CalendarDays, ChevronDown, CircleAlert, EyeOff, LayoutDashboard,
-  Menu, MessageSquareText, QrCode, Settings, ShoppingBag, Star, Store,
+  Menu, MessageSquareText, QrCode, Settings, ShoppingBag, Smartphone, Star, Store,
   Users, WalletCards, Wifi, X,
 } from "lucide-react";
 import { toast } from "sonner";
@@ -11,10 +11,11 @@ import AccountMenu from "../components/AccountMenu";
 import { BusinessMark, MerqatoLogo } from "../components/Brand";
 import DashboardSections from "../components/DashboardSections";
 import DemoBar from "../components/DemoBar";
+import GuestPreview from "../components/GuestPreview";
 import Popover from "../components/Popover";
 import SignIn from "../components/SignIn";
 import { useArrivals } from "../components/useArrivals";
-import { relativeTime, withDemo } from "../utils";
+import { GUEST_PREVIEW, relativeTime, withDemo } from "../utils";
 import { BUILD_OPEN_ACCESS } from "../buildMode";
 
 /** The sections in the order an owner works: today's guests first, then what guests see, then running the business. */
@@ -89,7 +90,9 @@ function HiddenFromGuests({ section }: { section: string }) {
 function DashboardShell() {
   const { data, ownerBusinesses, mode, user, signOut, selectBusiness } = useWorkspace();
   const location = useLocation();
+  const navigate = useNavigate();
   const [mobileOpen, setMobileOpen] = useState(false);
+  const closePreview = useCallback(() => navigate(location.pathname + location.search, { replace: true }), [navigate, location.pathname, location.search]);
   const business = data.business!;
   const demo = mode === "demo";
   const several = ownerBusinesses.length > 1;
@@ -135,7 +138,8 @@ function DashboardShell() {
           </AccountMenu>}
         </div>
       </header>
-      <main className="mq-dashboard-content"><div className="mq-dashboard-content__heading"><h1>{current.label}</h1><Link to={link(`/g/${business.slug}`)} target="_blank" className="mq-secondary-button">View guest page <span>↗</span></Link></div><HiddenFromGuests section={section} /><DashboardSections section={section} /></main>
+      <main className="mq-dashboard-content"><div className="mq-dashboard-content__heading"><h1>{current.label}</h1><Link to={link(location.pathname + GUEST_PREVIEW)} className="mq-secondary-button"><Smartphone /> View guest page</Link></div><HiddenFromGuests section={section} /><DashboardSections section={section} /></main>
     </div>
+    {location.hash === GUEST_PREVIEW && <GuestPreview onClose={closePreview} />}
   </div>;
 }
