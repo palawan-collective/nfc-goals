@@ -59,7 +59,7 @@ function readDraft(): OnboardingDraft {
 export default function OnboardingPage() {
   const { mode, createBusiness, startDemo, startLive } = useWorkspace();
   const [draft, setDraft] = useState<OnboardingDraft>(readDraft);
-  const [sessionEmail, setSessionEmail] = useState("");
+  const [signedIn, setSignedIn] = useState<live.LiveUser | null>(null);
   const [password, setPassword] = useState("");
   const [slugAvailable, setSlugAvailable] = useState<boolean | null>(null);
   const [busy, setBusy] = useState(false);
@@ -70,15 +70,16 @@ export default function OnboardingPage() {
     templateId, ownerName, email, businessName, slug, slugTouched, category, location: businessLocation, tagline,
   } = draft;
   const template = businessTemplates.find((item) => item.id === templateId) || businessTemplates[0];
+  const account = mode === "live" ? signedIn : null;
   const patch = (value: Partial<OnboardingDraft>) => setDraft((current) => ({ ...current, ...value }));
 
   useEffect(() => {
     if (mode !== "live") return;
     let active = true;
     void live.getSession().then((session) => {
-      if (active) setSessionEmail(session?.user.email || "");
+      if (active) setSignedIn(session?.user ?? null);
     }).catch(() => {
-      if (active) setSessionEmail("");
+      if (active) setSignedIn(null);
     });
     return () => { active = false; };
   }, [mode]);
@@ -196,8 +197,8 @@ export default function OnboardingPage() {
         <div className="mq-form-grid"><label>Business name<input required value={businessName} onChange={(event) => patch({ businessName: event.target.value, slug: slugTouched ? slug : slugify(event.target.value) })} placeholder="e.g. The Island Escape" /></label><label>Category<input required value={category} onChange={(event) => patch({ category: event.target.value })} /></label></div>
         <label>Permanent guest URL<div className="mq-slug-input"><span>go.merqato.digital/</span><input required value={slug} onChange={(event) => patch({ slugTouched: true, slug: slugify(event.target.value) })} placeholder="your-business" /></div><small>Lowercase letters, numbers and hyphens. QR codes and NFC tags will always use this address.</small>{slugAvailable === false && <small className="mq-form-error">That guest URL is already taken. Try another one.</small>}{slugAvailable === true && <small className="mq-slug-available">Available — you can use this permanent URL.</small>}</label>
         <div className="mq-form-grid"><label>Location<input value={businessLocation} onChange={(event) => patch({ location: event.target.value })} /></label><label>Tagline<input value={tagline} onChange={(event) => patch({ tagline: event.target.value })} /></label></div>
-        <div className="mq-onboarding-step"><span>03</span><div><h2>{mode === "live" && sessionEmail ? "Continue your owner account" : "Create your owner account"}</h2><p>{mode === "demo" ? "This is the demo, so the business is saved only in this browser." : sessionEmail ? "You’re already signed in, so this step is skipped." : "Use a password to continue securely."}</p></div></div>
-        {mode === "live" && sessionEmail ? <div className="mq-onboarding-existing-account"><CheckCircle2 /><div><b>Continue as {sessionEmail}</b><p>Your new business will be added to this account.</p></div></div> : <>
+        {!account?.noLogin && <div className="mq-onboarding-step"><span>03</span><div><h2>{account ? "Continue your owner account" : "Create your owner account"}</h2><p>{mode === "demo" ? "This is the demo, so the business is saved only in this browser." : account ? "You’re already signed in, so this step is skipped." : "Use a password to continue securely."}</p></div></div>}
+        {account ? !account.noLogin && <div className="mq-onboarding-existing-account"><CheckCircle2 /><div><b>Continue as {account.email}</b><p>Your new business will be added to this account.</p></div></div> : <>
           <div className="mq-form-grid"><label>Your name<input required={mode === "live"} value={ownerName} onChange={(event) => patch({ ownerName: event.target.value })} placeholder="Full name" /></label><label>Email address<input required type="email" value={email} onChange={(event) => patch({ email: event.target.value })} placeholder="you@business.com" /></label></div>
           {mode === "live" && <label>Password<input required minLength={8} type="password" autoComplete="new-password" value={password} onChange={(event) => setPassword(event.target.value)} placeholder="At least 8 characters" /></label>}
         </>}

@@ -106,7 +106,7 @@ Guest hub sub-routes are `menu`, `book`, `payments`, `wifi`, `rewards`, `feedbac
 
 The address decides what a page runs on.
 
-- **Every ordinary page uses the API and the database.** `/onboarding` creates an owner account together with its business. `/dashboard` and `/master-admin` ask for a sign-in. `/g/:slug` opens any published business; a draft opens only for its own team, under a "Draft preview" bar, and does not count scans.
+- **Every ordinary page uses the API and the database.** `/onboarding` creates an owner account together with its business. `/dashboard` and `/master-admin` ask for a sign-in, once a year on each phone or computer, except where `NO_LOGIN` is set (see Local development). `/g/:slug` opens any published business; a draft opens only for its own team, under a "Draft preview" bar, and does not count scans.
 - **A page with `?demo=1` runs on the Cayo Coco sample** and never calls the API. Changes are saved in that browser only: the open business under `merqato-one-demo-v3` in `localStorage`, any others under `merqato-one-demo-v3-others`. The sample's orders, bookings, feedback, loyalty cards and scans are made again on each new day, so its figures always look current. Edits to its content are kept.
 
 `BUILD_OPEN_ACCESS = true` in `src/merqato/buildMode.ts` puts every page on the sample, for work without a Worker.
@@ -141,10 +141,12 @@ npm run build             # once: the Worker needs a ./dist folder to start
 npm run dev:worker        # Worker + local D1/R2 on http://127.0.0.1:8787
 npm run dev               # Vite app on http://127.0.0.1:8080 (proxies /api)
 
-npm run load:cayo-coco -- http://127.0.0.1:8787    # once: Cayo Coco with its own login
+npm run load:cayo-coco -- http://127.0.0.1:8787    # once: Cayo Coco
 ```
 
-Without the Worker only the homepage and `?demo=1` pages work. For master admin, copy `.dev.vars.example` to `.dev.vars` with your email, restart the Worker and create an account with that email at `/master-admin`.
+**There is no login here.** `npm run dev:worker` sets `NO_LOGIN`, so `/dashboard`, `/master-admin` and `/onboarding` open straight away, for every business. The live site does not have it. To try the sign-in, start the Worker with `npx wrangler dev --port 8787` instead; for master admin, copy `.dev.vars.example` to `.dev.vars` with your email first and create an account with that email at `/master-admin`.
+
+Without the Worker only the homepage and `?demo=1` pages work.
 
 To bind Vite to loopback only, run `npm run dev -- --host 127.0.0.1 --port 5173 --strictPort`.
 
@@ -157,7 +159,7 @@ npm run build
 npx wrangler deploy --dry-run
 ```
 
-Current baseline: typecheck passes, 11 test files / 65 tests pass, production build succeeds.
+Current baseline: typecheck passes, 11 test files / 66 tests pass, production build succeeds.
 
 ## Production deployment
 
@@ -174,13 +176,14 @@ Publishing is done by hand; a push or merge does not publish anything.
 
 ```sh
 npm ci
-npx wrangler login          # once per computer, with the Cloudflare account that has merqato.digital
 npm run go-live             # the three steps below, one after the other
 
 npm run db:migrate:live     # tables and columns the live database does not have yet
 npm run deploy              # build and publish
-npm run load:cayo-coco      # Cayo Coco's real content and its login; safe to run again
+npm run load:cayo-coco      # Cayo Coco's real content, and a link to its dashboard; safe to run again
 ```
+
+On a computer that is not logged in to Cloudflare yet, a browser window opens for that first. Use the account that has merqato.digital.
 
 Later versions need only `npm run db:migrate:live` and `npm run deploy`.
 
@@ -191,9 +194,11 @@ npx wrangler d1 execute merqato-one --remote --command "INSERT INTO d1_migration
 npm run go-live
 ```
 
-`npm run load:cayo-coco` asks for an email and password and creates that account if it is new. It loads the profile (published at once), Wi-Fi, menu, offers, payment methods, displays, rooms with their photos, activities, directions and review scores. Room rates, unit counts, item costs, stock and payment account details are for the resort to fill in. Running it again adds only what is missing and never changes the owner's edits.
+`npm run load:cayo-coco` asks nothing. It loads the profile (published at once), Wi-Fi, menu, offers, payment methods, displays, rooms with their photos, activities, directions and review scores. Room rates, unit counts, item costs, stock and payment account details are for the resort to fill in. Running it again adds only what is missing and never changes the owner's edits.
 
-For master admin, put the email addresses in `MASTER_ADMIN_EMAILS` in `wrangler.toml` (comma-separated), deploy, and create an account with one of them at `/master-admin`. Never commit API keys, `.dev.vars`, or customer data.
+**At the end it prints a link that opens the dashboard without a login**, on any phone or computer. The link belongs to the master admin's account, `agent@merqato.digital`, which is created if it is new, so it opens `/master-admin` too. A lost link does not matter: run the command again for a new one.
+
+For another master admin, add the email address to `MASTER_ADMIN_EMAILS` in `wrangler.toml` (comma-separated), deploy, and create an account with it at `/master-admin`. Never commit API keys, `.dev.vars`, or customer data.
 
 ## Integration status
 
@@ -207,8 +212,8 @@ For master admin, put the email addresses in `MASTER_ADMIN_EMAILS` in `wrangler.
 | Remote D1 | Schema migrated; no business in it yet |
 | R2 bucket | Holds the photos and logos that businesses upload |
 | `go.merqato.digital` | Configured; exists from the next deploy |
-| `MASTER_ADMIN_EMAILS` | `agent@merqato.digital`; create an account with it at `/master-admin` |
-| Sign-in | On for every page without `?demo=1` |
+| `MASTER_ADMIN_EMAILS` | `agent@merqato.digital`; `npm run load:cayo-coco` creates its account and prints a link that opens it |
+| Sign-in | On the live site for every page without `?demo=1`; off in local development and previews |
 | Cayo Coco Booking.com public review text | Not imported; only the supplied score and category scores are shown |
 | Wi-Fi | Official network `Cayo Coco Starlink` with the guest password supplied by the owner; the guest page offers copy buttons, a one-tap "Copy & connect" and a `WIFI:` join QR. Editable from the owner dashboard |
 

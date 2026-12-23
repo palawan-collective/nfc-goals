@@ -5,8 +5,8 @@ import type {
 } from "./types";
 import { paymentMethodErrors } from "./payments";
 
-/** `master`: runs the platform, so can open every business. */
-export type LiveUser = { id: string; email: string; name: string; master?: boolean };
+/** `master`: runs the platform, so can open every business. `noLogin`: stands in for whoever is at the screen, on a site where nobody signs in. */
+export type LiveUser = { id: string; email: string; name: string; master?: boolean; noLogin?: boolean };
 export type LiveSession = { user: LiveUser };
 export type OwnerWorkspace = { data: WorkspaceData; authenticated: boolean; user?: LiveUser; businesses: Business[] };
 

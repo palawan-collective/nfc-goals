@@ -66,7 +66,7 @@ export default function DashboardPage() {
   if (state === "loading") return <div className="mq-dashboard-loading" role="status"><MerqatoLogo /><span className="mq-modern-loading-spinner" aria-hidden="true" /><p>Loading your dashboard…</p></div>;
   if (state === "error") return <div className="mq-dashboard-loading" role="alert"><CircleAlert /><h1>{invited ? "We couldn’t use this invitation" : "We couldn’t load the dashboard"}</h1><p>{error}</p><button className="mq-secondary-button" onClick={() => window.location.reload()}>Try again</button>{invited && <><button onClick={() => void signOut()}>Sign in with another email address</button><Link to="/dashboard">Go to your own dashboard</Link></>}</div>;
   if (state === "onboarding" || (authenticated && !data.business)) {
-    return <div className="mq-dashboard-loading"><Store /><h1>Let’s create your digital home</h1><p>Your login is ready. Set up your first business to continue.</p><Link className="mq-primary-button" to="/onboarding">Create a business</Link>{user?.master && <Link to="/master-admin">Go to master admin</Link>}{mode === "demo" ? !BUILD_OPEN_ACCESS && <button onClick={startLive}>Exit demo</button> : <button onClick={() => void signOut()}>Sign out</button>}</div>;
+    return <div className="mq-dashboard-loading"><Store /><h1>Let’s create your digital home</h1><p>{!user?.noLogin && "Your login is ready. "}Set up your first business to continue.</p><Link className="mq-primary-button" to="/onboarding">Create a business</Link>{user?.master && <Link to="/master-admin">Go to master admin</Link>}{mode === "demo" ? !BUILD_OPEN_ACCESS && <button onClick={startLive}>Exit demo</button> : !user?.noLogin && <button onClick={() => void signOut()}>Sign out</button>}</div>;
   }
   return <DashboardShell />;
 }
@@ -98,6 +98,9 @@ function DashboardShell() {
   const current = sections.find((item) => item.path === `/dashboard/${section}`) || sections[0];
   const pendingOrders = data.orders.filter((order) => order.orderStatus === "pending").length;
   const { latest, unseen, markSeen, sound, toggleSound } = useArrivals();
+  // Where nobody signs in, the corner names the owner, as he will see it himself.
+  const owner = data.staff.find((member) => member.role === "owner");
+  const person = user?.noLogin && owner ? { ...user, name: owner.name, email: owner.email } : user;
 
   return <div className="mq-dashboard">
     {mobileOpen && <button className="mq-dashboard-scrim" aria-label="Close navigation" onClick={() => setMobileOpen(false)} />}
@@ -126,8 +129,8 @@ function DashboardShell() {
             {!latest.length && <p>Orders, requests and feedback show here as they come in.</p>}
             <button type="button" onClick={(event) => { event.stopPropagation(); toggleSound(); }}>{sound ? <Bell /> : <BellOff />}{sound ? "Sound is on" : "Sound is off"}</button>
           </Popover>
-          {user && <AccountMenu user={user} onSignOut={() => void signOut()}>
-            {user.master && <Link to="/master-admin">Master admin</Link>}
+          {person && <AccountMenu user={person} onSignOut={() => void signOut()}>
+            {person.master && <Link to="/master-admin">Master admin</Link>}
             <Link to="/onboarding">Add another business</Link>
           </AccountMenu>}
         </div>

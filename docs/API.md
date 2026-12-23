@@ -6,12 +6,16 @@ endpoints. “Member” means the signed-in user belongs to the business in
 question (checked server-side per endpoint). Frontend wrapper for all of
 these: `src/merqato/live.ts`.
 
+With the variable `NO_LOGIN=true`, which `npm run dev:worker` sets, nobody signs in:
+every request counts as a master admin, and the user in the answers has `noLogin: true`.
+
 ## Auth & session
 
 | Method & path | Auth | Purpose |
 | --- | --- | --- |
 | `GET /api/health` | — | `{ ok: true }` |
 | `GET /api/session` | cookie | Current user or `null` |
+| `GET /api/open/{key}` | — | A link that signs in by itself: sets the cookie and goes to `/dashboard`. `npm run load:cayo-coco` makes the key |
 | `POST /api/auth/signup` | — | Create account `{ name, email, password }`, sets cookie |
 | `POST /api/auth/signin` | — | Sign in `{ email, password }`, sets cookie |
 | `POST /api/auth/signout` | cookie | Deletes session, clears cookie |

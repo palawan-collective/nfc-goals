@@ -4,9 +4,12 @@ export type Env = {
   DB: D1Database;
   FILES?: R2Bucket;
   MASTER_ADMIN_EMAILS?: string;
+  /** "true" where `npm run dev:worker` runs, never on the live site: nobody signs in, and every page and business opens. */
+  NO_LOGIN?: string;
 };
 
-export type User = { id: string; email: string; name: string };
+/** `noLogin`: stands in for whoever is at the screen, on a site where nobody signs in. */
+export type User = { id: string; email: string; name: string; noLogin?: boolean };
 export type Session = { user: User };
 export type Row = Record<string, any>;
 
@@ -357,7 +360,7 @@ export async function loadPublicWorkspace(db: D1Database, env: Env, slug: string
   const businessRow = await first(db, "SELECT * FROM businesses WHERE slug = ?", slug);
   if (!businessRow) return null;
   const businessId = businessRow.id;
-  if (!bool(businessRow.published) && !await isTeamMember(db, env, await getUser(db, request), businessId)) return null;
+  if (!bool(businessRow.published) && !await isTeamMember(db, env, await getUser(db, env, request), businessId)) return null;
   const [menuRows, promotionRows, roomRows, paymentRows] = await Promise.all([
     all(db, "SELECT * FROM menu_items WHERE business_id = ? ORDER BY display_order", businessId),
     all(db, "SELECT * FROM promotions WHERE business_id = ? ORDER BY display_order", businessId),
@@ -381,27 +384,41 @@ function cookies(request: Request) {
   return result;
 }
 
-export async function getUser(db: D1Database, request: Request): Promise<User | null> {
-  const token = cookies(request).merqato_session;
-  if (!token) return null;
+const anyone: User = { id: "no-login", email: "", name: "Owner", noLogin: true };
+
+export async function getUser(db: D1Database, env: Env, request: Request): Promise<User | null> {
+  if (env.NO_LOGIN !== "true") return userWithKey(db, cookies(request).merqato_session);
+  // Businesses and support tickets belong to a user, so the stand-in has to be one.
+  if (!await first(db, "SELECT id FROM users WHERE id = ?", anyone.id)) {
+    await run(db, "INSERT OR IGNORE INTO users (id, email, name, password_hash, created_at) VALUES (?, ?, ?, '', ?)", anyone.id, anyone.email, anyone.name, now());
+  }
+  return anyone;
+}
+
+/** Whose session this is. The key comes from the sign-in cookie, or from a link that signs in by itself. */
+export async function userWithKey(db: D1Database, key?: string): Promise<User | null> {
+  if (!key) return null;
   const row = await first(
     db,
     "SELECT u.id, u.email, u.name FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.token_hash = ? AND s.expires_at > ?",
-    await sha256(token), now(),
+    await sha256(key), now(),
   );
   return row ? { id: row.id, email: row.email, name: row.name } : null;
 }
 
+/** Long, so that a phone or computer has to sign in only once. */
+const SESSION_DAYS = 365;
+
 export async function createSession(db: D1Database, user: User) {
   const token = hex(crypto.getRandomValues(new Uint8Array(32)));
-  const expires = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString();
+  const expires = new Date(Date.now() + SESSION_DAYS * 24 * 60 * 60 * 1000).toISOString();
   await run(db, "INSERT INTO sessions (token_hash, user_id, expires_at, created_at) VALUES (?, ?, ?, ?)", await sha256(token), user.id, expires, now());
   return { token, session: { user } as Session };
 }
 
 export function sessionCookie(request: Request, token: string) {
   const secure = new URL(request.url).protocol === "https:" ? "; Secure" : "";
-  return `merqato_session=${token}; Path=/; HttpOnly; SameSite=Lax; Max-Age=2592000${secure}`;
+  return `merqato_session=${token}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${SESSION_DAYS * 24 * 60 * 60}${secure}`;
 }
 
 export function clearSessionCookie(request: Request) {
@@ -409,13 +426,14 @@ export function clearSessionCookie(request: Request) {
   return `merqato_session=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0${secure}`;
 }
 
-export async function requireUser(db: D1Database, request: Request) {
-  const user = await getUser(db, request);
+export async function requireUser(db: D1Database, env: Env, request: Request) {
+  const user = await getUser(db, env, request);
   if (!user) throw new ApiError("Sign in required.", 401);
   return user;
 }
 
 export async function isMaster(db: D1Database, env: Env, user: User) {
+  if (user.noLogin) return true;
   const admin = await first(db, "SELECT user_id FROM master_admins WHERE user_id = ?", user.id);
   if (admin) return true;
   const allowed = (env.MASTER_ADMIN_EMAILS || "").split(",").map((email) => email.trim().toLowerCase()).filter(Boolean);

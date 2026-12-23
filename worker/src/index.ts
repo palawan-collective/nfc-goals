@@ -4,7 +4,7 @@ import {
   isMaster, isTeamMember, json, loadPublicWorkspace, loadWorkspace, mapBooking, mapBusiness,
   mapFeedback, mapInventory, mapLoyalty, mapMenu, mapOrder, mapPaymentMethod, mapPromotion,
   mapRoomType, mapScan, mapStaff, mapTag, mapTemplate, now, paymentPayload, parse, readJson,
-  requireUser, run, sessionCookie, sha256, text, uid,
+  requireUser, run, sessionCookie, sha256, text, uid, userWithKey,
 } from "./lib";
 
 const SESSION_COOKIE = "merqato_session";
@@ -116,10 +116,10 @@ async function publishedBusiness(db: D1Database, businessId: string) {
 }
 
 async function ownerWorkspace(db: D1Database, env: Env, request: Request, url: URL) {
-  const user = await getUser(db, request);
+  const user = await getUser(db, env, request);
   if (!user) return json({ data: emptyData(), authenticated: false, businesses: [] });
   const invitationToken = url.searchParams.get("invite") || "";
-  if (invitationToken) await claimInvitation(db, user, invitationToken);
+  if (invitationToken && !user.noLogin) await claimInvitation(db, user, invitationToken);
   // The master admin runs every client's dashboard, others the ones they belong to.
   const master = await isMaster(db, env, user);
   const rows = master
@@ -131,8 +131,8 @@ async function ownerWorkspace(db: D1Database, env: Env, request: Request, url: U
   return json({ data, authenticated: true, user: { ...user, master }, businesses: rows.map(mapBusiness) });
 }
 
-async function createBusiness(db: D1Database, request: Request) {
-  const user = await requireUser(db, request);
+async function createBusiness(db: D1Database, env: Env, request: Request) {
+  const user = await requireUser(db, env, request);
   const body = await readJson(request);
   const input = body.business || body;
   const payload = businessPayload(input);
@@ -162,7 +162,7 @@ async function createBusiness(db: D1Database, request: Request) {
 }
 
 async function masterWorkspace(db: D1Database, env: Env, request: Request) {
-  const user = await getUser(db, request);
+  const user = await getUser(db, env, request);
   if (!user) return json({ authenticated: false, master: false, businesses: [], templates: [] });
   if (!await isMaster(db, env, user)) return json({ authenticated: true, master: false, user, businesses: [], templates: [] });
   const [businessRows, templateRows] = await Promise.all([
@@ -178,7 +178,7 @@ async function route(request: Request, env: Env): Promise<Response> {
   const method = request.method.toUpperCase();
   if (path === "/api/health" && method === "GET") return json({ ok: true });
   if (path === "/api/session" && method === "GET") {
-    const user = await getUser(env.DB, request);
+    const user = await getUser(env.DB, env, request);
     return json({ session: user ? { user } : null });
   }
   if (path === "/api/auth/signup" && method === "POST") {
@@ -208,6 +208,14 @@ async function route(request: Request, env: Env): Promise<Response> {
     if (token) await run(env.DB, "DELETE FROM sessions WHERE token_hash = ?", await sha256(token));
     return json({ ok: true }, 200, { "set-cookie": clearSessionCookie(request) });
   }
+  const linkMatch = path.match(/^\/api\/open\/(\w+)$/);
+  if (linkMatch && method === "GET") {
+    // A link that signs in by itself, made by scripts/load-cayo-coco.mjs. Every browser that opens it gets a session of its own, so signing out leaves the link working.
+    const user = await userWithKey(env.DB, linkMatch[1]);
+    const headers = new Headers({ location: "/dashboard" });
+    if (user) headers.set("set-cookie", sessionCookie(request, (await createSession(env.DB, user)).token));
+    return new Response(null, { status: 302, headers });
+  }
   if (path === "/api/slug-available" && method === "GET") {
     const slug = validSlug(url.searchParams.get("slug"));
     const exists = slug ? await first(env.DB, "SELECT id FROM businesses WHERE slug = ?", slug) : null;
@@ -221,7 +229,7 @@ async function route(request: Request, env: Env): Promise<Response> {
   if (path === "/api/owner" && method === "GET") return ownerWorkspace(env.DB, env, request, url);
   if (path === "/api/activity" && method === "GET") {
     // An open dashboard asks this every few seconds, so it reads one row per table and no more.
-    const user = await requireUser(env.DB, request);
+    const user = await requireUser(env.DB, env, request);
     const businessId = url.searchParams.get("business") || "";
     if (!await isTeamMember(env.DB, env, user, businessId)) throw new ApiError("You do not have access to this workspace.", 403);
     const newest = (table: string) => first(env.DB, `SELECT created_at FROM ${table} WHERE business_id = ? ORDER BY created_at DESC LIMIT 1`, businessId);
@@ -229,7 +237,7 @@ async function route(request: Request, env: Env): Promise<Response> {
     return json({ orders: orders?.created_at ?? null, bookings: bookings?.created_at ?? null, feedback: feedback?.created_at ?? null });
   }
   if (path === "/api/files" && method === "POST") {
-    const user = await requireUser(env.DB, request);
+    const user = await requireUser(env.DB, env, request);
     const businessId = url.searchParams.get("business") || "";
     if (!await isTeamMember(env.DB, env, user, businessId)) throw new ApiError("You do not have access to this workspace.", 403);
     const type = request.headers.get("content-type") || "";
@@ -249,11 +257,11 @@ async function route(request: Request, env: Env): Promise<Response> {
     return new Response(photo.body, { headers: { "content-type": photo.httpMetadata?.contentType || "image/jpeg", "cache-control": "public, max-age=31536000, immutable" } });
   }
   if (path === "/api/master" && method === "GET") return masterWorkspace(env.DB, env, request);
-  if (path === "/api/businesses" && method === "POST") return createBusiness(env.DB, request);
+  if (path === "/api/businesses" && method === "POST") return createBusiness(env.DB, env, request);
 
   const businessMatch = path.match(/^\/api\/businesses\/([^/]+)$/);
   if (businessMatch && method === "PUT") {
-    const user = await requireUser(env.DB, request);
+    const user = await requireUser(env.DB, env, request);
     const id = decodeURIComponent(businessMatch[1]);
     await ownedBusiness(env.DB, env, user, id, "business:edit");
     const body = await readJson(request);
@@ -267,7 +275,7 @@ async function route(request: Request, env: Env): Promise<Response> {
   }
   const paymentMatch = path.match(/^\/api\/businesses\/([^/]+)\/payment-methods$/);
   if (paymentMatch && method === "PUT") {
-    const user = await requireUser(env.DB, request);
+    const user = await requireUser(env.DB, env, request);
     const id = decodeURIComponent(paymentMatch[1]);
     await ownedBusiness(env.DB, env, user, id, "payments:edit");
     const body = await readJson(request);
@@ -285,7 +293,7 @@ async function route(request: Request, env: Env): Promise<Response> {
 
   const menuMatch = path.match(/^\/api\/menu\/([^/]+)$/);
   if (menuMatch && method === "PUT") {
-    const user = await requireUser(env.DB, request);
+    const user = await requireUser(env.DB, env, request);
     const body = await readJson(request);
     const item = body.item || body;
     const businessId = text(item.businessId);
@@ -326,7 +334,7 @@ async function route(request: Request, env: Env): Promise<Response> {
     return json({ order: { ...mapOrder((await first(env.DB, "SELECT * FROM orders WHERE id = ?", id))!), items } }, 201);
   }
   if (path === "/api/charges" && method === "POST") {
-    const user = await requireUser(env.DB, request);
+    const user = await requireUser(env.DB, env, request);
     const body = await readJson(request);
     const businessId = text(body.businessId);
     const input = body.input || body;
@@ -374,7 +382,7 @@ async function route(request: Request, env: Env): Promise<Response> {
   }
   const orderStatusMatch = path.match(/^\/api\/orders\/([^/]+)\/status$/);
   if (orderStatusMatch && method === "PATCH") {
-    const user = await requireUser(env.DB, request);
+    const user = await requireUser(env.DB, env, request);
     const order = await first(env.DB, "SELECT * FROM orders WHERE id = ?", decodeURIComponent(orderStatusMatch[1]));
     if (!order) throw new ApiError("Order not found.", 404);
     await ownedBusiness(env.DB, env, user, order.business_id, "orders:manage");
@@ -386,7 +394,7 @@ async function route(request: Request, env: Env): Promise<Response> {
   }
   const orderMarkPaidMatch = path.match(/^\/api\/orders\/([^/]+)\/mark-paid$/);
   if (orderMarkPaidMatch && method === "POST") {
-    const user = await requireUser(env.DB, request);
+    const user = await requireUser(env.DB, env, request);
     const order = await first(env.DB, "SELECT * FROM orders WHERE id = ?", decodeURIComponent(orderMarkPaidMatch[1]));
     if (!order) throw new ApiError("Order not found.", 404);
     await ownedBusiness(env.DB, env, user, order.business_id, "orders:manage");
@@ -400,7 +408,7 @@ async function route(request: Request, env: Env): Promise<Response> {
   }
   const orderRefundMatch = path.match(/^\/api\/orders\/([^/]+)\/refund$/);
   if (orderRefundMatch && method === "POST") {
-    const user = await requireUser(env.DB, request);
+    const user = await requireUser(env.DB, env, request);
     const order = await first(env.DB, "SELECT * FROM orders WHERE id = ?", decodeURIComponent(orderRefundMatch[1]));
     if (!order) throw new ApiError("Order not found.", 404);
     await ownedBusiness(env.DB, env, user, order.business_id, "orders:manage");
@@ -432,7 +440,7 @@ async function route(request: Request, env: Env): Promise<Response> {
   }
   const bookingStatusMatch = path.match(/^\/api\/bookings\/([^/]+)\/status$/);
   if (bookingStatusMatch && method === "PATCH") {
-    const user = await requireUser(env.DB, request);
+    const user = await requireUser(env.DB, env, request);
     const booking = await first(env.DB, "SELECT * FROM bookings WHERE id = ?", decodeURIComponent(bookingStatusMatch[1]));
     if (!booking) throw new ApiError("Booking not found.", 404);
     await ownedBusiness(env.DB, env, user, booking.business_id, "bookings:manage");
@@ -456,7 +464,7 @@ async function route(request: Request, env: Env): Promise<Response> {
   }
   const feedbackStatusMatch = path.match(/^\/api\/feedback\/([^/]+)\/status$/);
   if (feedbackStatusMatch && method === "PATCH") {
-    const user = await requireUser(env.DB, request);
+    const user = await requireUser(env.DB, env, request);
     const item = await first(env.DB, "SELECT * FROM feedback WHERE id = ?", decodeURIComponent(feedbackStatusMatch[1]));
     if (!item) throw new ApiError("Feedback not found.", 404);
     await ownedBusiness(env.DB, env, user, item.business_id, "feedback:manage");
@@ -489,7 +497,7 @@ async function route(request: Request, env: Env): Promise<Response> {
 
   const promotionMatch = path.match(/^\/api\/promotions\/([^/]+)$/);
   if (promotionMatch && method === "PUT") {
-    const user = await requireUser(env.DB, request);
+    const user = await requireUser(env.DB, env, request);
     const body = await readJson(request);
     const promotion = body.promotion || body;
     const businessId = text(promotion.businessId);
@@ -502,7 +510,7 @@ async function route(request: Request, env: Env): Promise<Response> {
   }
   const tagMatch = path.match(/^\/api\/tags\/([^/]+)$/);
   if (tagMatch && method === "PUT") {
-    const user = await requireUser(env.DB, request);
+    const user = await requireUser(env.DB, env, request);
     const body = await readJson(request);
     const tag = body.tag || body;
     const businessId = text(tag.businessId);
@@ -517,7 +525,7 @@ async function route(request: Request, env: Env): Promise<Response> {
   }
 
   if (path === "/api/invitations" && method === "POST") {
-    const user = await requireUser(env.DB, request);
+    const user = await requireUser(env.DB, env, request);
     const body = await readJson(request);
     const member = body.member || body;
     const businessId = text(member.businessId);
@@ -553,7 +561,7 @@ async function route(request: Request, env: Env): Promise<Response> {
     return json({ member: mapStaff(await first(env.DB, "SELECT * FROM business_members WHERE id = ?", memberId)), token }, 201);
   }
   if (path === "/api/invitations/claim" && method === "POST") {
-    const user = await requireUser(env.DB, request);
+    const user = await requireUser(env.DB, env, request);
     const body = await readJson(request);
     await claimInvitation(env.DB, user, text(body.token));
     return json({ ok: true });
@@ -561,7 +569,7 @@ async function route(request: Request, env: Env): Promise<Response> {
 
   const loyaltyMatch = path.match(/^\/api\/loyalty\/([^/]+)$/);
   if (loyaltyMatch && method === "PUT") {
-    const user = await requireUser(env.DB, request);
+    const user = await requireUser(env.DB, env, request);
     const body = await readJson(request);
     const member = body.member || body;
     const businessId = text(member.businessId);
@@ -583,7 +591,7 @@ async function route(request: Request, env: Env): Promise<Response> {
     return json({ member: mapLoyalty(await first(env.DB, "SELECT * FROM loyalty_members WHERE id = ?", id)) });
   }
   if (loyaltyMatch && method === "PATCH") {
-    const user = await requireUser(env.DB, request);
+    const user = await requireUser(env.DB, env, request);
     const item = await first(env.DB, "SELECT * FROM loyalty_members WHERE id = ?", decodeURIComponent(loyaltyMatch[1]));
     if (!item) throw new ApiError("Loyalty member not found.", 404);
     await ownedBusiness(env.DB, env, user, item.business_id, "loyalty:manage");
@@ -596,7 +604,7 @@ async function route(request: Request, env: Env): Promise<Response> {
 
   const inventoryMatch = path.match(/^\/api\/inventory\/([^/]+)$/);
   if (inventoryMatch && method === "PUT") {
-    const user = await requireUser(env.DB, request);
+    const user = await requireUser(env.DB, env, request);
     const body = await readJson(request);
     const item = body.item || body;
     const businessId = text(item.businessId);
@@ -625,7 +633,7 @@ async function route(request: Request, env: Env): Promise<Response> {
 
   const roomMatch = path.match(/^\/api\/rooms\/([^/]+)$/);
   if (roomMatch && method === "PUT") {
-    const user = await requireUser(env.DB, request);
+    const user = await requireUser(env.DB, env, request);
     const body = await readJson(request);
     const room = body.room || body;
     const businessId = text(room.businessId);
@@ -655,7 +663,7 @@ async function route(request: Request, env: Env): Promise<Response> {
 
   const templateMatch = path.match(/^\/api\/templates\/([^/]+)$/);
   if (templateMatch && method === "PUT") {
-    const user = await requireUser(env.DB, request);
+    const user = await requireUser(env.DB, env, request);
     if (!await isMaster(env.DB, env, user)) throw new ApiError("Master access required.", 403);
     const body = await readJson(request);
     const template = body.template || body;
@@ -664,7 +672,7 @@ async function route(request: Request, env: Env): Promise<Response> {
     return json({ template: mapTemplate(await first(env.DB, "SELECT * FROM templates WHERE id = ?", id)) });
   }
   if (path === "/api/hosting" && method === "PUT") {
-    const user = await requireUser(env.DB, request);
+    const user = await requireUser(env.DB, env, request);
     if (!await isMaster(env.DB, env, user)) throw new ApiError("Master access required.", 403);
     const body = await readJson(request);
     const id = text(body.businessId) || "platform";
@@ -672,7 +680,7 @@ async function route(request: Request, env: Env): Promise<Response> {
     return json({ ok: true });
   }
   if (path === "/api/master/operations" && method === "GET") {
-    const user = await requireUser(env.DB, request);
+    const user = await requireUser(env.DB, env, request);
     if (!await isMaster(env.DB, env, user)) throw new ApiError("Master access required.", 403);
     const [tagRows, orderRows, supportRows] = await Promise.all([
       all(env.DB, "SELECT * FROM qr_tags ORDER BY created_at DESC"),
@@ -682,7 +690,7 @@ async function route(request: Request, env: Env): Promise<Response> {
     return json({ tags: tagRows.map(mapTag), orders: orderRows.map(mapOrder), support: supportRows.map((row) => ({ id: row.id, subject: row.subject, message: row.message, status: row.status, createdAt: row.created_at })) });
   }
   if (path === "/api/support" && method === "POST") {
-    const user = await requireUser(env.DB, request);
+    const user = await requireUser(env.DB, env, request);
     const body = await readJson(request);
     if (!text(body.subject).trim() || !text(body.message).trim()) throw new ApiError("Complete the support request.");
     await run(env.DB, "INSERT INTO support_tickets (id, subject, message, created_by, created_at) VALUES (?, ?, ?, ?, ?)", uid(), text(body.subject), text(body.message), user.id, now());
@@ -690,7 +698,7 @@ async function route(request: Request, env: Env): Promise<Response> {
   }
   const supportMatch = path.match(/^\/api\/support\/([^/]+)$/);
   if (supportMatch && method === "PATCH") {
-    const user = await requireUser(env.DB, request);
+    const user = await requireUser(env.DB, env, request);
     if (!await isMaster(env.DB, env, user)) throw new ApiError("Master access required.", 403);
     const body = await readJson(request);
     const status = text(body.status);

@@ -3,18 +3,21 @@
 //   npm run load:cayo-coco                             the live site
 //   npm run load:cayo-coco -- http://127.0.0.1:8787    the Worker on this computer
 //
-// It asks for the email and password of the account that will run Cayo Coco, and creates that account if it is new.
-// EMAIL, PASSWORD and OWNER_NAME in the environment answer the questions beforehand.
+// It asks nothing. On a site with sign-in it prints a link that opens the dashboard without one, for the master admin's account.
+// EMAIL in the environment names another account. The account, if it is new, and the link go straight into the database, so this
+// takes the same Cloudflare access as publishing. Each run makes a new link, and the earlier ones keep working.
 //
 // Loaded: profile, Wi-Fi, menu, offers, payment methods, QR/NFC displays, rooms with their photos, activities, directions and review scores.
 // Left out: everything the sample made up, which is orders, bookings, feedback, loyalty, staff, stock, room rates and what items cost.
 //
 // Running it again adds only what is missing. It never changes what is already there.
-import { createInterface } from "node:readline/promises";
+import { execFileSync } from "node:child_process";
+import { createHash, randomBytes, randomUUID } from "node:crypto";
+import { fileURLToPath } from "node:url";
 import { build } from "vite";
 
 const site = (process.argv[2] || "https://x.merqato.digital").replace(/\/+$/, "");
-const ALREADY_LOADED = "Cayo Coco is already on this site. Use the email and password of the account that runs it.";
+const email = (process.env.EMAIL || "agent@merqato.digital").trim().toLowerCase();
 let cookie = "";
 
 async function call(method, path, body) {
@@ -24,37 +27,30 @@ async function call(method, path, body) {
   } catch {
     throw new Error(`Could not reach ${site}.`);
   }
-  const session = response.headers.getSetCookie()[0];
-  if (session) cookie = session.split(";")[0];
   const result = await response.json().catch(() => ({ error: `${site} did not answer as expected (${response.status}).` }));
   if (!response.ok || result.error) throw Object.assign(new Error(result.error || `Request failed (${response.status}).`), { status: response.status });
   return result;
 }
 
-async function ask(name, question) {
-  if (process.env[name]) return process.env[name];
-  if (!process.stdin.isTTY) throw new Error(`Set ${name}, or run this in a terminal.`);
-  const prompt = createInterface({ input: process.stdin, output: process.stdout });
-  const answer = await prompt.question(question);
-  prompt.close();
-  return answer.trim();
-}
-
-async function openAccount(alreadyLoaded) {
-  const email = await ask("EMAIL", "Email for Cayo Coco's account: ");
-  const password = await ask("PASSWORD", "Password (at least 8 characters): ");
+/** Creates the account if it is new, and a link that signs in to it for ten years. */
+function makeLink() {
+  const key = randomBytes(32).toString("hex");
+  const quote = (value) => `'${value.replaceAll("'", "''")}'`;
+  const created = quote(new Date().toISOString());
+  const expires = quote(new Date(Date.now() + 3650 * 24 * 60 * 60 * 1000).toISOString());
+  const wrangler = fileURLToPath(new URL("../node_modules/wrangler/bin/wrangler.js", import.meta.url));
+  const database = ["127.0.0.1", "localhost"].includes(new URL(site).hostname) ? "--local" : "--remote";
+  const statements = [
+    `INSERT OR IGNORE INTO users (id, email, name, password_hash, created_at) VALUES (${quote(randomUUID())}, ${quote(email)}, 'MerQato', '', ${created})`,
+    `INSERT INTO sessions (token_hash, user_id, expires_at, created_at) SELECT ${quote(createHash("sha256").update(key).digest("hex"))}, id, ${expires}, ${created} FROM users WHERE email = ${quote(email)}`,
+  ];
   try {
-    await call("POST", "/auth/signin", { email, password });
-  } catch (cause) {
-    if (cause.status !== 401) throw cause;
-    if (alreadyLoaded) throw new Error(ALREADY_LOADED);
-    try {
-      await call("POST", "/auth/signup", { email, password, name: await ask("OWNER_NAME", "No account has that email and password yet. To create it, type the owner's name: ") });
-    } catch (failure) {
-      throw failure.status === 409 ? new Error(`${email} already has an account, and that is not its password.`) : failure;
-    }
+    execFileSync(process.execPath, [wrangler, "d1", "execute", "merqato-one", database, "--yes", "--command", statements.join("; ")], { stdio: "inherit" });
+  } catch {
+    throw new Error("Could not write to the database. The lines above say why.");
   }
-  return email;
+  cookie = `merqato_session=${key}`;
+  return `${site}/api/open/${key}`;
 }
 
 async function readContent() {
@@ -75,9 +71,10 @@ async function main() {
   console.log(`Loading ${content.business.name} into ${site}`);
   const { id: _sampleId, ...profile } = content.business;
   const alreadyLoaded = !(await call("GET", `/slug-available?slug=${profile.slug}`)).available;
-  const email = await openAccount(alreadyLoaded);
+  const noLogin = (await call("GET", "/session")).session?.user.noLogin;
+  const dashboard = noLogin ? `${site}/dashboard` : makeLink();
   const open = (await call("GET", "/owner")).businesses.find((business) => business.slug === profile.slug);
-  if (alreadyLoaded && !open) throw new Error(ALREADY_LOADED);
+  if (alreadyLoaded && !open) throw new Error(`Cayo Coco is already on this site, and ${email} does not run it. Set EMAIL to the account that does.`);
   const business = open ?? (await call("POST", "/businesses", { business: profile, paymentMethods: profile.paymentMethods })).business;
   const { data } = await call("GET", `/owner?business=${business.id}`);
 
@@ -95,9 +92,10 @@ async function main() {
   await addMissing("room types", "rooms", "room", content.rooms.map(({ name, highlight, imageUrl, description, details }) => ({ name, highlight, imageUrl, description, details, units: 1, nightlyRate: 0, nightlyCost: 0 })), data.rooms);
 
   console.log(open && !added.length ? "Already complete. Nothing changed." : `Added: ${[!open && "the business", ...added].filter(Boolean).join(", ")}.`);
-  console.log(`Guest page: ${site}/g/${business.slug}`);
-  console.log(`Dashboard:  ${site}/dashboard (sign in as ${email})`);
   if (!open) console.log("To fill in from the dashboard: room rates and unit counts, payment account details, stock.");
+  console.log(`\nGuest page: ${site}/g/${business.slug}`);
+  console.log(`Dashboard:  ${dashboard}`);
+  if (!noLogin) console.log("            This link opens it without a login, on any phone or computer. Keep it.");
 }
 
 main().catch((cause) => {

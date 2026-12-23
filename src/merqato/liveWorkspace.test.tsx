@@ -113,6 +113,33 @@ describe("MerQato live workspace", () => {
     expect(screen.queryByText("Live Business")).not.toBeInTheDocument();
   });
 
+  it("asks for no login where the site has none", async () => {
+    const data = { ...liveWorkspace(), staff: [{ id: "member", businessId: "live-business", name: "Cayo Coco", email: "stay@business.com", role: "owner" as const, permissions: ["*"] }] };
+    const user = { id: "no-login", name: "Owner", email: "", noLogin: true };
+    const created: unknown[] = [];
+    const api = stubApi({
+      "/api/owner": { data, authenticated: true, businesses: [data.business], user: { ...user, master: true } },
+      "/api/session": { session: { user } },
+      "/api/slug-available": { available: true },
+      "/api/businesses": (init: RequestInit) => { created.push(JSON.parse(String(init.body)).business); return { business: created[0] }; },
+    });
+    open("/dashboard");
+
+    fireEvent.click(await screen.findByRole("button", { name: "Your account" }));
+    expect(screen.getByText("stay@business.com")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Master admin" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Sign out" })).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("link", { name: "Add another business" }));
+    fireEvent.change(await screen.findByLabelText("Business name"), { target: { value: "Beach Café" } });
+    await waitFor(() => expect(screen.queryByLabelText("Password")).not.toBeInTheDocument());
+    expect(screen.queryByLabelText("Email address")).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Create my business" }));
+    expect(await screen.findByText("Your digital home is ready.")).toBeInTheDocument();
+    expect(created).toMatchObject([{ name: "Beach Café", slug: "beach-cafe", email: "" }]);
+    expect(api.calls()).not.toContain("/api/auth/signup");
+  });
+
   it("keeps the page up while a change is saved and read back", async () => {
     let saved = liveWorkspace().business!;
     const api = stubApi({

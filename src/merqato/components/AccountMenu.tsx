@@ -14,6 +14,6 @@ export default function AccountMenu({ user, onSignOut, children }: { user: LiveU
   >
     <strong>{user.name}</strong><span>{user.email}</span>
     {children}
-    <button type="button" onClick={onSignOut}>Sign out</button>
+    {!user.noLogin && <button type="button" onClick={onSignOut}>Sign out</button>}
   </Popover>;
 }
