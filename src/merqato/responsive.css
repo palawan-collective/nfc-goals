@@ -202,12 +202,10 @@
   .mq-guest-content { padding-inline: 13px; }
   .mq-guest-feature { height: 125px; }
   .mq-guest-more a { padding: 8px; }
-  .mq-guest-more a > span { font-size: 9px; }
   .mq-menu-flow, .mq-guest-form, .mq-payments-flow, .mq-wifi-flow, .mq-rewards-flow, .mq-contact-flow { padding: 14px; }
   .mq-menu-item { grid-template-columns: 75px 1fr 28px; gap: 8px; }
   .mq-menu-item > img { width: 75px; height: 82px; }
   .mq-menu-item h2 { font-size: 14px; }
-  .mq-menu-item p { font-size: 8px; }
   .mq-cart-lines { padding-inline: 14px; }
   .mq-order-form { padding-inline: 14px; }
   .mq-confirmation { padding-inline: 18px; }
@@ -273,6 +271,11 @@
   .mq-wifi-qr { flex-direction: column-reverse; align-items: stretch; text-align: center; }
   .mq-wifi-qr__code { justify-self: center; align-self: center; }
 }
+/* Below 16px an iPhone zooms the whole page in when someone taps a field. */
+@media (max-width: 720px) {
+  #root :is(input, select, textarea) { font-size: 16px; }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .mq-marketing *, .mq-guest-page *, .mq-dashboard *, .mq-master-admin *, .mq-onboarding-page *, .mq-auth-page * { scroll-behavior: auto !important; transition: none !important; animation: none !important; }
 }

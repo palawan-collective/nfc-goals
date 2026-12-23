@@ -857,7 +857,7 @@
 .mq-text-button svg { width: 13px; height: 13px; }
 .mq-charge-line { display: grid; grid-template-columns: minmax(140px, 1.5fr) minmax(130px, 1.4fr) 64px 96px 96px 32px; align-items: end; gap: 8px; }
 .mq-charge-line label { display: flex; min-width: 0; flex-direction: column; gap: 5px; color: #5d6d68; font-size: 11px; font-weight: 700; }
-.mq-charge-line input, .mq-charge-line select { min-height: 36px !important; padding: 7px 9px !important; font-size: 12px !important; }
+.mq-charge-line input, .mq-charge-line select { min-height: 36px !important; padding: 7px 9px !important; font-size: 12px; }
 .mq-charge-line .mq-icon-button { width: 32px; height: 36px; margin-bottom: 1px; }
 .mq-charge-total { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 12px; border-top: 1px dashed #ddd5c4; padding-top: 10px; }
 .mq-charge-total > span { color: #14332f; font-size: 12.5px; font-weight: 700; }
