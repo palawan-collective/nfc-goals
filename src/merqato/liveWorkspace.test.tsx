@@ -141,9 +141,76 @@ describe("MerQato live workspace", () => {
     page.unmount();
 
     const published = stubApi({ "/api/public/live-business": { data: liveWorkspace(true) }, "/api/scans": { ok: true } });
-    open("/g/live-business");
+    open("/g/live-business?source=qr");
     await waitFor(() => expect(published.calls()).toContain("/api/scans"));
     expect(screen.queryByText(/Draft preview/)).not.toBeInTheDocument();
+  });
+
+  it("counts a visit as a scan only when it came from a QR code or NFC tag", async () => {
+    const api = stubApi({ "/api/public/live-business": { data: liveWorkspace(true) }, "/api/scans": { ok: true } });
+    open("/g/live-business");
+    expect(await screen.findByText("Menu & Order")).toBeInTheDocument();
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(api.calls()).not.toContain("/api/scans");
+  });
+
+  it("hides what is switched off in My Digital Hub from the guest page", async () => {
+    const data = liveWorkspace(true);
+    data.business!.features = data.business!.features.filter((feature) => !["wifi", "menu"].includes(feature));
+    stubApi({ "/api/public/live-business": { data } });
+    const home = open("/g/live-business");
+    expect(await screen.findByText("Guest Services")).toBeInTheDocument();
+    expect(screen.getByText("Payments")).toBeInTheDocument();
+    expect(screen.queryByText("Menu & Order")).not.toBeInTheDocument();
+    expect(screen.queryByText("Guest Wi-Fi")).not.toBeInTheDocument();
+    home.unmount();
+
+    open("/g/live-business/wifi"); // Someone who kept the link.
+    expect(await screen.findByRole("heading", { name: "Not available right now" })).toBeInTheDocument();
+    expect(screen.queryByText(data.business!.wifiPassword!)).not.toBeInTheDocument();
+  });
+
+  it("shows a guest's order in an open dashboard without emptying the form being filled in", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const data = liveWorkspace();
+    const order = { ...createDemoData().orders.find((item) => item.channel !== "front-desk")!, id: "new-order", customerName: "Ana Cruz", orderStatus: "pending" as const };
+    let orders: WorkspaceData["orders"] = [];
+    const api = stubApi({
+      "/api/owner": () => ({ data: { ...data, orders }, authenticated: true, businesses: [data.business], user: owner }),
+      "/api/activity": () => ({ orders: orders[0]?.createdAt ?? null, bookings: null, feedback: null }),
+    });
+    const reads = () => api.calls().filter((path) => path === "/api/owner").length;
+    open("/dashboard/settings");
+    fireEvent.change(await screen.findByLabelText("Tagline"), { target: { value: "Half-typed" } });
+
+    await vi.advanceTimersByTimeAsync(30_000);
+    expect(reads()).toBe(1); // Nothing new, so nothing is loaded again.
+
+    orders = [order];
+    await vi.advanceTimersByTimeAsync(10_500);
+    expect(await screen.findByRole("button", { name: "From your guests, 1 new" })).toBeInTheDocument();
+    expect(reads()).toBe(2);
+    expect(screen.getByLabelText("Tagline")).toHaveValue("Half-typed");
+    fireEvent.click(screen.getByRole("button", { name: "From your guests, 1 new" }));
+    expect(screen.getByRole("link", { name: /Order from Ana Cruz/ })).toHaveAttribute("href", "/dashboard/orders");
+  });
+
+  it("lists what a business still has to fill in, until it is done", async () => {
+    const data = liveWorkspace();
+    data.rooms = [{ id: "room", businessId: "live-business", name: "Garden Room", units: 2, nightlyRate: 0, nightlyCost: 0 }];
+    data.menu = data.menu.map((item) => ({ ...item, cost: 50 }));
+    data.scans = createDemoData().scans.slice(0, 1);
+    data.business!.paymentMethods[0] = { ...data.business!.paymentMethods[0], enabled: true, accountNumber: "0917 000 0000" };
+    stubApi({ "/api/owner": () => ({ data, authenticated: true, businesses: [data.business], user: owner }) });
+    const first = open("/dashboard");
+    expect(await screen.findByText("1 of 6 left. Tap one to fill it in.")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /Set your room rates/ })).toHaveAttribute("href", "/dashboard/rooms");
+    first.unmount();
+
+    data.rooms[0].nightlyRate = 3000;
+    open("/dashboard");
+    expect(await screen.findByRole("heading", { name: "Overview" })).toBeInTheDocument();
+    expect(screen.queryByText("Finish setting up")).not.toBeInTheDocument();
   });
 
   it("brings a sample from an earlier day up to date and keeps the visitor's edits", async () => {
@@ -151,7 +218,7 @@ describe("MerQato live workspace", () => {
     vi.useFakeTimers({ toFake: ["Date"], now: today - 21 * 24 * 60 * 60 * 1000 });
     const earlier = createDemoData();
     earlier.menu[0] = { ...earlier.menu[0], name: "My own pancakes" };
-    localStorage.setItem("merqato-one-demo-v2", JSON.stringify(earlier));
+    localStorage.setItem("merqato-one-demo-v3", JSON.stringify(earlier));
     vi.setSystemTime(today);
 
     let current: WorkspaceData | undefined;

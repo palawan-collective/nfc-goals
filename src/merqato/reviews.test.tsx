@@ -7,7 +7,7 @@ import { GuestRatingPanel, ReviewGuideCard } from "./components/Reviews";
 
 describe("guest reviews and feedback experience", () => {
   it("shows the real Google rating first and the Booking.com breakdown without sample quotes", () => {
-    render(<GuestRatingPanel />);
+    render(<GuestRatingPanel business={createDemoData().business!} />);
 
     expect(screen.getByText("4.3")).toBeInTheDocument();
     expect(screen.getByText("Google · 70 reviews")).toBeInTheDocument();

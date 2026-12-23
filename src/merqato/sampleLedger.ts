@@ -2,6 +2,7 @@ import type {
   Booking, BookingStatus, Feedback, InventoryItem, LoyaltyMember, Order, OrderItem,
   OrderChannel, OrderStatus, PaymentStatus, RoomType, ScanEvent,
 } from "./types";
+import { cayoCocoRooms } from "./cayoCoco";
 import { businessDateKey, businessDayStart, businessWeekday, DAY_MS } from "./businessTime";
 
 /**
@@ -86,6 +87,7 @@ export function buildSampleRooms(businessId: string): RoomType[] {
     units: room.units,
     nightlyRate: room.nightlyRate,
     nightlyCost: room.nightlyCost,
+    ...cayoCocoRooms[room.name],
     sample: true,
   }));
 }
@@ -651,7 +653,7 @@ export function buildSampleLedger(businessId: string, now: Date = new Date()): S
     status,
     createdAt: new Date(nowMs - hoursAgo * 3_600_000).toISOString(),
     sample: true,
-  }));
+  })).sort((a, b) => b.createdAt.localeCompare(a.createdAt));
 
   // ---------- Loyalty (sample) ----------
   const loyaltySeeds: Array<[string, string, number, boolean]> = [

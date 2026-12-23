@@ -1,10 +1,11 @@
 import { useState } from "react";
 import { Link, useLocation } from "react-router-dom";
 import {
-  BarChart3, BedDouble, Bell, Boxes, CalendarDays, ChevronDown, CircleAlert, LayoutDashboard,
+  BarChart3, BedDouble, Bell, BellOff, Boxes, CalendarDays, ChevronDown, CircleAlert, EyeOff, LayoutDashboard,
   Menu, MessageSquareText, QrCode, Settings, ShoppingBag, Star, Store,
   Users, WalletCards, Wifi, X,
 } from "lucide-react";
+import { toast } from "sonner";
 import { useWorkspace } from "../WorkspaceContext";
 import AccountMenu from "../components/AccountMenu";
 import { BusinessMark, MerqatoLogo } from "../components/Brand";
@@ -12,7 +13,8 @@ import DashboardSections from "../components/DashboardSections";
 import DemoBar from "../components/DemoBar";
 import Popover from "../components/Popover";
 import SignIn from "../components/SignIn";
-import { withDemo } from "../utils";
+import { useArrivals } from "../components/useArrivals";
+import { relativeTime, withDemo } from "../utils";
 import { BUILD_OPEN_ACCESS } from "../buildMode";
 
 /** The sections in the order an owner works: today's guests first, then what guests see, then running the business. */
@@ -69,6 +71,21 @@ export default function DashboardPage() {
   return <DashboardShell />;
 }
 
+/** The dashboard pages behind a part of the guest page, with the switches in My Digital Hub that show it. */
+const GUEST_PARTS: Record<string, string[]> = { menu: ["menu"], bookings: ["bookings", "tours", "spa"], promotions: ["promotions"], payments: ["payments"], wifi: ["wifi"], feedback: ["feedback"] };
+
+function HiddenFromGuests({ section }: { section: string }) {
+  const { data, updateBusiness } = useWorkspace();
+  const { features } = data.business!;
+  const parts = GUEST_PARTS[section];
+  if (!parts || parts.some((part) => features.includes(part))) return null;
+  const show = async () => {
+    try { await updateBusiness({ features: [...features, parts[0]] }); toast.success("It is on your guest page now"); }
+    catch (cause) { toast.error(cause instanceof Error ? cause.message : "Unable to update your guest page"); }
+  };
+  return <div className="mq-hidden-note"><EyeOff /><p>Guests do not see this. It is switched off on your guest page.</p><button className="mq-secondary-button" onClick={() => void show()}>Show it to guests</button></div>;
+}
+
 function DashboardShell() {
   const { data, ownerBusinesses, mode, user, signOut, selectBusiness } = useWorkspace();
   const location = useLocation();
@@ -80,11 +97,7 @@ function DashboardShell() {
   const section = location.pathname.replace(/^\/dashboard\/?/, "") || "overview";
   const current = sections.find((item) => item.path === `/dashboard/${section}`) || sections[0];
   const pendingOrders = data.orders.filter((order) => order.orderStatus === "pending").length;
-  const recent = [
-    ...data.orders.slice(0, 3).map((order) => ({ id: order.id, title: `New order ${order.reference}`, note: order.paymentStatus === "paid" ? "Payment confirmed" : "Payment pending verification", time: order.createdAt })),
-    ...data.bookings.slice(0, 3).map((booking) => ({ id: booking.id, title: `Booking request · ${booking.service}`, note: booking.status, time: booking.createdAt })),
-    ...data.feedback.slice(0, 2).map((item) => ({ id: item.id, title: "New customer feedback", note: `${item.rating} stars · ${item.isPrivate ? "Private" : "Public"}`, time: item.createdAt })),
-  ].sort((a, b) => b.time.localeCompare(a.time)).slice(0, 5);
+  const { latest, unseen, markSeen, sound, toggleSound } = useArrivals();
 
   return <div className="mq-dashboard">
     {mobileOpen && <button className="mq-dashboard-scrim" aria-label="Close navigation" onClick={() => setMobileOpen(false)} />}
@@ -107,9 +120,11 @@ function DashboardShell() {
         <div className="mq-dashboard-topbar__business"><BusinessMark image={business.logoUrl || business.heroImageUrl} name={business.name} /><div><strong>{business.name} <span className={business.published ? "mq-published" : "mq-draft"}>{business.published ? "Published" : "Draft"}</span></strong><small>{business.category} · {business.location}</small></div></div>
         <div className="mq-dashboard-topbar__actions">
           <Link to={link("/dashboard/reports")} className="mq-dashboard-report-shortcut"><BarChart3 /><span>View reports</span></Link>
-          <Popover label="Notifications" buttonClassName="mq-icon-button" button={<><Bell />{recent.length > 0 && <i />}</>} className="mq-notifications">
-            <strong>Recent activity</strong>
-            {recent.map((item) => <div key={item.id}><span /><p><b>{item.title}</b><small>{item.note}</small></p><time>{new Date(item.time).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}</time></div>)}
+          <Popover label={unseen ? `From your guests, ${unseen} new` : "From your guests"} buttonClassName="mq-icon-button" button={<><Bell />{unseen > 0 && <i />}</>} className="mq-notifications" onOpen={markSeen}>
+            <strong>From your guests</strong>
+            {latest.map((item) => <Link key={item.id} to={link(item.page)}><span /><p><b>{item.title}</b><small>{item.note}</small></p><time>{relativeTime(item.time)}</time></Link>)}
+            {!latest.length && <p>Orders, requests and feedback show here as they come in.</p>}
+            <button type="button" onClick={(event) => { event.stopPropagation(); toggleSound(); }}>{sound ? <Bell /> : <BellOff />}{sound ? "Sound is on" : "Sound is off"}</button>
           </Popover>
           {user && <AccountMenu user={user} onSignOut={() => void signOut()}>
             {user.master && <Link to="/master-admin">Master admin</Link>}
@@ -117,7 +132,7 @@ function DashboardShell() {
           </AccountMenu>}
         </div>
       </header>
-      <main className="mq-dashboard-content"><div className="mq-dashboard-content__heading"><h1>{current.label}</h1><Link to={link(`/g/${business.slug}`)} target="_blank" className="mq-secondary-button">View guest page <span>↗</span></Link></div><DashboardSections section={section} /></main>
+      <main className="mq-dashboard-content"><div className="mq-dashboard-content__heading"><h1>{current.label}</h1><Link to={link(`/g/${business.slug}`)} target="_blank" className="mq-secondary-button">View guest page <span>↗</span></Link></div><HiddenFromGuests section={section} /><DashboardSections section={section} /></main>
     </div>
   </div>;
 }

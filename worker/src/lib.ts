@@ -91,6 +91,7 @@ export function mapBusiness(row: Row) {
     facebookUrl: row.facebook_url || "",
     instagramUrl: row.instagram_url || "",
     tripadvisorUrl: row.tripadvisor_url || "",
+    guestInfo: parse<Record<string, unknown> | undefined>(row.guest_info, undefined),
     paymentMethods: parse<any[]>(row.payment_methods, []),
     templateId: row.template_id || undefined,
     createdBy: row.created_by || undefined,
@@ -179,6 +180,10 @@ export const mapRoomType = (row: Row) => ({
   units: Number(row.units || 1),
   nightlyRate: Number(row.nightly_rate || 0),
   nightlyCost: Number(row.nightly_cost || 0),
+  description: row.description || "",
+  imageUrl: row.image_url || "",
+  highlight: row.highlight || "",
+  details: row.details || "",
 });
 
 export const mapBooking = (row: Row) => ({
@@ -307,7 +312,7 @@ export async function loadWorkspace(db: D1Database, businessRow: Row) {
     all(db, "SELECT * FROM loyalty_members WHERE business_id = ? ORDER BY created_at", businessId),
     all(db, "SELECT * FROM payment_methods WHERE business_id = ? ORDER BY display_order", businessId),
     all(db, "SELECT * FROM inventory_items WHERE business_id = ? ORDER BY name", businessId),
-    all(db, "SELECT * FROM room_types WHERE business_id = ? ORDER BY name", businessId),
+    all(db, "SELECT * FROM room_types WHERE business_id = ? ORDER BY created_at", businessId),
     first(db, "SELECT COUNT(*) AS count FROM scan_events WHERE business_id = ?", businessId),
   ]);
   const business = mapBusiness(businessRow);
@@ -353,15 +358,18 @@ export async function loadPublicWorkspace(db: D1Database, env: Env, slug: string
   if (!businessRow) return null;
   const businessId = businessRow.id;
   if (!bool(businessRow.published) && !await isTeamMember(db, env, await getUser(db, request), businessId)) return null;
-  const [menuRows, promotionRows, paymentRows] = await Promise.all([
+  const [menuRows, promotionRows, roomRows, paymentRows] = await Promise.all([
     all(db, "SELECT * FROM menu_items WHERE business_id = ? ORDER BY display_order", businessId),
     all(db, "SELECT * FROM promotions WHERE business_id = ? ORDER BY display_order", businessId),
+    all(db, "SELECT * FROM room_types WHERE business_id = ? ORDER BY created_at", businessId),
     all(db, "SELECT * FROM payment_methods WHERE business_id = ? AND enabled = 1 AND is_placeholder = 0 AND configured = 1 ORDER BY display_order", businessId),
   ]);
   const business = mapBusiness(businessRow);
   business.paymentMethods = paymentRows.map(mapPaymentMethod);
-  const menu = menuRows.map(mapMenu).map((item) => ({ ...item, cost: undefined })); // What an item costs is for the team only.
-  return { ...emptyData(), business, menu, promotions: promotionRows.map(mapPromotion) };
+  // What an item costs, and a room's units, rate and cost, are for the team only.
+  const menu = menuRows.map(mapMenu).map((item) => ({ ...item, cost: undefined }));
+  const rooms = roomRows.map(mapRoomType).map((room) => ({ ...room, units: 0, nightlyRate: 0, nightlyCost: 0 }));
+  return { ...emptyData(), business, menu, rooms, promotions: promotionRows.map(mapPromotion) };
 }
 
 function cookies(request: Request) {
@@ -414,7 +422,7 @@ export async function isMaster(db: D1Database, env: Env, user: User) {
   return allowed.includes(user.email.toLowerCase());
 }
 
-async function isTeamMember(db: D1Database, env: Env, user: User | null, businessId: string) {
+export async function isTeamMember(db: D1Database, env: Env, user: User | null, businessId: string) {
   if (!user) return false;
   return Boolean(await first(db, "SELECT id FROM business_members WHERE business_id = ? AND user_id = ?", businessId, user.id)) || await isMaster(db, env, user);
 }
@@ -453,6 +461,7 @@ export function businessPayload(business: any) {
     facebook_url: text(business.facebookUrl),
     instagram_url: text(business.instagramUrl),
     tripadvisor_url: text(business.tripadvisorUrl),
+    guest_info: business.guestInfo ? JSON.stringify(business.guestInfo) : null,
     template_id: text(business.templateId) || null,
   };
 }

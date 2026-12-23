@@ -1,5 +1,5 @@
 import type { BusinessTemplate, WorkspaceData } from "./types";
-import { cayoCocoGoogle } from "./cayoCoco";
+import { cayoCocoGoogle, cayoCocoGuestInfo } from "./cayoCoco";
 import { buildSampleLedger, sampleProductById, sampleTagScanCounts } from "./sampleLedger";
 
 export const demoBusinessId = "10000000-0000-4000-8000-000000000001";
@@ -44,6 +44,7 @@ export function createDemoData(now: Date = new Date()): WorkspaceData {
       facebookUrl: "https://www.facebook.com/cayococoresort",
       instagramUrl: "https://www.instagram.com/islandcayococo",
       tripadvisorUrl: "",
+      guestInfo: cayoCocoGuestInfo,
       paymentMethods: [
         {
           id: "pay-moretta",
@@ -331,11 +332,11 @@ export function createDemoData(now: Date = new Date()): WorkspaceData {
 }
 
 export const businessTemplates: BusinessTemplate[] = [
-  { id: "resort", slug: "resort", name: "Resorts", category: "Hospitality", description: "Dining, rooms, spa, tours and guest services together.", features: ["menu", "orders", "bookings", "tours", "spa", "wifi", "promotions", "feedback", "contact"], config: { accentColor: "#d6a83e" }, active: true },
-  { id: "hotel", slug: "hotel", name: "Hotels", category: "Hospitality", description: "Rooms, amenities, dining and everything guests need.", features: ["bookings", "menu", "wifi", "contact", "feedback"], config: { accentColor: "#287c78" }, active: true },
-  { id: "restaurant", slug: "restaurant", name: "Restaurants", category: "Food & Drink", description: "Menus, ordering, reservations and guest feedback.", features: ["menu", "orders", "bookings", "promotions", "feedback"], config: { accentColor: "#c64b3c" }, active: true },
-  { id: "cafe", slug: "cafe", name: "Cafés", category: "Food & Drink", description: "A digital menu, ordering, loyalty and customer feedback.", features: ["menu", "orders", "rewards", "feedback"], config: { accentColor: "#8a5a3c" }, active: true },
-  { id: "tours", slug: "tours", name: "Tours & Activities", category: "Travel", description: "Packages and booking requests.", features: ["bookings", "promotions", "contact", "feedback"], config: { accentColor: "#1683a0" }, active: true },
-  { id: "services", slug: "services", name: "Service Businesses", category: "Services", description: "Service catalogues, appointments and rewards.", features: ["bookings", "menu", "rewards", "feedback"], config: { accentColor: "#6c5b9e" }, active: true },
-  { id: "retail", slug: "retail", name: "Retail", category: "Retail", description: "Products, prices, ordering, promotions and loyalty.", features: ["menu", "orders", "promotions", "rewards"], config: { accentColor: "#287a4b" }, active: true },
+  { id: "resort", slug: "resort", name: "Resorts", category: "Hospitality", description: "Dining, rooms, spa, tours and guest services together.", features: ["menu", "orders", "bookings", "tours", "spa", "wifi", "promotions", "feedback", "contact", "payments"], config: { accentColor: "#d6a83e" }, active: true },
+  { id: "hotel", slug: "hotel", name: "Hotels", category: "Hospitality", description: "Rooms, amenities, dining and everything guests need.", features: ["bookings", "menu", "wifi", "contact", "feedback", "payments", "promotions"], config: { accentColor: "#287c78" }, active: true },
+  { id: "restaurant", slug: "restaurant", name: "Restaurants", category: "Food & Drink", description: "Menus, ordering, reservations and guest feedback.", features: ["menu", "orders", "bookings", "promotions", "feedback", "payments", "wifi"], config: { accentColor: "#c64b3c" }, active: true },
+  { id: "cafe", slug: "cafe", name: "Cafés", category: "Food & Drink", description: "A digital menu, ordering, loyalty and customer feedback.", features: ["menu", "orders", "rewards", "feedback", "payments", "wifi", "promotions"], config: { accentColor: "#8a5a3c" }, active: true },
+  { id: "tours", slug: "tours", name: "Tours & Activities", category: "Travel", description: "Packages and booking requests.", features: ["bookings", "promotions", "contact", "feedback", "payments", "wifi", "tours"], config: { accentColor: "#1683a0" }, active: true },
+  { id: "services", slug: "services", name: "Service Businesses", category: "Services", description: "Service catalogues, appointments and rewards.", features: ["bookings", "menu", "rewards", "feedback", "payments", "wifi", "promotions"], config: { accentColor: "#6c5b9e" }, active: true },
+  { id: "retail", slug: "retail", name: "Retail", category: "Retail", description: "Products, prices, ordering, promotions and loyalty.", features: ["menu", "orders", "promotions", "rewards", "payments", "wifi", "feedback"], config: { accentColor: "#287a4b" }, active: true },
 ];

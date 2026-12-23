@@ -19,6 +19,27 @@ export type PaymentMethod = {
   isPlaceholder?: boolean;
 };
 
+/** What guests read besides the menu, rooms and offers. Edited in My Digital Hub. A part left empty is not on the guest page. */
+export type GuestInfo = {
+  stayTitle: string;
+  /** Under the rooms: check-in times, extra beds, house rules. */
+  stayNotes: string;
+  experiencesTitle: string;
+  experiences: Array<{ title: string; description: string; imageUrl: string }>;
+  /** What a guest can ask for on the booking page. */
+  services: Array<{ name: string }>;
+  bookingNote: string;
+  arrivalIntro: string;
+  arrival: Array<{ title: string; description: string }>;
+  included: string;
+  websiteUrl: string;
+  googleScore: string;
+  googleCount: string;
+  bookingScore: string;
+  bookingCount: string;
+  bookingCategories: Array<{ label: string; score: string }>;
+};
+
 export type Business = {
   id: string;
   slug: string;
@@ -44,6 +65,7 @@ export type Business = {
   facebookUrl: string;
   instagramUrl: string;
   tripadvisorUrl: string;
+  guestInfo?: Partial<GuestInfo>;
   paymentMethods: PaymentMethod[];
   templateId?: string;
   createdBy?: string;
@@ -236,6 +258,12 @@ export type RoomType = {
   units: number;
   nightlyRate: number;
   nightlyCost: number;
+  /** What guests read about it, with the name and the rate. */
+  description?: string;
+  imageUrl?: string;
+  highlight?: string;
+  details?: string;
+  /** Made-up units and rates, for the demo only. Guests do not see them. */
   sample?: boolean;
 };
 

@@ -64,7 +64,7 @@ describe("MerQato multi-business onboarding", () => {
     };
     const open = (address: string) => {
       // Kape Corner is the business that was last open in this browser.
-      localStorage.setItem("merqato-one-demo-v2", JSON.stringify(cafe));
+      localStorage.setItem("merqato-one-demo-v3", JSON.stringify(cafe));
       return render(<MemoryRouter initialEntries={[address]}><WorkspaceProvider><Routes><Route path="/g/:slug/*" element={<GuestPage />} /></Routes></WorkspaceProvider></MemoryRouter>);
     };
 

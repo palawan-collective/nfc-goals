@@ -173,7 +173,7 @@ function OffersList({ promotions, path }: { promotions: Promotion[]; path: (sect
       {promotions.map((promotion, index) => (
         <article className="mq-offer" key={promotion.id} style={{ "--i": index } as CSSProperties}>
           <div className="mq-offer__media">
-            <img src={promotion.imageUrl} alt="" loading="lazy" />
+            {promotion.imageUrl && <img src={promotion.imageUrl} alt="" loading="lazy" />}
             <span className="mq-offer__num">{String(index + 1).padStart(2, "0")}</span>
             <span className="mq-offer__tag">CURRENT OFFER</span>
           </div>
@@ -227,7 +227,7 @@ export function RewardsHub({
         </section>
       </>}
 
-      <section className="mq-rewards-offers" aria-label="Offers and experiences">
+      {business.features.includes("promotions") && <section className="mq-rewards-offers" aria-label="Offers and experiences">
         <div className="mq-rewards-offers__head">
           <div>
             <p className="mq-eyebrow">PUBLISHED OFFERS</p>
@@ -236,7 +236,7 @@ export function RewardsHub({
           <span>{activeOffers.length} {activeOffers.length === 1 ? "offer" : "offers"}</span>
         </div>
         <OffersList promotions={activeOffers} path={path} />
-      </section>
+      </section>}
 
       <div className="mq-rewards-cta">
         <Link to={path("contact")} className="mq-secondary-button">Ask reception <ArrowRight /></Link>

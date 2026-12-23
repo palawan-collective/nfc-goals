@@ -33,7 +33,7 @@ merqato-one/
 |-- worker/
 |   |-- src/index.ts            Worker fetch handler: /api routes
 |   |-- src/lib.ts              Session, auth, D1 and API helpers
-|   `-- migrations/             D1 schema (0001_init, 0002_operations)
+|   `-- migrations/             D1 schema (0001_init, 0002_operations, 0003_costs_and_rooms)
 |-- scripts/
 |   `-- load-cayo-coco.mjs      Puts Cayo Coco's real content into a site through its API
 |-- public/
@@ -48,7 +48,9 @@ merqato-one/
 |   |-- test/setup.ts           Storage polyfill and matchMedia mock
 |   `-- merqato/
 |       |-- buildMode.ts        BUILD_OPEN_ACCESS: true puts every page on the browser sample
-|       |-- cayoCoco.ts         Real Cayo Coco content: rooms, services, rating, transport
+|       |-- cayoCoco.ts         Real Cayo Coco content, for the loader and the demo: rooms, services, scores, directions
+|       |-- guestInfo.ts        What guests read besides menu, rooms and offers, with the standard booking choices
+|       |-- photos.ts           Makes a photo smaller before it is uploaded
 |       |-- businessTime.ts     UTC+8 Palawan business-day keys, bounds and labels
 |       |-- demo.ts             Demo workspace data (Cayo Coco account + templates)
 |       |-- sampleLedger.ts     Deterministic 90-day sample orders, scans, rooms, stock
@@ -69,8 +71,12 @@ merqato-one/
 |       |   |-- FeatureVisuals.tsx         Generic rewards preview, no longer on a page
 |       |   |-- DashboardVisuals.tsx     SVG chart, metric, donut, progress, table primitives
 |       |   |-- DashboardAnalytics.tsx   Overview/report panels, range tabs, export helpers
-|       |   |-- DashboardOverview.tsx    Overview page and digital hub manager
-|       |   |-- DashboardManagers.tsx    Menu, orders (+ front-desk charge), bookings, inquiries
+|       |   |-- DashboardOverview.tsx    Overview page with the set-up list, and My Digital Hub with its switches
+|       |   |-- GuestPageEditor.tsx      Forms in My Digital Hub for the guest page's texts and photos
+|       |   |-- PhotoField.tsx           Shows a photo and uploads another one from the phone or computer
+|       |   |-- useArrivals.ts           Message, sound and bell for what guests send while the dashboard is open
+|       |   |-- SignIn.tsx, AccountMenu.tsx, DemoBar.tsx, Popover.tsx
+|       |   |-- DashboardManagers.tsx    Menu, orders (+ front-desk charge), bookings
 |       |   |-- DashboardManagersMore.tsx Payments/ledger, Wi-Fi, promotions, feedback,
 |       |   |                             QR/NFC, reports, staff, settings, rooms, stock
 |       |   `-- DashboardSections.tsx    Dashboard section router
@@ -90,7 +96,7 @@ merqato-one/
 | --- | --- |
 | `/` | Platform marketing page with device showcase, animated feature previews, flip-card “How it works” steps and templates |
 | `/onboarding` | Create a business workspace from a template |
-| `/dashboard/*` | Owner/staff workspace: overview, hub, menu & catalog, stock & supplies, orders, bookings, rooms & rates, inquiries, payments, Wi-Fi, promotions, feedback/loyalty, QR/NFC tags, reports, staff, settings |
+| `/dashboard/*` | Owner/staff workspace: overview, hub, menu & catalog, stock & supplies, orders, bookings, rooms & rates, payments, Wi-Fi, promotions, feedback/loyalty, QR/NFC tags, reports, staff, settings |
 | `/g/:slug` | Public guest hub; Cayo Coco account: `/g/cayo-coco-island-glamping` |
 | `/master-admin` | Platform-wide administration |
 
@@ -101,16 +107,25 @@ Guest hub sub-routes are `menu`, `book`, `payments`, `wifi`, `rewards`, `feedbac
 The address decides what a page runs on.
 
 - **Every ordinary page uses the API and the database.** `/onboarding` creates an owner account together with its business. `/dashboard` and `/master-admin` ask for a sign-in. `/g/:slug` opens any published business; a draft opens only for its own team, under a "Draft preview" bar, and does not count scans.
-- **A page with `?demo=1` runs on the Cayo Coco sample** and never calls the API. Changes are saved in that browser only: the open business under `merqato-one-demo-v2` in `localStorage`, any others under `merqato-one-demo-v2-others`. The sample's orders, bookings, feedback, loyalty cards and scans are made again on each new day, so its figures always look current. Edits to its content are kept.
+- **A page with `?demo=1` runs on the Cayo Coco sample** and never calls the API. Changes are saved in that browser only: the open business under `merqato-one-demo-v3` in `localStorage`, any others under `merqato-one-demo-v3-others`. The sample's orders, bookings, feedback, loyalty cards and scans are made again on each new day, so its figures always look current. Edits to its content are kept.
 
 `BUILD_OPEN_ACCESS = true` in `src/merqato/buildMode.ts` puts every page on the sample, for work without a Worker.
+
+## What the owner edits, and what guests see
+
+- **Every text, photo and price on a guest page comes from the business's own account.** Menu, offers, payments and Wi-Fi have a dashboard page each. Room texts and photos are in Rooms & Rates, next to the rates, which guests never receive. My Digital Hub has the rest: the stay, things to do, what guests can request, directions and review scores (`GuestInfo` in `types.ts`, one JSON column).
+- **Each switch in My Digital Hub shows or hides one part of the guest page.** A dashboard page whose part is off says so and can switch it on. Contact details always show.
+- **Photos** are made smaller in the browser and stored in R2 under `/api/files/`. A new photo gets a new address. In the demo they stay in the browser.
+- **An open dashboard asks for news every 10 seconds** (`GET /api/activity`) and reads the workspace again only when an order, booking or feedback has come in. Parts that did not change are kept as they are, so a form being filled in keeps its text. Phones and tablets play the sound after the first tap on the page.
+- **A visit counts as a scan only when its address says so:** printed codes and tags carry `source=qr` or `source=nfc`, or a display's `tag`.
+- **The Overview lists what is still missing** (room rates, payment details, item costs and so on) until everything is filled in.
 
 ## Owner workspace data model and analytics
 
 - **One source of truth.** Orders carry line items with unit price, optional sample unit cost/category, payment method, payment status, order status, channel, room and refund fields. Payment ledger rows, KPIs, charts and exports are derived from those orders rather than stored twice.
 - **Shared selector layer.** `dashboardData.ts` resolves the selected period (7/30/90 days), previous-period comparisons, revenue/profit series, category/product performance, room occupancy/ADR/RevPAR, guest repeat rates, stock value/restock suggestions and booking patterns. Every dashboard view and export reads the same selectors, so changing the date range recomputes all panels.
 - **Palawan business time.** Reporting groups dates in UTC+8 using `businessTime.ts`; UTC timestamps near midnight are attributed to the correct local business day.
-- **One set of actions for both modes.** `WorkspaceContext.tsx` exposes `markOrderPaid`, `refundOrder`, `recordCharge` (front-desk charge with multiple lines), `saveRoomType`, `saveInventoryItem` and the rest. They go through the API, or stay in the browser on a demo page. Samples stored by earlier builds are replaced with the current one when rooms, stock or the sample order history are missing.
+- **One set of actions for both modes.** `WorkspaceContext.tsx` exposes `markOrderPaid`, `refundOrder`, `recordCharge` (front-desk charge with multiple lines), `saveRoomType`, `saveInventoryItem` and the rest. They go through the API, or stay in the browser on a demo page. When the sample changes in a way that saved copies cannot follow, give its `localStorage` key a new number.
 - **Exports.** Orders, bookings, payments, rooms, stock and analytics panels export CSV. Reports also build a multi-sheet Excel 2003 XML workbook (`Summary`, `Daily sales`, `Transactions`, `Products`, `Guests`, `Bookings`, `Rooms`, `Inventory`, recent scans) with no extra dependency.
 - **Rooms & Rates and Stock & Supplies** are first-class dashboard sections, feeding overview occupancy, stock alerts and restock suggestions.
 - **Sample provenance.** In the demo, unit counts, nightly rates/costs, stock items, item costs, orders, payments, bookings, scans, loyalty and feedback are deterministic sample data anchored to the current date, and labelled as sample throughout the UI. Resort identity, menu, services, contacts, Wi-Fi network name and password and imagery are the official Cayo Coco content. Only that official content is loaded into the real account.
@@ -129,7 +144,7 @@ npm run dev               # Vite app on http://127.0.0.1:8080 (proxies /api)
 npm run load:cayo-coco -- http://127.0.0.1:8787    # once: Cayo Coco with its own login
 ```
 
-Without the Worker only the homepage and `?demo=1` pages work. For master admin, copy `.dev.vars.example` to `.dev.vars` with your email, restart the Worker and create an account with that email at `/dashboard`.
+Without the Worker only the homepage and `?demo=1` pages work. For master admin, copy `.dev.vars.example` to `.dev.vars` with your email, restart the Worker and create an account with that email at `/master-admin`.
 
 To bind Vite to loopback only, run `npm run dev -- --host 127.0.0.1 --port 5173 --strictPort`.
 
@@ -142,7 +157,7 @@ npm run build
 npx wrangler deploy --dry-run
 ```
 
-Current baseline: typecheck passes, 11 test files / 58 tests pass, production build succeeds.
+Current baseline: typecheck passes, 11 test files / 65 tests pass, production build succeeds.
 
 ## Production deployment
 
@@ -160,16 +175,25 @@ Publishing is done by hand; a push or merge does not publish anything.
 ```sh
 npm ci
 npx wrangler login          # once per computer, with the Cloudflare account that has merqato.digital
+npm run go-live             # the three steps below, one after the other
+
 npm run db:migrate:live     # tables and columns the live database does not have yet
-npm run load:cayo-coco      # first time only: Cayo Coco's real content and its login
 npm run deploy              # build and publish
+npm run load:cayo-coco      # Cayo Coco's real content and its login; safe to run again
 ```
 
-Load Cayo Coco before the first deploy with accounts switched on, or its guest page is missing in between. If `db:migrate:live` stops with `duplicate column name`, those columns were added by hand earlier and the database is complete.
+Later versions need only `npm run db:migrate:live` and `npm run deploy`.
 
-`npm run load:cayo-coco` asks for an email and password and creates that account if it is new. It loads the profile (published at once), Wi-Fi, menu, offers, payment methods, displays and room names. Room rates, unit counts, stock and payment account details are for the resort to fill in. Running it again adds only what is missing and never changes the owner's edits.
+If `db:migrate:live` stops with `duplicate column name: category`, the second file was run by hand before. Mark it as done and start again:
 
-For master admin, put the email addresses in `MASTER_ADMIN_EMAILS` in `wrangler.toml` (comma-separated), deploy, and create an account with one of them at `/dashboard`. Never commit API keys, `.dev.vars`, or customer data.
+```sh
+npx wrangler d1 execute merqato-one --remote --command "INSERT INTO d1_migrations (name) VALUES ('0002_operations.sql')"
+npm run go-live
+```
+
+`npm run load:cayo-coco` asks for an email and password and creates that account if it is new. It loads the profile (published at once), Wi-Fi, menu, offers, payment methods, displays, rooms with their photos, activities, directions and review scores. Room rates, unit counts, item costs, stock and payment account details are for the resort to fill in. Running it again adds only what is missing and never changes the owner's edits.
+
+For master admin, put the email addresses in `MASTER_ADMIN_EMAILS` in `wrangler.toml` (comma-separated), deploy, and create an account with one of them at `/master-admin`. Never commit API keys, `.dev.vars`, or customer data.
 
 ## Integration status
 
@@ -181,9 +205,9 @@ For master admin, put the email addresses in `MASTER_ADMIN_EMAILS` in `wrangler.
 | Booking/order/feedback/content persistence | Saved in D1 through the API; on demo pages, in the browser |
 | Worker API routes, auth, D1 schema | Implemented; no automated Worker tests yet |
 | Remote D1 | Schema migrated; no business in it yet |
-| R2 bucket | Configured in `wrangler.toml`; not used yet, so photos and logos are added as web links |
+| R2 bucket | Holds the photos and logos that businesses upload |
 | `go.merqato.digital` | Configured; exists from the next deploy |
-| `MASTER_ADMIN_EMAILS` | `agent@merqato.digital`; create an account with it at `/dashboard` to use master admin |
+| `MASTER_ADMIN_EMAILS` | `agent@merqato.digital`; create an account with it at `/master-admin` |
 | Sign-in | On for every page without `?demo=1` |
 | Cayo Coco Booking.com public review text | Not imported; only the supplied score and category scores are shown |
 | Wi-Fi | Official network `Cayo Coco Starlink` with the guest password supplied by the owner; the guest page offers copy buttons, a one-tap "Copy & connect" and a `WIFI:` join QR. Editable from the owner dashboard |
@@ -198,4 +222,4 @@ For master admin, put the email addresses in `MASTER_ADMIN_EMAILS` in `wrangler.
 - Dashboard overview KPI cards (`MetricCard` in `components/DashboardVisuals.tsx`) each pair the headline figure with a visual that matches the same ledger totals: the Revenue hero card (dark emerald with a gold botanical accent) shows a smoothed daily-revenue area sparkline, Gross profit shows a margin ring, Collected shows the collected-vs-outstanding split bar, and Orders shows daily order columns. Every visual carries an accessible label with its figures; the cards still expose the plain values and breakdowns when a metric has no chart. Overview totals reconcile with the daily revenue series (revenue and profit sums match, and orders equal billable orders plus cancelled), with Rooms-tonight ADR/RevPAR labelled as 30-day period figures so they are not confused with tonight's occupancy.
 - Guest Wi-Fi (`WifiFlow` in `pages/GuestPage.tsx`) is a cream-and-emerald panel: ripple Wi-Fi emblem, Playfair "Guest Wi-Fi" heading, network-name and password fields each with a Copy button, a dark emerald "Copy & connect" button that copies both values, and a "Scan to connect directly" QR that encodes the standard `WIFI:T:WPA;S:…;P:…;;` payload so a phone camera can join the network in one tap. For Cayo Coco the page also notes resort-wide Starlink coverage. It links to reception and the business's map when one is saved, and falls back to "Ask reception" (no QR) if a business has not published a password.
 - The six feature cards on the marketing homepage (`components/PlatformFeatures.tsx`) use supplied pictures from `public/images/merqato/features/`. A card opens its picture in a popup with zoom and Prev/Next. Marketing motion (scroll reveal, ambient image drift, hover sheen/spotlight, template reveals, and 3D flip cards for the three “How it works” steps with animated UI previews on the back) is CSS-driven and disabled under `prefers-reduced-motion`; on desktop the steps flip on hover, on touch devices on tap, and via keyboard Enter/Space.
-- The reviews experience (`components/Reviews.tsx`) uses only verified public data: Google Business Profile rating 4.3/5 from 70 reviews and the 7.8/10 Booking.com score from 42 stays with its category scores. It does not show invented quotes, the reviewer list, or 5-star claims on Cayo Coco. **Google is the primary review channel for every business and the final button opens Google, never Booking.com:** Cayo Coco ships with its verified Google review form link (`https://search.google.com/local/writereview?placeid=ChIJ-Zrrz34XtzMRJPi68T3jlIk`) derived from the Maps place ID. Any owner can paste a Google review link (`https://g.page/r/…/review`, a `writereview?placeid=…` link, or a Google Maps link containing a `place_id:ChIJ…`) in Dashboard → Settings → Google reviews; place links are converted to a one-tap review form link automatically. That guide also shows a scannable QR code (SVG, download from Settings) that opens the same link from another device. When no Google link is saved, the guide opens the saved Google Maps listing or a real Google Maps search for the business and says so. No fake on-site review form is shown — reviews are always submitted on Google's own form. No unverified review deep link is invented.
+- The reviews experience (`components/Reviews.tsx`) shows the Google and Booking.com scores a business entered in My Digital Hub, and nothing when it entered none. Cayo Coco starts with its published ones: 4.3/5 from 70 Google reviews and 7.8/10 from 42 Booking.com stays. The page does not show invented quotes, the reviewer list, or 5-star claims on Cayo Coco. **Google is the primary review channel for every business and the final button opens Google, never Booking.com:** Cayo Coco ships with its verified Google review form link (`https://search.google.com/local/writereview?placeid=ChIJ-Zrrz34XtzMRJPi68T3jlIk`) derived from the Maps place ID. Any owner can paste a Google review link (`https://g.page/r/…/review`, a `writereview?placeid=…` link, or a Google Maps link containing a `place_id:ChIJ…`) in Dashboard → Settings → Google reviews; place links are converted to a one-tap review form link automatically. That guide also shows a scannable QR code (SVG, download from Settings) that opens the same link from another device. When no Google link is saved, the guide opens the saved Google Maps listing or a real Google Maps search for the business and says so. No fake on-site review form is shown — reviews are always submitted on Google's own form. No unverified review deep link is invented.

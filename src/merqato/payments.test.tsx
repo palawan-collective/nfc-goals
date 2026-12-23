@@ -126,7 +126,7 @@ describe("MerQato payment destination setup", () => {
     fireEvent.click(screen.getByRole("button", { name: "Save payment settings" }));
     await waitFor(() => expect(screen.getByRole("button", { name: "Save payment settings" })).toBeEnabled());
     await waitFor(() => {
-      const stored = JSON.parse(localStorage.getItem("merqato-one-demo-v2") || "{}");
+      const stored = JSON.parse(localStorage.getItem("merqato-one-demo-v3") || "{}");
       expect(stored.business?.paymentMethods?.find((method: { methodKey?: string }) => method.methodKey === "gcash")?.accountName).toBe("Updated Journey GCash");
     });
 

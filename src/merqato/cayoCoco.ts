@@ -1,11 +1,10 @@
 /**
- * Real Cayo Coco Island Glamping account content.
- *
- * Facts, prices, contacts and image paths are taken from the official resort
- * website (https://cayococoisland.com/) and the supplied Booking.com listing
- * details. Keep this file as the single source of truth for Cayo Coco-specific
- * guest hub copy so it stays easy for the owner to update.
+ * Cayo Coco Island Glamping's real content: the demo shows it, and `npm run load:cayo-coco` puts it into the account.
+ * After that the owner edits it in the dashboard, so changes here no longer reach the real account.
+ * Facts, prices, contacts and photos come from https://cayococoisland.com/ and the supplied Booking.com listing.
  */
+import type { GuestInfo, RoomType } from "./types";
+
 export const CAYO_COCO_SLUG = "cayo-coco-island-glamping";
 
 export function isCayoCoco(slug?: string) {
@@ -37,88 +36,113 @@ export function guestCardImages(slug?: string): GuestCardImages {
   return isCayoCoco(slug) ? CAYO_COCO_GUEST_IMAGES : DEFAULT_GUEST_IMAGES;
 }
 
-export type RoomInfo = {
-  name: string;
-  tag: string;
-  image: string;
-  description: string;
-  meta: string;
-};
-
-export const cayoCocoRooms: RoomInfo[] = [
-  {
-    name: "Ocean Suite",
-    tag: "Most popular",
-    image: "/images/cayo-coco/ocean-suite.jpg",
+/** What guests read about each room, by name. */
+export const cayoCocoRooms: Record<string, Pick<RoomType, "highlight" | "imageUrl" | "description" | "details">> = {
+  "Ocean Suite": {
+    highlight: "Most popular",
+    imageUrl: "/images/cayo-coco/ocean-suite.jpg",
     description:
       "40 sqm semi-open-air suite with a custom king bed and mosquito net, sofa bed for an extra guest, private shower and toilet, and fresh ocean air with a fan instead of air-conditioning.",
-    meta: "2 guests + extra bed",
+    details: "2 guests + extra bed",
   },
-  {
-    name: "Coconut Cottage",
-    tag: "Ensuite or shared",
-    image: "/images/cayo-coco/coconut-cottage.jpg",
+  "Coconut Cottage": {
+    highlight: "Ensuite or shared",
+    imageUrl: "/images/cayo-coco/coconut-cottage.jpg",
     description:
       "Hand-built bamboo and palm-leaf cottage with a king bed and grove view. Choose the ensuite option with a private bathroom, or the cottage with clean shared restrooms a short walk away.",
-    meta: "King bed · grove view",
+    details: "King bed · grove view",
   },
-  {
-    name: "Mango Bungalow",
-    tag: "Ocean view",
-    image: "/images/cayo-coco/mango-bungalow.jpg",
+  "Mango Bungalow": {
+    highlight: "Ocean view",
+    imageUrl: "/images/cayo-coco/mango-bungalow.jpg",
     description:
       "Cosy bungalow with a large double bed, ocean view, fan, included breakfast and a shared bathroom.",
-    meta: "Large double bed",
+    details: "Large double bed",
   },
-  {
-    name: "Pitugo Village",
-    tag: "Solo & groups",
-    image: "/images/cayo-coco/pitugo-village.jpg",
+  "Pitugo Village": {
+    highlight: "Solo & groups",
+    imageUrl: "/images/cayo-coco/pitugo-village.jpg",
     description:
       "Shared accommodation for solo travellers and groups, with breakfast, a fan and shared bathroom included. The resort welcomes up to 44 guests across six room types.",
-    meta: "Shared stay",
+    details: "Shared stay",
   },
-];
-
-export type BookingRating = {
-  score: string;
-  count: number;
-  source: string;
-  categories: Array<{ label: string; score: string }>;
-  recentReviewers: string[];
 };
 
-export type GoogleRating = {
-  source: string;
-  score: string;
-  outOf: number;
-  count: number;
-  placeId: string;
-  /** Direct Google review form link for this listing (verified via the Maps place ID). */
-  reviewUrl: string;
-  /** Canonical Google Maps listing for this place ID. */
-  listingUrl: string;
+/** Cayo Coco's listing on Google Maps, and the address that opens its review form in one tap. */
+const PLACE_ID = "ChIJ-Zrrz34XtzMRJPi68T3jlIk";
+export const cayoCocoGoogle = {
+  reviewUrl: `https://search.google.com/local/writereview?placeid=${PLACE_ID}`,
+  listingUrl: `https://www.google.com/maps/place/?q=place_id:${PLACE_ID}`,
 };
 
-/**
- * Real Google Business Profile data for Cayo Coco - Island Glamping
- * (Google Maps place ID ChIJ-Zrrz34XtzMRJPi68T3jlIk, rating 4.3 from 70 reviews).
- */
-export const cayoCocoGoogle: GoogleRating = {
-  source: "Google",
-  score: "4.3",
-  outOf: 5,
-  count: 70,
-  placeId: "ChIJ-Zrrz34XtzMRJPi68T3jlIk",
-  reviewUrl: "https://search.google.com/local/writereview?placeid=ChIJ-Zrrz34XtzMRJPi68T3jlIk",
-  listingUrl: "https://www.google.com/maps/place/?q=place_id:ChIJ-Zrrz34XtzMRJPi68T3jlIk",
-};
-
-export const cayoCocoBookingRating: BookingRating = {
-  score: "7.8",
-  count: 42,
-  source: "Booking.com",
-  categories: [
+/** Everything else guests read, as it stands in the account. The owner edits it in My Digital Hub. */
+export const cayoCocoGuestInfo: GuestInfo = {
+  stayTitle: "Island rooms & cottages",
+  stayNotes:
+    "Check-in 1:00–2:00 PM · Check-out 9:00–10:00 AM\nAll rooms are hand built with the local fishing community. Fresh ocean air and fans instead of air-conditioning · pets on request · extra bed ₱5,000 per night · no parking on the island.",
+  experiencesTitle: "Dining, reef & island life",
+  experiences: [
+    {
+      title: "The Kingfisher Restaurant",
+      description: "A daily-changing family-style menu blending seasonal Filipino dishes with European flavours, with vegetarian and pescatarian options. Full-board stays include three meals a day.",
+      imageUrl: "/images/cayo-coco/kingfisher-dining.jpg",
+    },
+    {
+      title: "Misty's Bar",
+      description: "Cocktails made with local Filipino ingredients, enjoyed by the sea. The bar is open until 22:00, and one complimentary drink is included with lunch and dinner.",
+      imageUrl: "/images/cayo-coco/misty-bar.jpg",
+    },
+    {
+      title: "Kalachuchi Spa",
+      description: "Massages in the beachfront spa with our island masseuse. One masseuse is on the island, so couple massages are not available; book on arrival, subject to availability.",
+      imageUrl: "/images/cayo-coco/massage.jpg",
+    },
+    {
+      title: "Home reef & activities",
+      description: "Swim from the beach to our home reef for coral and turtles, go kayaking or hiking, visit the fishing village, or enjoy volleyball, billiards, table tennis, bonfires, stargazing and movie nights.",
+      imageUrl: "/images/cayo-coco/kayaking.jpg",
+    },
+    {
+      title: "Island hopping & diving",
+      description: "Full-day island hopping starts at ₱2,500 for up to 12 guests with lunch included. Discover Scuba and certified fun dives are arranged with Mobula Divers (minimum 4 pax).",
+      imageUrl: "/images/cayo-coco/island-hopping.jpg",
+    },
+    {
+      title: "Fishing & village life",
+      description: "Join local fishermen on a catch-and-cook fishing tour, or walk to the village and learn how the resort works with the local fishing community.",
+      imageUrl: "/images/cayo-coco/village.jpg",
+    },
+  ],
+  services: [
+    "Island hopping tour — from ₱2,500 / 12 pax",
+    "Discover Scuba Diving — from ₱5,500 / person",
+    "Certified fun dives — from ₱5,000 / person",
+    "Kalachuchi Spa massage",
+    "Fishing tour with the locals",
+    "Private dinner on the beach",
+    "Laundry service",
+    "The Golden Pearl Boutique",
+    "Boat transfer / arrival question",
+    "Room or guest request",
+  ].map((name) => ({ name })),
+  bookingNote:
+    "Dives run with a minimum of 4 divers. Massages are subject to availability with one masseuse on the island, so couple massages are not available.",
+  arrivalIntro:
+    "Located between El Nido and Coron, we are on Barangonan Island in Linapacan, with our own beachfront and home reef — an 80-minute boat ride from San Fernando Port or about 2.5 hours from El Nido town.",
+  arrival: [
+    { title: "Pickup", description: "10:30 at TownSquare in El Nido — wait at the cafe on the beach next to the Cayo Coco sign." },
+    { title: "Journey", description: "About 2 hours from El Nido TownSquare via the San Fernando transport terminal and shuttle boat. The return is usually 30–60 minutes faster." },
+    { title: "Departure", description: "Return departure from the island is in the morning (9:30–10:00) back to El Nido TownSquare. Lio pickups can be arranged on request." },
+    { title: "Good to know", description: "There is no phone signal on the island — message the team on WhatsApp before and during your transfer." },
+  ],
+  included:
+    "Full-board meals, unlimited purified water, coffee and local teas, one complimentary drink with lunch and dinner, Starlink Wi-Fi, return transport from El Nido TownSquare, activities and the Linapacan government tax are included in your stay.",
+  websiteUrl: "https://cayococoisland.com/",
+  googleScore: "4.3",
+  googleCount: "70",
+  bookingScore: "7.8",
+  bookingCount: "42",
+  bookingCategories: [
     { label: "Staff", score: "9.2" },
     { label: "Location", score: "8.9" },
     { label: "Comfort", score: "8.2" },
@@ -127,66 +151,4 @@ export const cayoCocoBookingRating: BookingRating = {
     { label: "Value", score: "7.1" },
     { label: "Wi-Fi", score: "10.0" },
   ],
-  recentReviewers: ["Noe", "Lorenzo", "Akshaay", "Joshua", "Derinmai", "Gonçalo", "Chris", "Philippe", "Attila", "Ronny"],
 };
-
-export const cayoCocoBookingServices = [
-  "Island hopping tour — from ₱2,500 / 12 pax",
-  "Discover Scuba Diving — from ₱5,500 / person",
-  "Certified fun dives — from ₱5,000 / person",
-  "Kalachuchi Spa massage",
-  "Fishing tour with the locals",
-  "Private dinner on the beach",
-  "Laundry service",
-  "The Golden Pearl Boutique",
-  "Boat transfer / arrival question",
-  "Room or guest request",
-];
-
-export function bookingServicesFor({ slug, features }: { slug: string; features: string[] }) {
-  if (isCayoCoco(slug)) return cayoCocoBookingServices;
-  if (features.includes("spa")) return ["Spa treatment", "Dinner reservation", "Island tour"];
-  if (features.includes("tours")) return ["Island tour", "Snorkelling", "Dinner reservation"];
-  return ["Reservation", "Appointment", "Guest service"];
-}
-
-export const cayoCocoTransport = {
-  pickup: "10:30 at TownSquare in El Nido — wait at the cafe on the beach next to the Cayo Coco sign.",
-  journey: "About 2 hours from El Nido TownSquare via the San Fernando transport terminal and shuttle boat. The return is usually 30–60 minutes faster.",
-  departure: "Return departure from the island is in the morning (9:30–10:00) back to El Nido TownSquare. Lio pickups can be arranged on request.",
-  note: "There is no phone signal on the island — message the team on WhatsApp before and during your transfer.",
-  included: "Full-board meals, unlimited purified water, coffee and local teas, one complimentary drink with lunch and dinner, Starlink Wi-Fi, return transport from El Nido TownSquare, activities and the Linapacan government tax are included in your stay.",
-};
-
-export const cayoCocoExperiences = [
-  {
-    title: "The Kingfisher Restaurant",
-    description: "A daily-changing family-style menu blending seasonal Filipino dishes with European flavours, with vegetarian and pescatarian options. Full-board stays include three meals a day.",
-    image: "/images/cayo-coco/kingfisher-dining.jpg",
-  },
-  {
-    title: "Misty's Bar",
-    description: "Cocktails made with local Filipino ingredients, enjoyed by the sea. The bar is open until 22:00, and one complimentary drink is included with lunch and dinner.",
-    image: "/images/cayo-coco/misty-bar.jpg",
-  },
-  {
-    title: "Kalachuchi Spa",
-    description: "Massages in the beachfront spa with our island masseuse. One masseuse is on the island, so couple massages are not available; book on arrival, subject to availability.",
-    image: "/images/cayo-coco/massage.jpg",
-  },
-  {
-    title: "Home reef & activities",
-    description: "Swim from the beach to our home reef for coral and turtles, go kayaking or hiking, visit the fishing village, or enjoy volleyball, billiards, table tennis, bonfires, stargazing and movie nights.",
-    image: "/images/cayo-coco/kayaking.jpg",
-  },
-  {
-    title: "Island hopping & diving",
-    description: "Full-day island hopping starts at ₱2,500 for up to 12 guests with lunch included. Discover Scuba and certified fun dives are arranged with Mobula Divers (minimum 4 pax).",
-    image: "/images/cayo-coco/island-hopping.jpg",
-  },
-  {
-    title: "Fishing & village life",
-    description: "Join local fishermen on a catch-and-cook fishing tour, or walk to the village and learn how the resort works with the local fishing community.",
-    image: "/images/cayo-coco/village.jpg",
-  },
-];

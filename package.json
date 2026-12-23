@@ -17,7 +17,8 @@
     "db:migrate": "wrangler d1 migrations apply merqato-one --local",
     "db:migrate:live": "wrangler d1 migrations apply merqato-one --remote",
     "load:cayo-coco": "node scripts/load-cayo-coco.mjs",
-    "deploy": "npm run build && wrangler deploy"
+    "deploy": "npm run build && wrangler deploy",
+    "go-live": "npm run db:migrate:live && npm run deploy && npm run load:cayo-coco"
   },
   "dependencies": {
     "@radix-ui/react-accordion": "^1.2.11",

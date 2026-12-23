@@ -406,7 +406,7 @@ describe("browser-local workspace management actions", () => {
     expect(failure).toContain("Stock quantity cannot be negative.");
 
     await waitFor(() => {
-      const stored = localStorage.getItem("merqato-one-demo-v2") ?? "";
+      const stored = localStorage.getItem("merqato-one-demo-v3") ?? "";
       expect(stored).toContain("qa-room");
       expect(stored).toContain("qa-stock");
       expect(stored).toContain("QA-REF-001");

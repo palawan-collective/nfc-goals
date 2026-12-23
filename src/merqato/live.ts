@@ -40,6 +40,16 @@ export async function getOwnerWorkspace(requestedBusinessId?: string, invitation
   return request<OwnerWorkspace>(`/owner${query ? `?${query}` : ""}`);
 }
 
+/** When the newest order, booking and feedback came in. Null for none. */
+export async function getActivity(businessId: string) {
+  return request<Record<"orders" | "bookings" | "feedback", string | null>>(`/activity?business=${encodeURIComponent(businessId)}`);
+}
+
+export async function uploadPhoto(businessId: string, photo: Blob) {
+  const result = await request<{ url: string }>(`/files?business=${encodeURIComponent(businessId)}`, { method: "POST", body: photo, headers: { "content-type": photo.type } });
+  return result.url;
+}
+
 export async function getMasterWorkspace() {
   return request<{ authenticated: boolean; master: boolean; user?: LiveUser; businesses: Business[]; templates: BusinessTemplate[] }>("/master");
 }
@@ -122,6 +132,10 @@ export async function saveTag(tag: QrTag) {
 export async function inviteStaff(member: StaffMember): Promise<StaffInvitation> {
   const result = await send<{ member: StaffMember; token: string }>("/invitations", "POST", { member });
   return { member: result.member, invitationUrl: `${window.location.origin}/dashboard?invite=${encodeURIComponent(result.token)}` };
+}
+
+export async function saveLoyaltyMember(member: LoyaltyMember) {
+  await send(`/loyalty/${encodeURIComponent(member.id)}`, "PUT", { member });
 }
 
 export async function updateLoyaltyStamps(id: string, stamps: number) {

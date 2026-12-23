@@ -129,7 +129,7 @@
   .mq-dashboard-topbar__business .mq-business-mark, .mq-account-button__name { display: none; }
   .mq-demo-bar { padding: 8px 14px; font-size: 12px; }
   .mq-dashboard-topbar__business strong { font-size: 12px; }
-  .mq-dashboard-topbar__business small, .mq-date-label { display: none; }
+  .mq-dashboard-topbar__business small { display: none; }
   .mq-dashboard-topbar__actions { gap: 8px; }
   .mq-dashboard-content, .mq-master-content { padding: 18px 14px; }
   .mq-dashboard-content__heading { align-items: flex-start; margin-bottom: 19px; }
@@ -161,16 +161,12 @@
   .mq-tag-card { grid-template-columns: 125px 1fr; }
   .mq-loyalty-card { flex-wrap: wrap; }
   .mq-loyalty-card > div:nth-child(2) { min-width: calc(100% - 55px); }
-  .mq-settings-profile { grid-template-columns: 1fr; }
-  .mq-settings-profile > img { width: 100%; height: 160px; }
   .mq-settings-save { align-items: flex-start; flex-direction: column; }
   .mq-settings-save > button { width: 100%; }
   .mq-form-grid, .mq-form-row { grid-template-columns: 1fr; }
   .mq-modal-backdrop { padding: 12px; }
   .mq-modal { max-height: calc(100vh - 24px); }
   .mq-modal > .mq-editor-form, .mq-modal > .mq-order-detail { padding: 17px; }
-  .mq-editor-image { grid-template-columns: 85px 1fr; }
-  .mq-editor-image > img { width: 85px; height: 75px; }
   .mq-master-template-grid { grid-template-columns: 1fr; }
   .mq-master-business-table .mq-data-table__head, .mq-master-business-table .mq-data-table__row { min-width: 900px; }
   .mq-master-topbar { padding-inline: 14px; }

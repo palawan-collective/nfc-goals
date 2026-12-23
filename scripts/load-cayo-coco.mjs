@@ -6,7 +6,7 @@
 // It asks for the email and password of the account that will run Cayo Coco, and creates that account if it is new.
 // EMAIL, PASSWORD and OWNER_NAME in the environment answer the questions beforehand.
 //
-// Loaded: profile, Wi-Fi, menu, offers, payment methods, QR/NFC displays and room names.
+// Loaded: profile, Wi-Fi, menu, offers, payment methods, QR/NFC displays, rooms with their photos, activities, directions and review scores.
 // Left out: everything the sample made up, which is orders, bookings, feedback, loyalty, staff, stock, room rates and what items cost.
 //
 // Running it again adds only what is missing. It never changes what is already there.
@@ -64,6 +64,9 @@ async function readContent() {
 }
 
 async function main() {
+  // An older version has no place for room texts and directions. It would drop them without a word.
+  const activity = await fetch(`${site}/api/activity`).catch(() => null);
+  if (activity?.status === 404) throw new Error(`${site} still runs an older version. Publish this one first: npm run deploy`);
   const content = await readContent();
   console.log(`Loading ${content.business.name} into ${site}`);
   const { id: _sampleId, ...profile } = content.business;
@@ -85,7 +88,7 @@ async function main() {
   await addMissing("menu items", "menu", "item", content.menu.map(({ cost: _sampleCost, ...item }) => item), data.menu);
   await addMissing("offers", "promotions", "promotion", content.promotions, data.promotions);
   await addMissing("displays", "tags", "tag", content.tags, data.tags);
-  await addMissing("room types", "rooms", "room", content.rooms.map(({ name }) => ({ name, units: 1, nightlyRate: 0, nightlyCost: 0 })), data.rooms);
+  await addMissing("room types", "rooms", "room", content.rooms.map(({ name, highlight, imageUrl, description, details }) => ({ name, highlight, imageUrl, description, details, units: 1, nightlyRate: 0, nightlyCost: 0 })), data.rooms);
 
   console.log(open && !added.length ? "Already complete. Nothing changed." : `Added: ${[!open && "the business", ...added].filter(Boolean).join(", ")}.`);
   console.log(`Guest page: ${site}/g/${business.slug}`);

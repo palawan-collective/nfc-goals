@@ -1,7 +1,7 @@
 import {
   ApiError, type Env, type Row, type User, all, bool, businessPayload, canManage,
   clearSessionCookie, createSession, emptyData, first, getBusiness, getUser, hex,
-  isMaster, json, loadPublicWorkspace, loadWorkspace, mapBooking, mapBusiness,
+  isMaster, isTeamMember, json, loadPublicWorkspace, loadWorkspace, mapBooking, mapBusiness,
   mapFeedback, mapInventory, mapLoyalty, mapMenu, mapOrder, mapPaymentMethod, mapPromotion,
   mapRoomType, mapScan, mapStaff, mapTag, mapTemplate, now, paymentPayload, parse, readJson,
   requireUser, run, sessionCookie, sha256, text, uid,
@@ -13,13 +13,15 @@ const businessFields = [
   "hero_image_url", "accent_color", "heading_font", "body_font", "published",
   "features", "phone", "email", "address", "google_maps_url", "google_review_url",
   "wifi_name", "wifi_password", "facebook_url", "instagram_url", "tripadvisor_url",
-  "template_id",
+  "guest_info", "template_id",
 ] as const;
 const paymentFields = [
   "method_key", "name", "kind", "enabled", "instructions", "payment_url",
   "qr_code_url", "account_name", "account_number", "bank_name", "display_order",
   "configured", "is_placeholder",
 ] as const;
+/** The kinds of photo the dashboard sends, with the ending each gets in storage. */
+const photoTypes: Record<string, string> = { "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp" };
 const businessParams = (payload: Row) => businessFields.map((field) => payload[field]);
 const paymentParams = (payload: Row) => paymentFields.map((field) => payload[field]);
 const placeholders = (count: number) => Array.from({ length: count }, () => "?").join(", ");
@@ -217,6 +219,35 @@ async function route(request: Request, env: Env): Promise<Response> {
     return json({ data });
   }
   if (path === "/api/owner" && method === "GET") return ownerWorkspace(env.DB, env, request, url);
+  if (path === "/api/activity" && method === "GET") {
+    // An open dashboard asks this every few seconds, so it reads one row per table and no more.
+    const user = await requireUser(env.DB, request);
+    const businessId = url.searchParams.get("business") || "";
+    if (!await isTeamMember(env.DB, env, user, businessId)) throw new ApiError("You do not have access to this workspace.", 403);
+    const newest = (table: string) => first(env.DB, `SELECT created_at FROM ${table} WHERE business_id = ? ORDER BY created_at DESC LIMIT 1`, businessId);
+    const [orders, bookings, feedback] = await Promise.all([newest("orders"), newest("bookings"), newest("feedback")]);
+    return json({ orders: orders?.created_at ?? null, bookings: bookings?.created_at ?? null, feedback: feedback?.created_at ?? null });
+  }
+  if (path === "/api/files" && method === "POST") {
+    const user = await requireUser(env.DB, request);
+    const businessId = url.searchParams.get("business") || "";
+    if (!await isTeamMember(env.DB, env, user, businessId)) throw new ApiError("You do not have access to this workspace.", 403);
+    const type = request.headers.get("content-type") || "";
+    if (!photoTypes[type]) throw new ApiError("Choose a JPEG, PNG or WebP photo.");
+    if (!env.FILES) throw new ApiError("Photo storage is not set up on this site.", 501);
+    const photo = await request.arrayBuffer();
+    if (!photo.byteLength || photo.byteLength > 5 * 1024 * 1024) throw new ApiError("Choose a photo of up to 5 MB.");
+    const key = `${businessId}/${uid()}.${photoTypes[type]}`;
+    await env.FILES.put(key, photo, { httpMetadata: { contentType: type } });
+    return json({ url: `/api/files/${key}` }, 201);
+  }
+  const photoMatch = path.match(/^\/api\/files\/([\w-]+\/[\w-]+\.\w+)$/);
+  if (photoMatch && method === "GET") {
+    const photo = await env.FILES?.get(photoMatch[1]);
+    if (!photo) throw new ApiError("Photo not found.", 404);
+    // A changed photo gets a new address, so browsers may keep this one.
+    return new Response(photo.body, { headers: { "content-type": photo.httpMetadata?.contentType || "image/jpeg", "cache-control": "public, max-age=31536000, immutable" } });
+  }
   if (path === "/api/master" && method === "GET") return masterWorkspace(env.DB, env, request);
   if (path === "/api/businesses" && method === "POST") return createBusiness(env.DB, request);
 
@@ -529,6 +560,28 @@ async function route(request: Request, env: Env): Promise<Response> {
   }
 
   const loyaltyMatch = path.match(/^\/api\/loyalty\/([^/]+)$/);
+  if (loyaltyMatch && method === "PUT") {
+    const user = await requireUser(env.DB, request);
+    const body = await readJson(request);
+    const member = body.member || body;
+    const businessId = text(member.businessId);
+    await ownedBusiness(env.DB, env, user, businessId, "loyalty:manage");
+    const id = decodeURIComponent(loyaltyMatch[1]);
+    const existing = await first(env.DB, "SELECT business_id FROM loyalty_members WHERE id = ?", id);
+    if (existing && existing.business_id !== businessId) throw new ApiError("This loyalty member belongs to another workspace.", 403);
+    const name = text(member.name).trim();
+    const phone = text(member.phone).trim();
+    const rewardCode = text(member.rewardCode).trim();
+    if (!name || !phone || !rewardCode) throw new ApiError("Add the guest's name and phone number.");
+    if (await first(env.DB, "SELECT id FROM loyalty_members WHERE business_id = ? AND phone = ? AND id != ?", businessId, phone, id)) throw new ApiError("This phone number already has a loyalty card.", 409);
+    await run(
+      env.DB,
+      `INSERT INTO loyalty_members (id, business_id, name, phone, stamps, reward_code, active, created_at) VALUES (?, ?, ?, ?, 0, ?, ?, ?)
+       ON CONFLICT(id) DO UPDATE SET name=excluded.name, phone=excluded.phone, active=excluded.active`,
+      id, businessId, name, phone, rewardCode, bool(member.active) ? 1 : 0, now(),
+    );
+    return json({ member: mapLoyalty(await first(env.DB, "SELECT * FROM loyalty_members WHERE id = ?", id)) });
+  }
   if (loyaltyMatch && method === "PATCH") {
     const user = await requireUser(env.DB, request);
     const item = await first(env.DB, "SELECT * FROM loyalty_members WHERE id = ?", decodeURIComponent(loyaltyMatch[1]));
@@ -591,9 +644,11 @@ async function route(request: Request, env: Env): Promise<Response> {
     const timestamp = now();
     await run(
       env.DB,
-      `INSERT INTO room_types (id, business_id, name, units, nightly_rate, nightly_cost, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-       ON CONFLICT(id) DO UPDATE SET name=excluded.name, units=excluded.units, nightly_rate=excluded.nightly_rate, nightly_cost=excluded.nightly_cost, updated_at=excluded.updated_at`,
-      id, businessId, name, Math.round(units), nightlyRate, nightlyCost, timestamp, timestamp,
+      `INSERT INTO room_types (id, business_id, name, units, nightly_rate, nightly_cost, description, image_url, highlight, details, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+       ON CONFLICT(id) DO UPDATE SET name=excluded.name, units=excluded.units, nightly_rate=excluded.nightly_rate, nightly_cost=excluded.nightly_cost,
+         description=excluded.description, image_url=excluded.image_url, highlight=excluded.highlight, details=excluded.details, updated_at=excluded.updated_at`,
+      id, businessId, name, Math.round(units), nightlyRate, nightlyCost,
+      text(room.description).trim(), text(room.imageUrl), text(room.highlight).trim(), text(room.details).trim(), timestamp, timestamp,
     );
     return json({ room: mapRoomType(await first(env.DB, "SELECT * FROM room_types WHERE id = ?", id)) });
   }
