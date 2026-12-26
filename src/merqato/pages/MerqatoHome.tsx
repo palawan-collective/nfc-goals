@@ -7,6 +7,7 @@ import {
 } from "lucide-react";
 import DeviceShowcase from "../components/Showcase";
 import PlatformFeatures from "../components/PlatformFeatures";
+import Pricing from "../components/Pricing";
 import { MerqatoLogo, PalmMark } from "../components/Brand";
 import { withDemo } from "../utils";
 
@@ -207,15 +208,15 @@ export default function MerqatoHome() {
         <header className="mq-marketing-nav">
           <Link to="/" className="mq-marketing-nav__brand"><MerqatoLogo light /></Link>
           <nav aria-label="MerQato navigation">
-            <a href="#platform">Platform</a><a href="#solutions">Solutions</a><a href="#how-it-works">How it works</a><a href="#stories">Stories</a>
+            <a href="#platform">Platform</a><a href="#solutions">Solutions</a><a href="#how-it-works">How it works</a><a href="#pricing">Pricing</a>
           </nav>
-          <div className="mq-marketing-nav__actions"><Link to="/dashboard">Open dashboard</Link><Link className="mq-button mq-button--light" to="/onboarding">Get started <ArrowUpRight /></Link></div>
+          <div className="mq-marketing-nav__actions"><Link to="/dashboard">Open dashboard</Link><Link className="mq-button mq-button--light" to="/basics">Free QR codes <ArrowUpRight /></Link></div>
           <button className="mq-mobile-menu" type="button" aria-label="Open navigation" onClick={() => document.getElementById("mq-mobile-links")?.toggleAttribute("hidden")}><Menu /></button>
         </header>
-        <div id="mq-mobile-links" className="mq-mobile-links" hidden><a href="#platform">Platform</a><a href="#solutions">Solutions</a><Link to="/dashboard">Open dashboard</Link><Link to="/onboarding">Get started</Link></div>
+        <div id="mq-mobile-links" className="mq-mobile-links" hidden><a href="#platform">Platform</a><a href="#solutions">Solutions</a><a href="#pricing">Pricing</a><Link to="/dashboard">Open dashboard</Link><Link to="/basics">Free QR codes</Link></div>
         <div className="mq-hero__inner">
           <div className="mq-hero__brand"><MerqatoLogo light /></div>
-          <div className="mq-hero__copy"><h1>Your Business. In Your Control.</h1><p>Manage your digital presence, track activity and grow your business.</p><div className="mq-hero__ctas"><a href="#platform">Explore the platform <ArrowRight /></a><Link to={withDemo("/g/cayo-coco-island-glamping?demo=1", true)}>View guest demo <ArrowUpRight /></Link></div></div>
+          <div className="mq-hero__copy"><h1>Your Business. In Your Control.</h1><p>Manage your digital presence, track activity and grow your business.</p><div className="mq-hero__ctas"><Link to="/basics">Start free with QR codes <ArrowRight /></Link><a href="#pricing">See pricing <ArrowUpRight /></a></div></div>
           <div className="mq-hero__features">
             <div><QrCode /><span>QR & NFC<br /><b>Management</b></span></div>
             <div><BarChart3 /><span>Real-Time<br /><b>Analytics</b></span></div>
@@ -255,15 +256,17 @@ export default function MerqatoHome() {
         </div>
       </section>
 
+      <Pricing />
+
       <section className="mq-story" id="stories">
         <div className="mq-story__image" style={{ backgroundImage: `url(/images/merqato/resort-hero.jpg)` }}><span><PalmMark /> BUILT FOR PALAWAN</span></div>
         <div className="mq-story__copy"><p className="mq-eyebrow">LOCAL ROOTS. GLOBAL POSSIBILITY.</p><h2>Your business deserves<br /><em>a better first impression.</em></h2><p>Whether you are welcoming guests to a resort or serving your next regular customer, MerQato One makes every interaction feel effortless.</p><ul><li><Check /> No app installation or customer account needed to browse</li><li><Check /> Strict separation for every business and staff member</li><li><Check /> Hosting choices stay flexible as you grow</li></ul><Link to={withDemo("/dashboard?demo=1", true)}>Explore the owner dashboard <ArrowRight /></Link></div>
       </section>
 
-      <section className="mq-cta"><img className="mq-cta__mark" src="/images/brand/palawan-collective-mark-dark.png" alt="" /><p className="mq-eyebrow">READY WHEN YOU ARE</p><h2>Bring your business<br /><em>together.</em></h2><p>One simple destination for your customers. One clear view for your team.</p><div><Link className="mq-button mq-button--coral" to="/onboarding">Get started with MerQato One <ArrowRight /></Link><Link className="mq-button mq-button--ghost" to={withDemo("/g/cayo-coco-island-glamping?demo=1", true)}>View the guest experience</Link></div></section>
+      <section className="mq-cta"><img className="mq-cta__mark" src="/images/brand/palawan-collective-mark-dark.png" alt="" /><p className="mq-eyebrow">READY WHEN YOU ARE</p><h2>Bring your business<br /><em>together.</em></h2><p>One simple destination for your customers. One clear view for your team.</p><div><Link className="mq-button mq-button--coral" to="/basics">Create your free QR codes <ArrowRight /></Link><Link className="mq-button mq-button--ghost" to="/onboarding">Full operating system setup</Link><Link className="mq-button mq-button--ghost" to={withDemo("/g/cayo-coco-island-glamping?demo=1", true)}>View guest demo</Link></div></section>
 
       <footer className="mq-footer">
-        <div className="mq-footer__top"><div><MerqatoLogo light /><p>MerQato One. Your business, in your control.</p><span>A Palawan Collective platform · Made with care in Palawan, Philippines.</span></div><div><b>Platform</b><a href="#platform">Features</a><a href="#solutions">Business templates</a><Link to="/onboarding">Onboarding</Link><Link to="/dashboard">Owner dashboard</Link><Link to="/cayo-coco">Cayo Coco workspace</Link></div><div><b>Explore</b><Link to={withDemo("/g/cayo-coco-island-glamping?demo=1", true)}>Guest experience</Link><Link to={withDemo("/dashboard?demo=1", true)}>Dashboard demo</Link><a href="#solutions">Business templates</a><Link to="/master-admin">Master administration</Link></div><div><b>Connect</b><a href="https://www.facebook.com/" target="_blank" rel="noreferrer"><Facebook /> Facebook</a><a href="https://www.instagram.com/" target="_blank" rel="noreferrer"><Instagram /> Instagram</a><a href="mailto:hello@merqato.digital"><MessageCircleMore /> Contact us</a></div></div>
+        <div className="mq-footer__top"><div><MerqatoLogo light /><p>MerQato One. Your business, in your control.</p><span>A Palawan Collective platform · Made with care in Palawan, Philippines.</span></div><div><b>Platform</b><a href="#platform">Features</a><a href="#solutions">Business templates</a><a href="#pricing">Pricing</a><Link to="/basics">Free QR codes</Link><Link to="/onboarding">Full setup</Link><Link to="/dashboard">Owner dashboard</Link></div><div><b>Explore</b><Link to={withDemo("/g/cayo-coco-island-glamping?demo=1", true)}>Guest experience</Link><Link to={withDemo("/dashboard?demo=1", true)}>Dashboard demo</Link><a href="#solutions">Business templates</a><Link to="/master-admin">Master administration</Link></div><div><b>Connect</b><a href="https://www.facebook.com/" target="_blank" rel="noreferrer"><Facebook /> Facebook</a><a href="https://www.instagram.com/" target="_blank" rel="noreferrer"><Instagram /> Instagram</a><a href="mailto:hello@merqato.digital"><MessageCircleMore /> Contact us</a></div></div>
         <div className="mq-footer__bottom"><span>© 2026 Palawan Collective · MerQato One. All rights reserved.</span><div><Link to="/dashboard">Owner dashboard</Link><Link to="/master-admin">Master admin</Link><a href="#platform">Privacy & security</a></div></div>
       </footer>
     </div>

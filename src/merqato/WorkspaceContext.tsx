@@ -590,7 +590,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       id: uuid(), slug, name: input.name, category: input.category, location: input.location || "",
       tagline: input.tagline || "Everything your business needs, in one place.", description: input.description || "",
       heroImageUrl: input.heroImageUrl || "/images/merqato/resort-hero.jpg", accentColor: input.accentColor || "#d6a83e",
-      headingFont: input.headingFont || "Playfair Display", bodyFont: input.bodyFont || "DM Sans", published: false,
+      headingFont: input.headingFont || "Playfair Display", bodyFont: input.bodyFont || "DM Sans", published: input.published ?? false,
       features: input.features || ["menu", "contact"], phone: input.phone || "", email: input.email || "", address: input.address || "",
       googleMapsUrl: input.googleMapsUrl || "", googleReviewUrl: input.googleReviewUrl || "", wifiName: input.wifiName || "",
       wifiPassword: input.wifiPassword || "", facebookUrl: input.facebookUrl || "", instagramUrl: input.instagramUrl || "",

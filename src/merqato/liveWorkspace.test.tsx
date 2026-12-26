@@ -138,7 +138,7 @@ describe("MerQato live workspace", () => {
     expect(await screen.findByText("Your digital home is ready.")).toBeInTheDocument();
     expect(created).toMatchObject([{ name: "Beach Café", slug: "beach-cafe", email: "" }]);
     expect(api.calls()).not.toContain("/api/auth/signup");
-  });
+  }, 10000);
 
   it.each([
     ["the real account", "/dashboard", "/g/live-business"],

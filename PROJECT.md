@@ -51,7 +51,12 @@ Give Palawan resorts, restaurants, cafes, tours and service businesses one perma
 - Compliance: no secrets in Git or browser-visible source; D1/R2 credentials only server-side; no auto-charging payment processing (staff confirm payments); customer data belongs to each business tenant.
 - Tenant isolation: owner endpoints check membership server-side per business.
 
-## Current state (2026-12-26, room-based guest passes added)
+## Current state (2026-12-26, free basics + pricing added)
+
+- **Free basics (`/basics`)**: self-serve owner account + QR generator for Wi-Fi join, menu/hub link, and Google review; print-ready SVG downloads. Uses the real `/api/auth/signup`, `/api/businesses` and `/api/slug-available` endpoints; each owner sees only their own business.
+- **Transparent pricing on home page (`#pricing`)**: Free basics ₱0; Full operating system for 1–8 units ₱5,000 one-time setup + ₱1,500/month maintenance & storage; Enterprise for 1–50 units by one-on-one meeting (custom quote). PHP default, USD/EUR indicative toggle clearly labelled as approximate conversions; billing remains manual — no gateway connected yet.
+
+## Room-based guest passes (added 2026-12-26)
 
 - **Room-based guest passes** (`0006_guest_passes.sql`, `worker/src/passes.ts`, `/dashboard/passes`): owner issues one pass per room/guest with a printable QR and `?pass=CODE` link. Guest portal shows their name, room, itemised tab and settled state. Orders and bookings made with a pass attach to `guest_pass_id`. Settlement is once per pass with a unique payment reference (409 on duplicate reference or repeat settlement); an unsettled tab cannot be checked out. Payment verification is still manual by reception — no payment gateway or webhooks.
 - **Interactive room cards:** "Island rooms & cottages" cards open a room detail view with a "Request this room" button that prefills the booking form.

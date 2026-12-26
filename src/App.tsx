@@ -11,6 +11,7 @@ const MerqatoHome = lazy(() => import("./merqato/pages/MerqatoHome"));
 const GuestPage = lazy(() => import("./merqato/pages/GuestPage"));
 const DashboardPage = lazy(() => import("./merqato/pages/DashboardPage"));
 const OnboardingPage = lazy(() => import("./merqato/pages/OnboardingPage"));
+const BasicsPage = lazy(() => import("./merqato/pages/BasicsPage"));
 const CayoCocoAccessPage = lazy(() => import("./merqato/pages/CayoCocoAccessPage"));
 const MasterAdminPage = lazy(() => import("./merqato/pages/MasterAdminPage"));
 const NotFound = lazy(() => import("./merqato/pages/NotFound"));
@@ -32,7 +33,7 @@ function SearchMeta() {
       ? "Guest experience"
       : pathname.startsWith("/dashboard")
         ? "Owner dashboard"
-        : pathname === "/onboarding"
+        : pathname === "/onboarding" || pathname === "/basics"
           ? "Get started"
           : pathname === "/cayo-coco" || pathname === "/cayococo"
             ? "Cayo Coco workspace"
@@ -81,6 +82,7 @@ function AppContent() {
                   <Route path="/" element={<MerqatoHome />} />
                   <Route path="/merqato" element={<MerqatoHome />} />
                   <Route path="/onboarding" element={<OnboardingPage />} />
+                  <Route path="/basics" element={<BasicsPage />} />
                   <Route path="/cayo-coco" element={<CayoCocoAccessPage />} />
                   <Route path="/cayococo" element={<Navigate to="/cayo-coco" replace />} />
                   <Route path="/dashboard/*" element={<DashboardPage />} />
