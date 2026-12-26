@@ -88,6 +88,7 @@ function HiddenFromGuests({ section }: { section: string }) {
   return <div className="mq-hidden-note"><EyeOff /><p>Guests do not see this. It is switched off on your guest page.</p><button className="mq-secondary-button" onClick={() => void show()}>Show it to guests</button></div>;
 }
 
+/** DashboardShell - renders the main dashboard with sidebar and content. Cache-bust: 2026.12.26.05 */
 function DashboardShell() {
   const { data, ownerBusinesses, mode, user, signOut, selectBusiness } = useWorkspace();
   const location = useLocation();

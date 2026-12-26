@@ -154,7 +154,7 @@ export default function AgentManager() {
   if (status === "failed") {
     return (
       <div className="mq-manager mq-agent">
-        <SectionTitle description="Connect your own AI provider and let the built-in agent help run your business." />
+        <SectionTitle description="Connect your own AI provider and let the built-in agent help run your business. v2026.12.26.05" />
         <div className="mq-agent-error" role="alert">
           <CircleAlert />
           <div>
