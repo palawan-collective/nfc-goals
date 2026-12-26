@@ -148,31 +148,16 @@ export default function AgentManager() {
   const auditPercent = audit.length ? Math.round((doneCount / audit.length) * 100) : 0;
   const activeRun = agent.runs.find((item) => item.id === selectedRunId) || agent.runs[0];
   const status = connection.status;
-  const statusTone = status === "connected" ? "ok" : status === "untested" ? "warn" : "idle";
+  const statusTone = status === "connected" ? "ok" : status === "failed" ? "bad" : status === "untested" ? "warn" : "idle";
 
-  // Show a clear message when AI service connection has failed
-  if (status === "failed") {
-    return (
-      <div className="mq-manager mq-agent">
-        <SectionTitle description="Connect your own AI provider and let the built-in agent help run your business. v2026.12.26.05" />
-        <div className="mq-agent-error" role="alert">
-          <CircleAlert />
-          <div>
-            <b>The AI agent could not connect to your provider</b>
-            <p>{connection.lastError || "Check your API key and try again."}</p>
-          </div>
-          <button className="mq-secondary-button" onClick={() => void refresh()}>Retry connection</button>
-        </div>
-      </div>
-    );
-  }
-
-  const statusTitle = status === "connected" ? "Connected and working" : status === "untested" ? "Saved — not tested yet" : "Not connected yet";
+  const statusTitle = status === "connected" ? "Connected and working" : status === "failed" ? "Connection failed" : status === "untested" ? "Saved — not tested yet" : "Not connected yet";
   const statusCopy = status === "connected"
     ? `${connection.providerLabel} answered a real test message. The agent and guest assistant can use this connection.`
-    : status === "untested"
-      ? "Your settings are saved. Click Refresh models to load the live list and send a real test message."
-      : "Choose a provider, enter your key, then click Refresh models.";
+    : status === "failed"
+      ? `${connection.lastError || "The provider did not answer."} Choose a provider below, enter a working key, and refresh models.`
+      : status === "untested"
+        ? "Your settings are saved. Click Refresh models to load the live list and send a real test message."
+        : "Choose a provider, enter your key, then click Refresh models.";
 
   const syncAgent = async () => {
     try {
