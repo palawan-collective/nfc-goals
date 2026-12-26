@@ -103,7 +103,7 @@ merqato-one/
 | `/` | Platform marketing page with device showcase, animated feature previews, flip-card â€œHow it worksâ€ steps and templates |
 | `/onboarding` | Create a business workspace from a template |
 | `/cayo-coco` | Dedicated Cayo Coco owner access: one team access code, no email or password (`/cayococo` redirects here) |
-| `/dashboard/*` | Owner/staff workspace: overview, hub, menu & catalog, stock & supplies, orders, bookings, rooms & rates, payments, Wi-Fi, promotions, feedback/loyalty, QR/NFC tags, reports, AI Agent (`/dashboard/agent`), staff, settings |
+| `/dashboard/*` | Owner/staff workspace: overview, hub, menu & catalog, stock & supplies, orders, bookings, rooms & rates, payments, Wi-Fi, promotions, feedback/loyalty, QR/NFC tags, reports, AI Agent (`/dashboard/agent`), Guest Passes (`/dashboard/passes`), staff, settings |
 | `/g/:slug` | Public guest hub; Cayo Coco account: `/g/cayo-coco` or `/g/cayo-coco-island-glamping` |
 | `/master-admin` | Platform-wide administration |
 
@@ -296,6 +296,8 @@ For another master admin, add the email address to `MASTER_ADMIN_EMAILS` in `wra
 | Worker API routes, auth, D1 schema | Implemented; unit tests in `worker/src/ai.test.ts` cover provider adapters, key encryption, model listing and audits; full HTTP flows tested manually against `wrangler dev` |
 | Owner AI agent (provider connection, live model refresh, real chat test, onboarding audit, 3 on-demand tasks) | Fully deployed and live at `x.merqato.digital`. Owner must provide their own API key from OpenRouter, Gemini, OpenAI, Anthropic, NVIDIA, or Ollama. Connection status visible at `/dashboard/agent` with green light after successful test. On-demand only — no scheduler runs tasks automatically |
 | Guest assistant on the public guest page | Backend code deployed and ready. Visible as floating "Ask us" button on guest page when owner's AI connection is green. Rate limited to 12 questions / 30 min per IP. Requires owner to activate with valid API key and successful test |
+| Room-based guest passes (`0006_guest_passes.sql`, `worker/src/passes.ts`, `components/PassManager.tsx`, `pages/GuestPage.tsx`) | Live. Owner issues one pass per room/guest from `/dashboard/passes` with a printable QR and room link (`?pass=CODE`). The guest portal shows their name, room, itemised tab and settled state. Orders and bookings made with a pass attach to it. Settlement is once per pass with a unique payment reference; a duplicate reference or a second settlement is refused with 409, and an unsettled tab cannot be checked out. Payment itself is still verified manually by reception (no payment gateway or webhooks) |
+| Interactive guest room cards | Live. Rooms in "Island rooms & cottages" open a detail view with photo, description, capacity/notes and a "Request this room" button that prefills the booking form |
 | Remote D1 | Schema migrated; Cayo Coco's real content loaded |
 | R2 bucket | Holds the photos and logos that businesses upload |
 | `go.merqato.digital` | Worker custom domain alias; public DNS resolves it, but local resolvers that cached it as missing do not. Primary guest links use `x.merqato.digital/g/:slug` instead |

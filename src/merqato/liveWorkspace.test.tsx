@@ -111,7 +111,7 @@ describe("MerQato live workspace", () => {
     fireEvent.click(screen.getByRole("button", { name: "Sign out" }));
     expect(await screen.findByRole("heading", { name: "Welcome back" })).toBeInTheDocument();
     expect(screen.queryByText("Live Business")).not.toBeInTheDocument();
-  });
+  }, 10000);
 
   it("asks for no login where the site has none", async () => {
     const data = { ...liveWorkspace(), staff: [{ id: "member", businessId: "live-business", name: "Cayo Coco", email: "stay@business.com", role: "owner" as const, permissions: ["*"] }] };

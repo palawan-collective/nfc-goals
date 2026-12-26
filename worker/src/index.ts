@@ -7,6 +7,7 @@ import {
   requireUser, run, sessionCookie, sha256, text, uid, userWithKey,
 } from "./lib";
 import { handleAiRoutes, publicConnection } from "./aiRoutes";
+import { activePass, guestPortal, handlePassRoutes } from "./passes";
 
 const SESSION_COOKIE = "merqato_session";
 const CAYO_COCO_SLUG = "cayo-coco-island-glamping";
@@ -290,7 +291,8 @@ async function route(request: Request, env: Env): Promise<Response> {
       const aiRow = await first(env.DB, "SELECT * FROM ai_connections WHERE business_id = ?", data.business.id);
       assistantEnabled = publicConnection(aiRow).guestAssistantEnabled;
     }
-    return json({ data, assistant: { enabled: assistantEnabled } });
+    const guest = data?.business ? await guestPortal(env.DB, request, data.business.id) : null;
+    return json({ data, assistant: { enabled: assistantEnabled }, guest });
   }
   if (path === "/api/owner" && method === "GET") return ownerWorkspace(env.DB, env, request, url);
   if (path === "/api/activity" && method === "GET") {
@@ -392,11 +394,13 @@ async function route(request: Request, env: Env): Promise<Response> {
     // The team's copy also has what each item cost. The guest's answer below does not.
     const stored = items.map((item) => ({ ...item, cost: (byId.get(item.menuItemId) as Row).cost ?? undefined }));
     const total = items.reduce((sum, item) => sum + item.price * item.quantity, 0);
+    const pass = await activePass(env.DB, request, businessId);
+    if (pass?.settled_at) throw new ApiError("This room's tab is already settled. Ask reception before adding new charges.", 409);
     const id = uid();
     const timestamp = now();
     const reference = `MQ-${Date.now().toString(36).toUpperCase()}-${crypto.randomUUID().slice(0, 4).toUpperCase()}`;
     const channel = input.channel === "nfc" ? "nfc" : "qr";
-    await run(env.DB, "INSERT INTO orders (id, business_id, reference, customer_name, customer_phone, items, total, payment_method, payment_status, order_status, category, channel, room_number, note, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)", id, businessId, reference, text(input.customerName).trim(), text(input.customerPhone).trim(), JSON.stringify(stored), total, text(input.paymentMethod) || "Cash at counter", "pending", "pending", text(input.category) || null, channel, text(input.roomNumber).trim() || null, text(input.note).trim() || null, timestamp, timestamp);
+    await run(env.DB, "INSERT INTO orders (id, business_id, reference, customer_name, customer_phone, items, total, payment_method, payment_status, order_status, category, channel, room_number, note, guest_pass_id, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)", id, businessId, reference, text(input.customerName).trim() || text(pass?.guest_name), text(input.customerPhone).trim(), JSON.stringify(stored), total, text(input.paymentMethod) || "Cash at counter", "pending", "pending", text(input.category) || null, channel, text(input.roomNumber).trim() || text(pass?.room_label) || null, text(input.note).trim() || null, pass?.id || null, timestamp, timestamp);
     return json({ order: { ...mapOrder((await first(env.DB, "SELECT * FROM orders WHERE id = ?", id))!), items } }, 201);
   }
   if (path === "/api/charges" && method === "POST") {
@@ -466,6 +470,7 @@ async function route(request: Request, env: Env): Promise<Response> {
     await ownedBusiness(env.DB, env, user, order.business_id, "orders:manage");
     if (order.order_status === "cancelled") throw new ApiError("Cancelled orders cannot be marked as paid.");
     if (order.payment_status === "refunded") throw new ApiError("Refunded orders cannot be marked as paid.");
+    if (order.payment_status === "paid") throw new ApiError("This order is already marked as paid.", 409);
     const body = await readJson(request);
     const timestamp = now();
     const reference = text(body.reference).trim() || order.payment_reference || null;
@@ -487,9 +492,13 @@ async function route(request: Request, env: Env): Promise<Response> {
   if (paymentVerificationMatch && method === "POST") {
     const order = await first(env.DB, "SELECT * FROM orders WHERE id = ?", decodeURIComponent(paymentVerificationMatch[1]));
     if (!order) throw new ApiError("Order not found.", 404);
-    if (order.payment_status !== "pending") throw new ApiError("This order has already been submitted for verification.", 409);
+    if (order.payment_status !== "pending") throw new ApiError("This order has already been submitted or paid.", 409);
     const body = await readJson(request);
-    await run(env.DB, "UPDATE orders SET payment_status = 'pending_verification', payment_reference = ?, payment_note = ?, updated_at = ? WHERE id = ?", text(body.reference).trim(), text(body.note).trim(), now(), order.id);
+    const reference = text(body.reference).trim();
+    if (!reference) throw new ApiError("Enter your payment reference.");
+    const alreadyUsed = await first(env.DB, "SELECT id FROM orders WHERE business_id = ? AND payment_reference = ?", order.business_id, reference);
+    if (alreadyUsed) throw new ApiError("That payment reference has already been used. Check for a double payment.", 409);
+    await run(env.DB, "UPDATE orders SET payment_status = 'pending_verification', payment_reference = ?, payment_note = ?, updated_at = ? WHERE id = ?", reference, text(body.note).trim(), now(), order.id);
     return json({ ok: true });
   }
 
@@ -500,8 +509,9 @@ async function route(request: Request, env: Env): Promise<Response> {
     await publishedBusiness(env.DB, businessId);
     const guests = Number(input.guests || 1);
     if (!text(input.service).trim() || !text(input.guestName).trim() || !text(input.phone).trim() || guests < 1 || guests > 44) throw new ApiError("Complete the booking details.");
+    const pass = await activePass(env.DB, request, businessId);
     const id = uid();
-    await run(env.DB, "INSERT INTO bookings (id, business_id, service, guest_name, phone, requested_date, requested_time, guests, notes, status, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)", id, businessId, text(input.service), text(input.guestName), text(input.phone), text(input.requestedDate), text(input.requestedTime), guests, text(input.notes), "pending", now());
+    await run(env.DB, "INSERT INTO bookings (id, business_id, service, guest_name, phone, requested_date, requested_time, guests, notes, status, guest_pass_id, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)", id, businessId, text(input.service), text(input.guestName).trim() || text(pass?.guest_name), text(input.phone), text(input.requestedDate), text(input.requestedTime), guests, text(input.notes), "pending", pass?.id || null, now());
     return json({ booking: mapBooking(await first(env.DB, "SELECT * FROM bookings WHERE id = ?", id)) }, 201);
   }
   const bookingStatusMatch = path.match(/^\/api\/bookings\/([^/]+)\/status$/);
@@ -755,6 +765,9 @@ async function route(request: Request, env: Env): Promise<Response> {
     ]);
     return json({ tags: tagRows.map(mapTag), orders: orderRows.map(mapOrder), support: supportRows.map((row) => ({ id: row.id, subject: row.subject, message: row.message, status: row.status, createdAt: row.created_at })) });
   }
+  // Room-based guest passes and their settlement routes.
+  const passResponse = await handlePassRoutes(env, request, method, path);
+  if (passResponse) return passResponse;
   // AI connections, owner agent runs, and the guest portal assistant.
   const aiResponse = await handleAiRoutes(env, request, url, method, path);
   if (aiResponse) return aiResponse;

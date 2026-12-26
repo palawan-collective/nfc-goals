@@ -1,13 +1,14 @@
-import { useEffect, useRef, useState, type FormEvent } from "react";
-import { Link, useLocation, useParams } from "react-router-dom";
+import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
+import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
 import {
   ArrowLeft, ArrowRight, ArrowUpRight, Banknote, BedDouble, CalendarDays, Check, CheckCircle2,
   ChevronRight, Compass, CreditCard, Flower2,
-  Facebook, Globe2, Instagram, Landmark, Lock, Mail, MapPin, MessageCircle, Minus, Phone, Plus,
+  Facebook, Globe2, Instagram, KeyRound, Landmark, Lock, Mail, MapPin, MessageCircle, Minus, Phone, Plus,
   Search, ShieldCheck, Sparkles, Star, Utensils, Wifi, X,
 } from "lucide-react";
 import { toast } from "sonner";
 import { useWorkspace } from "../WorkspaceContext";
+import * as live from "../live";
 import { BusinessMark, PalmMark } from "../components/Brand";
 import { GuestRatingPanel, ReviewGuideCard, hasReviewScores, reviewScoreLine } from "../components/Reviews";
 import { RewardsHub } from "../components/Rewards";
@@ -17,7 +18,7 @@ import { guestCardImages, isCayoCoco, resolveBusinessSlug } from "../cayoCoco";
 import { bookingServices, guestInfo } from "../guestInfo";
 import { isSampleWorkspace } from "../dashboardData";
 import GuestAssistant from "../components/GuestAssistant";
-import type { Business, MenuItem, Order, PaymentMethod, RoomType } from "../types";
+import type { Business, GuestPortal, MenuItem, Order, PaymentMethod, RoomType } from "../types";
 import { formatPeso, guestTheme, hasWifi, isGuestHost, withDemo } from "../utils";
 
 export default function GuestPage() {
@@ -34,11 +35,40 @@ export default function GuestPage() {
 function GuestExperience() {
   const slug = resolveBusinessSlug(useParams().slug) || "";
   const location = useLocation();
-  const { data, mode, recordScan } = useWorkspace();
+  const navigate = useNavigate();
+  const { data, mode, recordScan, refresh } = useWorkspace();
   const business = data.business!;
   const demo = mode === "demo";
   const params = new URLSearchParams(location.search);
   const tagKey = params.get("tag") || undefined;
+  const passParam = params.get("pass") || "";
+  const [portal, setPortal] = useState<GuestPortal | null>(data.guest ?? null);
+
+  const loadPortal = useCallback(async () => {
+    if (demo) return;
+    try { setPortal(await live.getGuestPortal(slug)); }
+    catch { /* Keep the last known pass if the network drops for a moment. */ }
+  }, [slug, demo]);
+
+  // A printed room QR link carries ?pass=CODE and signs this browser into that guest's portal.
+  useEffect(() => {
+    if (demo || !passParam || portal?.pass) return;
+    let cancelled = false;
+    void (async () => {
+      try {
+        await live.enterGuestPass(slug, passParam);
+        const next = await live.getGuestPortal(slug);
+        if (cancelled) return;
+        setPortal(next);
+        const clean = new URLSearchParams(location.search);
+        clean.delete("pass");
+        navigate(location.pathname + (clean.toString() ? `?${clean.toString()}` : "") + location.hash, { replace: true });
+      } catch (cause) {
+        if (!cancelled) toast.error(cause instanceof Error ? cause.message : "That room pass could not be opened.");
+      }
+    })();
+    return () => { cancelled = true; };
+  }, [demo, passParam, portal?.pass, slug, location.pathname, location.search, location.hash, navigate]);
   // Printed codes and NFC tags say what they are. Someone who opened a shared link did not scan anything.
   const source = params.get("source") === "nfc" ? "nfc" as const : params.get("source") === "qr" || tagKey ? "qr" as const : undefined;
   const scanKey = useRef("");
@@ -66,11 +96,92 @@ function GuestExperience() {
   return (
     <div className="mq-guest-page" style={guestTheme(business)}>
       {!business.published && <p className="mq-guest-draft">Draft preview: only your team can open this page. <Link to={withDemo(`/dashboard/settings?business=${business.id}`, demo)}>Publish it</Link> to let guests in.</p>}
-      {section === "home" ? <GuestHome business={business} data={data} path={path} /> : <GuestSection section={section} business={business} data={data} path={path} demo={demo} />}
+      {!demo && <GuestPassBar slug={business.slug} portal={portal} setPortal={setPortal} loadPortal={loadPortal} />}
+      {section === "home" ? <GuestHome business={business} data={data} path={path} portal={portal} loadPortal={loadPortal} onOpenPass={() => document.getElementById("mq-guest-pass-entry")?.scrollIntoView({ behavior: "smooth" })} /> : <GuestSection section={section} business={business} data={data} path={path} demo={demo} portal={portal} loadPortal={loadPortal} />}
       <GuestAssistant slug={business.slug} businessName={business.name} page={section} enabled={!demo && Boolean(data.guestAssistantEnabled)} />
       <footer className="mq-guest-powered"><ShieldCheck /><span><b>{business.name}</b> · {business.location}</span></footer>
     </div>
   );
+}
+
+/** Room-based guest account entry and their own tab, shown at the top of every guest page. */
+function GuestPassBar({ slug, portal, setPortal, loadPortal }: {
+  slug: string;
+  portal: GuestPortal | null;
+  setPortal: (value: GuestPortal | null) => void;
+  loadPortal: () => Promise<void>;
+}) {
+  const [open, setOpen] = useState(false);
+  const [code, setCode] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+
+  const enter = async (event: FormEvent) => {
+    event.preventDefault();
+    setBusy(true); setError("");
+    try {
+      await live.enterGuestPass(slug, code);
+      setCode("");
+      await loadPortal();
+      setOpen(false);
+      toast.success("Welcome to your room portal");
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "That pass code was not recognised.");
+    } finally { setBusy(false); }
+  };
+
+  const leave = async () => {
+    setBusy(true);
+    try {
+      await live.leaveGuestPass(slug);
+      setPortal(null);
+      setOpen(false);
+      toast("You have left this room portal");
+    } catch (cause) {
+      toast.error(cause instanceof Error ? cause.message : "Unable to leave the portal.");
+    } finally { setBusy(false); }
+  };
+
+  if (!portal?.pass) {
+    return <div className="mq-guest-pass-bar" id="mq-guest-pass-entry">
+      <button type="button" className="mq-guest-pass-bar__toggle" onClick={() => setOpen((value) => !value)} aria-expanded={open}>
+        <KeyRound /><span>Room guest? Open your pass &amp; tab</span><ChevronRight />
+      </button>
+      {open && <form className="mq-guest-pass-form" onSubmit={(event) => void enter(event)}>
+        <label>Your room pass code
+          <input required value={code} onChange={(event) => setCode(event.target.value.toUpperCase())} placeholder="e.g. COCO-7F2K" autoComplete="off" spellCheck={false} />
+        </label>
+        <button className="mq-primary-button" disabled={busy}>{busy ? "Opening…" : "Open my portal"}</button>
+        {error && <p className="mq-form-error">{error}</p>}
+        <p className="mq-form-note"><ShieldCheck /> Your code is on your room card. Orders and payments stay private to your stay.</p>
+      </form>}
+    </div>;
+  }
+
+  const pass = portal.pass;
+  return <div className="mq-guest-pass-bar is-signed-in">
+    <div className="mq-guest-pass-bar__identity">
+      <span><KeyRound /></span>
+      <div><b>{pass.guestName} · {pass.roomLabel}</b><small>Pass {pass.passCode}</small></div>
+    </div>
+    <div className="mq-guest-pass-bar__status">
+      {portal.settled
+        ? <strong className="mq-guest-pass-settled"><CheckCircle2 /> Settled — nothing more to pay</strong>
+        : <strong className="mq-guest-pass-owed">Tab {formatPeso(portal.outstanding)}</strong>}
+      <button type="button" className="mq-text-button" onClick={() => setOpen((value) => !value)} aria-expanded={open}>{open ? "Hide my tab" : "My tab"}</button>
+      <button type="button" className="mq-text-button" disabled={busy} onClick={() => void leave()}>Leave</button>
+    </div>
+    {open && <div className="mq-guest-pass-tab">
+      <h3>Your tab</h3>
+      {portal.settled && pass.settlementReference && <p className="mq-form-note"><CheckCircle2 /> Settled with reference <b>{pass.settlementReference}</b>. You do not need to pay again.</p>}
+      {portal.orders.length ? <ul>{portal.orders.map((order) => <li key={order.id}>
+        <div><b>{order.reference}</b><small>{new Date(order.createdAt).toLocaleString()} · {order.paymentMethod}</small></div>
+        <span>{order.items.map((line) => `${line.quantity}× ${line.name}`).join(", ")}</span>
+        <div><b>{formatPeso(order.total)}</b><small className={order.paymentStatus === "paid" ? "is-paid" : ""}>{order.paymentStatus === "paid" ? "Paid" : order.paymentStatus === "pending_verification" ? "Verifying" : "Awaiting payment"}</small></div>
+      </li>)}</ul> : <p className="mq-guest-placeholder">No charges on your room yet.</p>}
+      {!portal.settled && <p className="mq-form-note"><ShieldCheck /> Settle with reception once, using one payment reference. Your tab will update here.</p>}
+    </div>}
+  </div>;
 }
 
 /** What each switch in My Digital Hub controls. A page opens while one of its switches is on; the contact page always does. */
@@ -80,8 +191,9 @@ const PAGE_SWITCHES: Record<string, string[]> = {
 const isPageOn = (business: Business, page: string) => !PAGE_SWITCHES[page]
   || (PAGE_SWITCHES[page].some((feature) => business.features.includes(feature)) && (page !== "wifi" || hasWifi(business)));
 
-function GuestStay({ business, rooms }: { business: Business; rooms: RoomType[] }) {
+function GuestStay({ business, rooms, path }: { business: Business; rooms: RoomType[]; path: (section: string) => string }) {
   const { stayTitle, stayNotes, experiencesTitle, experiences } = guestInfo(business);
+  const [selected, setSelected] = useState<RoomType | null>(null);
   const shown = rooms.filter((room) => room.description || room.imageUrl); // One with only units and rates is for the team's reports.
   return (
     <>
@@ -90,19 +202,32 @@ function GuestStay({ business, rooms }: { business: Business; rooms: RoomType[] 
         <h2>{stayTitle || "Our rooms"}</h2>
         <div className="mq-guest-rooms__list">
           {shown.map((room) => (
-            <article key={room.id} className="mq-guest-room">
+            <button type="button" key={room.id} className="mq-guest-room" onClick={() => setSelected(room)} aria-label={`View ${room.name}`}>
               {room.imageUrl && <img src={room.imageUrl} alt={room.name} loading="lazy" />}
               <div>
                 {room.highlight && <small>{room.highlight}</small>}
                 <h3>{room.name}</h3>
                 <p>{room.description}</p>
                 {room.details && <b>{room.details}</b>}
+                <span className="mq-guest-room__more">View room <ChevronRight /></span>
               </div>
-            </article>
+            </button>
           ))}
         </div>
         {stayNotes && <div className="mq-guest-rooms__notes">{stayNotes.split("\n").map((note, index) => <p key={index}>{note}</p>)}</div>}
       </section>}
+      {selected && <div className="mq-modal-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setSelected(null); }}>
+        <section className="mq-modal mq-guest-room-modal" role="dialog" aria-modal="true" aria-label={selected.name}>
+          <header><div><small>{selected.highlight || "STAY WITH US"}</small><h2>{selected.name}</h2></div><button onClick={() => setSelected(null)} aria-label="Close room details"><X /></button></header>
+          {selected.imageUrl && <img src={selected.imageUrl} alt={selected.name} />}
+          <div className="mq-guest-room-modal__body">
+            <p>{selected.description}</p>
+            {selected.details && <p className="mq-guest-room-modal__details">{selected.details}</p>}
+            {stayNotes && <div className="mq-guest-rooms__notes">{stayNotes.split("\n").map((note, index) => <p key={index}>{note}</p>)}</div>}
+          </div>
+          <Link className="mq-primary-button" to={`${path("book")}?service=${encodeURIComponent(selected.name)}`}>Request this room <ArrowRight /></Link>
+        </section>
+      </div>}
       {experiences.length > 0 && <section className="mq-guest-experiences">
         <p className="mq-eyebrow">WHILE YOU ARE HERE</p>
         <h2>{experiencesTitle || "Things to do"}</h2>
@@ -135,7 +260,7 @@ function GuestBrandMark({ business, className }: { business: Business; className
   return business.logoUrl ? <img className={className} src={business.logoUrl} alt="" /> : <PalmMark className={className} />;
 }
 
-function GuestHome({ business, data, path }: { business: Business; data: ReturnType<typeof useWorkspace>["data"]; path: (section: string) => string }) {
+function GuestHome({ business, data, path, portal, loadPortal, onOpenPass }: { business: Business; data: ReturnType<typeof useWorkspace>["data"]; path: (section: string) => string; portal: GuestPortal | null; loadPortal: () => Promise<void>; onOpenPass: () => void }) {
   const images = guestCardImages(business.slug);
   const on = (feature: string) => business.features.includes(feature);
   const offer = on("promotions") ? data.promotions.find((promotion) => promotion.active) : undefined;
@@ -163,7 +288,8 @@ function GuestHome({ business, data, path }: { business: Business; data: ReturnT
       <div className="mq-guest-content">
         <div className="mq-guest-feature-grid">{cards.map(({ label, image, icon: Icon, to }) => <Link to={path(to)} className="mq-guest-feature" key={label} style={{ backgroundImage: `linear-gradient(0deg, rgba(3,18,24,.78), rgba(3,18,24,.04) 72%), url(${image})` }}><span className="mq-guest-feature__icon"><Icon /></span><b>{label}</b><ChevronRight /></Link>)}</div>
         {business.description && <section className="mq-guest-about"><p className="mq-eyebrow">ABOUT US</p><p>{business.description}</p></section>}
-        <GuestStay business={business} rooms={data.rooms} />
+        <GuestStay business={business} rooms={data.rooms || []} path={path} />
+        {!portal?.pass && <button type="button" className="mq-guest-pass-callout" onClick={onOpenPass}><KeyRound /><span><b>Staying with us?</b> Open your room pass to see your own tab and settle once.</span><ChevronRight /></button>}
         {isPageOn(business, "feedback") && hasReviewScores(business) && <GuestReviews business={business} path={path} />}
         <section className="mq-guest-more"><h2>Everything else you need</h2><div>{more.map(({ label, icon: Icon, to }) => <Link key={label} to={path(to!)}><Icon /><span>{label}</span><ChevronRight /></Link>)}</div></section>
         {offer && <Link to={path("rewards")} className="mq-guest-promotion" style={{ backgroundImage: `linear-gradient(90deg, rgba(5,25,30,.82), rgba(5,25,30,.18)), url(${offer.imageUrl})` }}><div><small>SPECIAL OFFER</small><strong>{offer.title}</strong><span>{offer.description}</span><b>View offer <ArrowRight /></b></div></Link>}
@@ -173,14 +299,14 @@ function GuestHome({ business, data, path }: { business: Business; data: ReturnT
   );
 }
 
-function GuestSection({ section, business, data, path, demo }: { section: string; business: Business; data: ReturnType<typeof useWorkspace>["data"]; path: (section: string) => string; demo: boolean }) {
+function GuestSection({ section, business, data, path, demo, portal, loadPortal }: { section: string; business: Business; data: ReturnType<typeof useWorkspace>["data"]; path: (section: string) => string; demo: boolean; portal: GuestPortal | null; loadPortal: () => Promise<void> }) {
   const titles: Record<string, string> = { menu: "Menu & Order", book: "Book a Service", payments: "Payments", wifi: "Guest Wi-Fi", rewards: "Rewards & Offers", feedback: "Reviews & Feedback", contact: "Contact & Location" };
   return (
     <div className="mq-guest-subpage">
       <header className="mq-guest-subheader"><Link to={path("home")} aria-label="Back to home"><ArrowLeft /></Link><div><small>{business.name}</small><h1>{titles[section] || "Digital Hub"}</h1></div><Link to={path("home")} className="mq-guest-subheader__home"><MapPin /></Link></header>
       {isPageOn(business, section) ? <>
-        {section === "menu" && <MenuFlow business={business} data={data} path={path} />}
-        {section === "book" && <BookingFlow business={business} path={path} />}
+        {section === "menu" && <MenuFlow business={business} data={data} path={path} portal={portal} loadPortal={loadPortal} />}
+        {section === "book" && <BookingFlow business={business} path={path} portal={portal} loadPortal={loadPortal} />}
         {section === "payments" && <PaymentsFlow business={business} demo={demo} path={path} />}
         {section === "wifi" && <WifiPanel business={business} />}
         {section === "rewards" && <RewardsFlow business={business} data={data} path={path} />}
@@ -199,7 +325,7 @@ function menuPriceLabel(item: MenuItem) {
   return /\bbar\b/i.test(item.category) ? "Ask at the bar" : "Ask for price";
 }
 
-function MenuFlow({ business, data, path }: { business: Business; data: ReturnType<typeof useWorkspace>["data"]; path: (section: string) => string }) {
+function MenuFlow({ business, data, path, portal, loadPortal }: { business: Business; data: ReturnType<typeof useWorkspace>["data"]; path: (section: string) => string; portal: GuestPortal | null; loadPortal: () => Promise<void> }) {
   const { createOrder } = useWorkspace();
   const [category, setCategory] = useState("All");
   const [search, setSearch] = useState("");
@@ -220,7 +346,7 @@ function MenuFlow({ business, data, path }: { business: Business; data: ReturnTy
       <div className="mq-menu-list">{items.map((item) => <article className={`mq-menu-item ${!item.available ? "is-unavailable" : ""}`} key={item.id}>{item.imageUrl && <img src={item.imageUrl} alt="" />}<div><div className="mq-menu-item__title"><h2>{item.name}</h2>{item.special && <span><Sparkles /> Special</span>}</div><p>{item.description}</p><strong>{menuPriceLabel(item)}</strong>{!item.available && <small>Currently unavailable</small>}</div><button disabled={!item.available || item.price <= 0} onClick={() => add(item)} aria-label={`Add ${item.name} to order`}><Plus /></button></article>)}</div>
       {!items.length && <div className="mq-guest-empty"><Search /><h2>No dishes found</h2><p>Try another search or category.</p></div>}
       {count > 0 && <button className="mq-cart-bar" onClick={() => setCartOpen(true)}><span><ShoppingBagIcon count={count} /> View order</span><b>{formatPeso(total)} <ChevronRight /></b></button>}
-      {cartOpen && <div className="mq-modal-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setCartOpen(false); }}><section className="mq-modal mq-cart-modal" role="dialog" aria-modal="true" aria-label="Your order"><header><div><small>Your order</small><h2>{count} {count === 1 ? "item" : "items"}</h2></div><button onClick={() => setCartOpen(false)} aria-label="Close order"><X /></button></header><div className="mq-cart-lines">{cartItems.map(({ item, quantity }) => <div key={item.id}>{item.imageUrl && <img src={item.imageUrl} alt="" />}<span><b>{item.name}</b><small>{formatPeso(item.price)} each</small></span><div><button onClick={() => setCart((current) => ({ ...current, [item.id]: Math.max(0, quantity - 1) }))}><Minus /></button><b>{quantity}</b><button onClick={() => setCart((current) => ({ ...current, [item.id]: quantity + 1 }))}><Plus /></button></div></div>)}</div><OrderForm business={business} total={total} items={cartItems.map(({ item, quantity }) => ({ menuItemId: item.id, name: item.name, price: item.price, quantity }))} onSubmit={async (input) => { const order = await createOrder(input); setConfirmation(order); setCartOpen(false); }} /></section></div>}
+      {cartOpen && <div className="mq-modal-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setCartOpen(false); }}><section className="mq-modal mq-cart-modal" role="dialog" aria-modal="true" aria-label="Your order"><header><div><small>Your order</small><h2>{count} {count === 1 ? "item" : "items"}</h2></div><button onClick={() => setCartOpen(false)} aria-label="Close order"><X /></button></header><div className="mq-cart-lines">{cartItems.map(({ item, quantity }) => <div key={item.id}>{item.imageUrl && <img src={item.imageUrl} alt="" />}<span><b>{item.name}</b><small>{formatPeso(item.price)} each</small></span><div><button onClick={() => setCart((current) => ({ ...current, [item.id]: Math.max(0, quantity - 1) }))}><Minus /></button><b>{quantity}</b><button onClick={() => setCart((current) => ({ ...current, [item.id]: quantity + 1 }))}><Plus /></button></div></div>)}</div><OrderForm business={business} total={total} portal={portal} items={cartItems.map(({ item, quantity }) => ({ menuItemId: item.id, name: item.name, price: item.price, quantity }))} onSubmit={async (input) => { const order = await createOrder(input); setConfirmation(order); setCartOpen(false); void loadPortal(); }} /></section></div>}
     </div>
   );
 }
@@ -229,8 +355,8 @@ function ShoppingBagIcon({ count }: { count: number }) {
   return <span className="mq-cart-count">{count}</span>;
 }
 
-function OrderForm({ business, total, items, onSubmit }: { business: Business; total: number; items: Array<{ menuItemId: string; name: string; price: number; quantity: number }>; onSubmit: (input: { customerName: string; customerPhone: string; items: Array<{ menuItemId: string; name: string; price: number; quantity: number }>; total: number; paymentMethod: string }) => Promise<void> }) {
-  const [name, setName] = useState("");
+function OrderForm({ business, total, portal, items, onSubmit }: { business: Business; total: number; portal: GuestPortal | null; items: Array<{ menuItemId: string; name: string; price: number; quantity: number }>; onSubmit: (input: { customerName: string; customerPhone: string; items: Array<{ menuItemId: string; name: string; price: number; quantity: number }>; total: number; paymentMethod: string }) => Promise<void> }) {
+  const [name, setName] = useState(portal?.pass?.guestName || "");
   const [phone, setPhone] = useState("");
   const methods = paymentChoices(business.paymentMethods.filter(isPaymentMethodVisible), "Pay in person");
   const [payment, setPayment] = useState(methods[0]);
@@ -243,7 +369,7 @@ function OrderForm({ business, total, items, onSubmit }: { business: Business; t
     } catch (cause) { setError(cause instanceof Error ? cause.message : "Unable to place the order."); }
     finally { setBusy(false); }
   };
-  return <form className="mq-order-form" onSubmit={submit}><div className="mq-order-total"><span>Total</span><strong>{formatPeso(total)}</strong></div><label>Your name<input required value={name} onChange={(event) => setName(event.target.value)} placeholder="Name for the order" /></label><label>Mobile number<input required type="tel" value={phone} onChange={(event) => setPhone(event.target.value)} placeholder="+63…" /></label><label>Payment option<select value={payment} onChange={(event) => setPayment(event.target.value)}>{methods.map((method) => <option key={method}>{method}</option>)}</select></label><p className="mq-form-note"><ShieldCheck /> Payment is confirmed only after the business or payment provider verifies it.</p>{error && <p className="mq-form-error">{error}</p>}<button className="mq-primary-button" disabled={busy}>{busy ? "Sending order…" : "Place order request"}<ArrowRight /></button></form>;
+  return <form className="mq-order-form" onSubmit={submit}><div className="mq-order-total"><span>Total</span><strong>{formatPeso(total)}</strong></div><label>Your name<input required value={name} onChange={(event) => setName(event.target.value)} placeholder="Name for the order" /></label><label>Mobile number<input required type="tel" value={phone} onChange={(event) => setPhone(event.target.value)} placeholder="+63…" /></label><label>Payment option<select value={payment} onChange={(event) => setPayment(event.target.value)}>{methods.map((method) => <option key={method}>{method}</option>)}</select></label><p className="mq-form-note"><ShieldCheck /> {portal?.pass ? "This charge goes on your room tab. Payment is confirmed only after reception verifies it." : "Payment is confirmed only after the business or payment provider verifies it."}</p>{error && <p className="mq-form-error">{error}</p>}<button className="mq-primary-button" disabled={busy}>{busy ? "Sending order…" : "Place order request"}<ArrowRight /></button></form>;
 }
 
 function OrderConfirmation({ order, business, path, onAgain }: { order: Order; business: Business; path: (section: string) => string; onAgain: () => void }) {
@@ -251,15 +377,16 @@ function OrderConfirmation({ order, business, path, onAgain }: { order: Order; b
   return <div className="mq-confirmation"><span className="mq-confirmation__icon"><CheckCircle2 /></span><p className="mq-eyebrow">ORDER REQUEST RECEIVED</p><h2>Thank you, {order.customerName.split(" ")[0]}.</h2><p>Your order <b>{order.reference}</b> is with the business. It has not been marked as paid.</p><div className="mq-confirmation__total"><span>Total</span><strong>{formatPeso(order.total)}</strong></div><div className="mq-confirmation__payment"><CreditCard /><div><b>{order.paymentMethod}</b><p>{method?.instructions || "Please pay at the counter and keep your order reference."}</p>{method && <PaymentDetails method={method} />}<small>Status: {order.paymentStatus === "pending" ? "Awaiting payment / verification" : "Awaiting verification"}</small></div></div><button className="mq-primary-button" onClick={onAgain}>Start another order <ArrowRight /></button><Link to={path("home")}>Back to home</Link></div>;
 }
 
-function BookingFlow({ business, path }: { business: Business; path: (section: string) => string }) {
+function BookingFlow({ business, path, portal, loadPortal }: { business: Business; path: (section: string) => string; portal: GuestPortal | null; loadPortal: () => Promise<void> }) {
   const { createBooking } = useWorkspace();
   const serviceOptions = bookingServices(business);
   const { bookingNote } = guestInfo(business);
-  const [service, setService] = useState(serviceOptions[0]);
+  const requestedService = new URLSearchParams(useLocation().search).get("service") || "";
+  const [service, setService] = useState(serviceOptions.includes(requestedService) ? requestedService : (requestedService || serviceOptions[0]));
   const [date, setDate] = useState(new Date(Date.now() + 86400000).toISOString().slice(0, 10));
   const [time, setTime] = useState("10:00");
   const [guests, setGuests] = useState(2);
-  const [name, setName] = useState("");
+  const [name, setName] = useState(portal?.pass?.guestName || "");
   const [phone, setPhone] = useState("");
   const [notes, setNotes] = useState("");
   const [busy, setBusy] = useState(false);
@@ -267,7 +394,7 @@ function BookingFlow({ business, path }: { business: Business; path: (section: s
   const [error, setError] = useState("");
   const submit = async (event: FormEvent) => {
     event.preventDefault(); setBusy(true); setError("");
-    try { const booking = await createBooking({ service, guestName: name, phone, requestedDate: date, requestedTime: time, guests, notes }); setReference(booking.id.slice(-8).toUpperCase()); }
+    try { const booking = await createBooking({ service, guestName: name, phone, requestedDate: date, requestedTime: time, guests, notes }); setReference(booking.id.slice(-8).toUpperCase()); void loadPortal(); }
     catch (cause) { setError(cause instanceof Error ? cause.message : "Unable to send the request."); }
     finally { setBusy(false); }
   };

@@ -164,6 +164,30 @@ body:has(.mq-cart-bar) .mq-guest-assistant-fab { bottom: 84px; }
   .mq-agent-model__actions > span { width: 100%; }
   .mq-agent-report__body { padding: 13px 14px; }
 }
+/* Owner guest pass manager */
+.mq-pass-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.mq-pass-card { display: flex; gap: 13px; border: 1px solid #dfe6df; border-radius: 13px; background: #fff; padding: 13px; min-width: 0; }
+.mq-pass-card.is-closed { opacity: .68; }
+.mq-pass-card__qr { flex: 0 0 auto; align-self: flex-start; border: 1px solid #e7ece7; border-radius: 9px; background: #fff; padding: 6px; }
+.mq-pass-card__info { flex: 1; min-width: 0; }
+.mq-pass-card__top { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.mq-pass-card__top b { color: #1c6b49; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12px; letter-spacing: .05em; }
+.mq-pass-card h3 { margin: 6px 0 2px; color: #14332f; font-size: 15px; }
+.mq-pass-card p { margin: 0; color: #6c7a75; font-size: 12px; }
+.mq-pass-card__tab { margin-top: 9px; border-radius: 9px; background: #f4f7f4; padding: 8px 10px; }
+.mq-pass-card__tab strong { display: flex; align-items: center; gap: 5px; color: #163b3d; font-size: 12.5px; }
+.mq-pass-card__tab strong svg { width: 14px; height: 14px; color: #22a06b; }
+.mq-pass-card__tab small { display: block; margin-top: 2px; color: #78857f; font-size: 11px; overflow-wrap: anywhere; }
+.mq-pass-card__actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+.mq-pass-card__actions .mq-secondary-button { font-size: 12px; padding-inline: 11px; }
+.mq-pass-settle { display: flex; flex-wrap: wrap; align-items: center; gap: 7px; width: 100%; }
+.mq-pass-settle input { flex: 1 1 140px; min-width: 0; min-height: 36px; border: 1px solid #d9e2dc; border-radius: 8px; padding: 7px 10px; font: inherit; font-size: 12.5px; }
+.mq-pass-settle .mq-primary-button { font-size: 12px; padding-inline: 11px; }
+.mq-pass-card .mq-text-button { margin-top: 6px; padding: 0; font-size: 11.5px; }
+@media (max-width: 1050px) {
+  .mq-pass-grid { grid-template-columns: minmax(0, 1fr); }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .mq-spin { animation: none; }
   .mq-guest-assistant-fab { transition: none; }

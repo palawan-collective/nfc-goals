@@ -10,7 +10,7 @@ Give Palawan resorts, restaurants, cafes, tours and service businesses one perma
 
 - Business owners and staff: resorts, hotels, restaurants, cafes, tours and service businesses in Palawan.
 - First live account: **Cayo Coco Island Glamping** (Barangonan Island, Linapacan, Palawan).
-- Guests: no account needed; scan a QR/NFC tag or open the business link.
+- Guests: open the public hub with no account, or enter a room-based guest pass to get their own portal, tab and single settlement.
 
 ## Repository inventory
 
@@ -51,7 +51,10 @@ Give Palawan resorts, restaurants, cafes, tours and service businesses one perma
 - Compliance: no secrets in Git or browser-visible source; D1/R2 credentials only server-side; no auto-charging payment processing (staff confirm payments); customer data belongs to each business tenant.
 - Tenant isolation: owner endpoints check membership server-side per business.
 
-## Current state (2026-12-26, owner AI agent added)
+## Current state (2026-12-26, room-based guest passes added)
+
+- **Room-based guest passes** (`0006_guest_passes.sql`, `worker/src/passes.ts`, `/dashboard/passes`): owner issues one pass per room/guest with a printable QR and `?pass=CODE` link. Guest portal shows their name, room, itemised tab and settled state. Orders and bookings made with a pass attach to `guest_pass_id`. Settlement is once per pass with a unique payment reference (409 on duplicate reference or repeat settlement); an unsettled tab cannot be checked out. Payment verification is still manual by reception — no payment gateway or webhooks.
+- **Interactive room cards:** "Island rooms & cottages" cards open a room detail view with a "Request this room" button that prefills the booking form.
 
 - **Owner AI agent** (`/dashboard/agent`, "AI Agent" in the Cayo Coco sidebar): owner connects OpenRouter (free+paid), Gemini, OpenAI, Anthropic, NVIDIA Build/NIM or Ollama with their own key; `POST /api/businesses/:id/ai/refresh` calls the provider's live model list, stores it with a fetch time (stale after 24h) and sends one real chat message ("Reply with the single word OK."). The status light turns green (`connected`) only after a real provider reply; the guest assistant stays off until then. Keys are encrypted with AES-256-GCM via Worker secret `AI_ENCRYPTION_SECRET` and never returned to the browser.
 - **Agent tasks (on-demand, not scheduled):** `overview` (today's overview + full backend check), `onboarding` (checks all setup steps with Fix links to the exact dashboard screen), `guest_relations` (drafts replies to new feedback, pending bookings and orders needing attention for the owner to review and send). Reports stored in D1 `ai_runs` (last 30 kept). The owner must click Run each time; nothing runs automatically.

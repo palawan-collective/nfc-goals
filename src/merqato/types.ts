@@ -284,6 +284,46 @@ export type WorkspaceData = {
   rooms?: RoomType[];
   /** Public workspace only: true when the owner's AI connection is tested and the guest assistant is live. */
   guestAssistantEnabled?: boolean;
+  /** Owner workspace only: room-based guest accounts. */
+  passes?: GuestPass[];
+  /** Public workspace only: the pass for this browser, when the guest has entered their room code. */
+  guest?: GuestPortal | null;
+};
+
+export type GuestPass = {
+  id: string;
+  businessId: string;
+  passCode: string;
+  guestName: string;
+  roomLabel: string;
+  roomTypeId: string | null;
+  status: "active" | "checked_out";
+  settledAt: string | null;
+  settlementReference: string | null;
+  createdAt: string;
+  updatedAt: string;
+  outstanding: number;
+  orderCount: number;
+};
+
+export type GuestPortalOrder = {
+  id: string;
+  reference: string;
+  customerName: string;
+  items: OrderItem[];
+  total: number;
+  paymentMethod: string;
+  paymentStatus: string;
+  orderStatus: string;
+  paymentReference: string | null;
+  createdAt: string;
+};
+
+export type GuestPortal = {
+  pass: GuestPass | null;
+  orders: GuestPortalOrder[];
+  outstanding: number;
+  settled: boolean;
 };
 
 export type NewOrder = Pick<Order, "customerName" | "customerPhone" | "items" | "total" | "paymentMethod" | "paymentReference" | "note" | "channel" | "category" | "roomNumber">;
