@@ -189,7 +189,11 @@ async function guestAssistantAnswer(db: D1Database, env: Env, request: Request, 
 
   const row = await connectionRow(db, businessRow.id);
   const connection = publicConnection(row);
-  if (!connection.guestAssistantEnabled || !row) throw new ApiError("The guest assistant is not switched on for this business yet.", 503);
+  if (!connection.guestAssistantEnabled || !row) {
+    if (!connection.provider) throw new ApiError("The guest assistant is not set up yet. Please contact Cayo Coco reception.", 503);
+    if (connection.status !== "connected") throw new ApiError("The guest assistant is currently unavailable. Please try again later or contact reception.", 503);
+    throw new ApiError("The guest assistant is not switched on for this business yet.", 503);
+  }
 
   // A public page can be shared widely, so allow a small number of questions per network address.
   const ip = request.headers.get("cf-connecting-ip") || "unknown";

@@ -105,20 +105,6 @@ export default function AgentManager() {
 
   useEffect(() => { void reload(); }, [reload]);
 
-  if (demo) {
-    return (
-      <div className="mq-manager mq-agent">
-        <SectionTitle description="Connect your own AI provider and let the built-in agent help run your business." />
-        <EmptyState
-          icon={<Bot />}
-          title="The AI agent works in your live workspace"
-          copy="You are viewing the sample workspace. Open your live workspace to connect OpenRouter, Gemini, OpenAI, Anthropic, NVIDIA or Ollama and run the agent on your real data."
-          action={<button className="mq-primary-button" onClick={startLive}>Go to live workspace <ArrowRight /></button>}
-        />
-      </div>
-    );
-  }
-
   if (loading && !agent) {
     return <div className="mq-manager mq-agent"><div className="mq-dashboard-loading" role="status"><span className="mq-modern-loading-spinner" aria-hidden="true" /><p>Loading your AI agent…</p></div></div>;
   }
@@ -135,6 +121,20 @@ export default function AgentManager() {
   }
   if (!agent) return null;
 
+  if (demo) {
+    return (
+      <div className="mq-manager mq-agent">
+        <SectionTitle description="Connect your own AI provider and let the built-in agent help run your business." />
+        <EmptyState
+          icon={<Bot />}
+          title="The AI agent works in your live workspace"
+          copy="You are viewing the sample workspace. Open your live workspace to connect OpenRouter, Gemini, OpenAI, Anthropic, NVIDIA or Ollama and run the agent on your real data."
+          action={<button className="mq-primary-button" onClick={startLive}>Go to live workspace <ArrowRight /></button>}
+        />
+      </div>
+    );
+  }
+
   const connection = agent.connection;
   const savedProvider = connection.provider;
   const providerInfo = PROVIDERS.find((item) => item.id === provider) || PROVIDERS[0];
@@ -148,15 +148,31 @@ export default function AgentManager() {
   const auditPercent = audit.length ? Math.round((doneCount / audit.length) * 100) : 0;
   const activeRun = agent.runs.find((item) => item.id === selectedRunId) || agent.runs[0];
   const status = connection.status;
-  const statusTone = status === "connected" ? "ok" : status === "failed" ? "bad" : status === "untested" ? "warn" : "idle";
-  const statusTitle = status === "connected" ? "Connected and working" : status === "failed" ? "Connection failed" : status === "untested" ? "Saved — not tested yet" : "Not connected yet";
+  const statusTone = status === "connected" ? "ok" : status === "untested" ? "warn" : "idle";
+
+  // Show a clear message when AI service connection has failed
+  if (status === "failed") {
+    return (
+      <div className="mq-manager mq-agent">
+        <SectionTitle description="Connect your own AI provider and let the built-in agent help run your business." />
+        <div className="mq-agent-error" role="alert">
+          <CircleAlert />
+          <div>
+            <b>The AI agent could not connect to your provider</b>
+            <p>{connection.lastError || "Check your API key and try again."}</p>
+          </div>
+          <button className="mq-secondary-button" onClick={() => void refresh()}>Retry connection</button>
+        </div>
+      </div>
+    );
+  }
+
+  const statusTitle = status === "connected" ? "Connected and working" : status === "untested" ? "Saved — not tested yet" : "Not connected yet";
   const statusCopy = status === "connected"
     ? `${connection.providerLabel} answered a real test message. The agent and guest assistant can use this connection.`
-    : status === "failed"
-      ? connection.lastError || "The provider rejected the last test. Check the key, billing or model and try again."
-      : status === "untested"
-        ? "Your settings are saved. Click Refresh models to load the live list and send a real test message."
-        : "Choose a provider, enter your key, then click Refresh models.";
+    : status === "untested"
+      ? "Your settings are saved. Click Refresh models to load the live list and send a real test message."
+      : "Choose a provider, enter your key, then click Refresh models.";
 
   const syncAgent = async () => {
     try {

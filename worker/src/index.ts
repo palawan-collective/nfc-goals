@@ -85,7 +85,10 @@ function normalizeAccessCode(value: unknown) {
 async function cayoCocoAccessStatus(db: D1Database, env: Env, request: Request) {
   const business = await first(db, "SELECT id, slug, name FROM businesses WHERE slug = ?", CAYO_COCO_SLUG);
   const user = await getUser(db, env, request);
-  if (!business || !user || !await isTeamMember(db, env, user, business.id)) return json({ authenticated: false });
+  // Allow access status check without authentication - the frontend handles showing the access code form
+  if (!business) return json({ authenticated: false });
+  if (!user) return json({ authenticated: false });
+  if (!await isTeamMember(db, env, user, business.id)) return json({ authenticated: false });
   return json({ authenticated: true, businessId: business.id, slug: business.slug, name: business.name });
 }
 
