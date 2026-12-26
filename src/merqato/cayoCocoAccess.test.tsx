@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+﻿import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
 import { resolveBusinessSlug } from "./cayoCoco";
 import CayoCocoAccessPage from "./pages/CayoCocoAccessPage";
@@ -38,7 +38,7 @@ describe("Cayo Coco dedicated access", () => {
   });
 
   it("opens the Cayo Coco workspace with the shared access code and no email or password", async () => {
-    const fetchMock = stubAccess({ authenticated: false }, (body) => body.code === "COCO-7F2K-9R3T"
+    const fetchMock = stubAccess({ authenticated: false }, (body) => body.code === "2468"
       ? reply(200, { ok: true, businessId: "biz-coco", slug: "cayo-coco-island-glamping", name: "Cayo Coco Island Glamping" })
       : reply(401, { error: "That access code is not right." }));
     openAccess();
@@ -46,13 +46,13 @@ describe("Cayo Coco dedicated access", () => {
     const input = await screen.findByLabelText("Access code");
     expect(screen.queryByLabelText("Email address")).not.toBeInTheDocument();
     expect(screen.queryByLabelText("Password")).not.toBeInTheDocument();
-    fireEvent.change(input, { target: { value: "COCO-7F2K-9R3T" } });
+    fireEvent.change(input, { target: { value: "2468" } });
     fireEvent.click(screen.getByRole("button", { name: "Open workspace" }));
 
     expect(await screen.findByText("dashboard:?business=biz-coco")).toBeInTheDocument();
     const post = fetchMock.mock.calls.find(([, init]) => init?.method === "POST");
     expect(post?.[0]).toBe("/api/access/cayo-coco");
-    expect(JSON.parse(String(post?.[1]?.body))).toEqual({ code: "COCO-7F2K-9R3T" });
+    expect(JSON.parse(String(post?.[1]?.body))).toEqual({ code: "2468" });
   });
 
   it("shows the server message for a wrong access code and keeps the form", async () => {

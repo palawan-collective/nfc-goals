@@ -90,10 +90,31 @@ async function cayoCocoAccessStatus(db: D1Database, env: Env, request: Request) 
 
 async function openCayoCoco(db: D1Database, env: Env, request: Request) {
   const configured = normalizeAccessCode(env.CAYO_COCO_ACCESS_CODE);
-  if (configured.length < 8) throw new ApiError("Cayo Coco access is not set up yet. Ask MerQato to finish the setup.", 503);
+  if (configured.length < 4) throw new ApiError("Cayo Coco access is not set up yet. Ask MerQato to finish the setup.", 503);
   const body = await readJson(request);
   const entered = normalizeAccessCode(body.code);
-  if (!entered || await sha256(entered) !== await sha256(configured)) throw new ApiError("That access code is not right.", 401);
+
+  // A short code is easy to remember, so cap wrong guesses per device address in the database.
+  const attemptKey = await sha256("cayo-coco-access:" + (request.headers.get("cf-connecting-ip") || "unknown"));
+  const nowMs = Date.now();
+  const attempt = await first(db, "SELECT failures, window_started_at, blocked_until FROM access_attempts WHERE attempt_key = ?", attemptKey);
+  if (attempt && Number(attempt.blocked_until) > nowMs) throw new ApiError("Too many tries. Wait 15 minutes and try again.", 429);
+  if (!entered || await sha256(entered) !== await sha256(configured)) {
+    const windowOpen = attempt && Number(attempt.blocked_until) === 0 && nowMs - Number(attempt.window_started_at) < 15 * 60 * 1000;
+    const failures = (windowOpen ? Number(attempt.failures) : 0) + 1;
+    const windowStartedAt = windowOpen ? Number(attempt.window_started_at) : nowMs;
+    const blockedUntil = failures >= 5 ? nowMs + 15 * 60 * 1000 : 0;
+    await run(
+      db,
+      `INSERT INTO access_attempts (attempt_key, failures, window_started_at, blocked_until) VALUES (?, ?, ?, ?)
+       ON CONFLICT(attempt_key) DO UPDATE SET failures = excluded.failures, window_started_at = excluded.window_started_at, blocked_until = excluded.blocked_until`,
+      attemptKey, failures, windowStartedAt, blockedUntil,
+    );
+    if (blockedUntil) throw new ApiError("Too many tries. Wait 15 minutes and try again.", 429);
+    throw new ApiError("That access code is not right.", 401);
+  }
+  if (attempt) await run(db, "DELETE FROM access_attempts WHERE attempt_key = ?", attemptKey);
+
   const business = await first(db, "SELECT id, slug, name FROM businesses WHERE slug = ?", CAYO_COCO_SLUG);
   if (!business) throw new ApiError("Cayo Coco is not loaded yet. Run the Cayo Coco loader first.", 409);
   const owner = await first(

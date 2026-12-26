@@ -81,7 +81,8 @@ export default function CayoCocoAccessPage() {
               name="access-code"
               value={code}
               onChange={(event) => { setCode(event.target.value); if (error) setError(""); }}
-              placeholder="XXXX-XXXX-XXXX"
+              placeholder="4 digits"
+              inputMode="numeric"
               autoComplete="off"
               autoCapitalize="characters"
               autoCorrect="off"

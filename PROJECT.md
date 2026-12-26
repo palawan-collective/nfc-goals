@@ -53,9 +53,9 @@ Give Palawan resorts, restaurants, cafes, tours and service businesses one perma
 ## Current state (2026-12-26, after go-live)
 
 - Deployed: Worker `merqato-one` serves the PR #3 work at `https://x.merqato.digital/`; `GET /api/activity` now requires auth (401) instead of 404, `GET /api/access/cayo-coco` returns `{"authenticated":false}`, and `GET /api/public/cayo-coco-island-glamping` returns Cayo Coco's real content.
-- Migration `0003_costs_and_rooms.sql` applied to remote D1.
+- Migration `0003_costs_and_rooms.sql` and `0004_access_attempts.sql` applied to remote D1.
 - Cayo Coco loaded: 1 user, 1 business, 9 menu items, 4 room types, 3 promotions, 7 payment methods, 4 QR tags, 0 orders, 0 bookings.
-- Worker secret `CAYO_COCO_ACCESS_CODE` is set (value shared with the owner out-of-band, not stored in Git). Verified wrong code → 401, correct code → 200 plus working owner session (`/api/owner` shows menu=9, rooms=4, offers=3, payment methods=7, tags=4).
+- Worker secret `CAYO_COCO_ACCESS_CODE` is set to the owner-chosen short 4-digit code (stored only as the Worker secret, not in Git). The code check accepts 4+ characters and blocks an address for 15 minutes after 5 wrong tries (D1 table `access_attempts`). Verified wrong code → 401, 5 wrong tries → 429, correct code → 200 plus working owner session (`/api/owner` shows menu=9, rooms=4, offers=3, payment methods=7, tags=4).
 - `go.merqato.digital` is attached as a Worker custom domain; public DNS (1.1.1.1, 8.8.8.8) resolves to Cloudflare and `curl --resolve` returns 200 on `/`, `/cayo-coco`, `/cayo-coco-island-glamping`. The owner's Windows resolver had not yet refreshed its earlier negative lookup at last check.
 - Browser checks on live: `/cayo-coco` at 390/768/1440 with no horizontal overflow; wrong code shows inline error and keeps the form; correct code lands on `/dashboard?business=<id>` with Cayo Coco loaded; signed-in shortcut state works; `/g/cayo-coco` renders the guest hub.
 - GitHub Actions still has no `CLOUDFLARE_API_TOKEN`, so the CI `publish` job is skipped and deploys are manual via `npm run go-live` / `wrangler deploy`.
