@@ -4,6 +4,8 @@ export type Env = {
   DB: D1Database;
   FILES?: R2Bucket;
   MASTER_ADMIN_EMAILS?: string;
+  /** The shared team code for the dedicated Cayo Coco access page. Set as a Worker secret, never in Git. */
+  CAYO_COCO_ACCESS_CODE?: string;
   /** "true" where `npm run dev:worker` runs, never on the live site: nobody signs in, and every page and business opens. */
   NO_LOGIN?: string;
 };

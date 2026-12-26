@@ -98,11 +98,23 @@ merqato-one/
 | --- | --- |
 | `/` | Platform marketing page with device showcase, animated feature previews, flip-card “How it works” steps and templates |
 | `/onboarding` | Create a business workspace from a template |
+| `/cayo-coco` | Dedicated Cayo Coco owner access: one team access code, no email or password (`/cayococo` redirects here) |
 | `/dashboard/*` | Owner/staff workspace: overview, hub, menu & catalog, stock & supplies, orders, bookings, rooms & rates, payments, Wi-Fi, promotions, feedback/loyalty, QR/NFC tags, reports, staff, settings |
-| `/g/:slug` | Public guest hub; Cayo Coco account: `/g/cayo-coco-island-glamping` |
+| `/g/:slug` | Public guest hub; Cayo Coco account: `/g/cayo-coco` or `/g/cayo-coco-island-glamping` |
 | `/master-admin` | Platform-wide administration |
 
-Guest hub sub-routes are `menu`, `book`, `payments`, `wifi`, `rewards`, `feedback` and `contact`. On `go.merqato.digital` the same hub is served at `/:slug`.
+Guest hub sub-routes are `menu`, `book`, `payments`, `wifi`, `rewards`, `feedback` and `contact`. On `go.merqato.digital` the same hub is served at `/:slug`; Cayo Coco's short guest address is `https://go.merqato.digital/cayo-coco`.
+
+### Clear addresses for Cayo Coco
+
+| Address | What it is |
+| --- | --- |
+| `https://x.merqato.digital/` | MerQato One marketing home for people learning about the platform |
+| `https://x.merqato.digital/cayo-coco` | Cayo Coco owner workspace sign-in: enter the shared team access code once per device; no email or password |
+| `https://go.merqato.digital/cayo-coco` | Cayo Coco guest hub for QR codes, NFC tags and guest links |
+| `https://x.merqato.digital/dashboard` | Generic owner/staff email sign-in for future businesses; Cayo Coco does not need it |
+
+`go.merqato.digital/` itself has no business name, so it sends visitors to the marketing home; guest pages always include a business slug.
 
 ## Accounts and the demo
 
@@ -195,7 +207,16 @@ npm run load:cayo-coco      # Cayo Coco's real content, and a link to its dashbo
 
 `npm run load:cayo-coco` loads the profile (published at once), Wi-Fi, menu, offers, payment methods, displays, rooms with their photos, activities, directions and review scores. Room rates, unit counts, item costs, stock and payment account details are for the resort to fill in. Running it again adds only what is missing and never changes the owner's edits.
 
-**The dashboard opens without a login from a link**, on any phone or computer. The link belongs to the master admin's account, `agent@merqato.digital`, which is created if it is new, so it opens `/master-admin` too. On a computer, `npm run load:cayo-coco` ends with a new one each time. GitHub prints none, because everyone can read its log. There, the link is `https://x.merqato.digital/api/open/` plus a key that only the team has, and `DASHBOARD_LINK_HASH` in the workflow is that key's SHA-256. For another link, make a new random key and put its SHA-256 there.
+**Cayo Coco's dedicated access code** is a Worker secret, never a file in Git:
+
+```sh
+npx wrangler secret put CAYO_COCO_ACCESS_CODE   # paste a long random code when prompted
+npm run deploy
+```
+
+The code is entered at `https://x.merqato.digital/cayo-coco`. It signs in the Cayo Coco owner account and sets the normal one-year session cookie, so the team does not need email or password while the product is still being built. Codes are matched without spaces, dashes or case. If the secret is missing or shorter than 8 characters, the page says access is not set up yet. Rotating the secret only changes the code new devices need; sessions already created stay valid until they expire or sign out. For local work, put a test code under the same name in `.dev.vars`.
+
+**The magic dashboard link** still exists for the master admin and for `load-cayo-coco.mjs` itself. It belongs to `agent@merqato.digital`, which is created if it is new, so it opens `/master-admin` too. On a computer, `npm run load:cayo-coco` creates a fresh one each time; GitHub prints none because everyone can read its log. That link is `https://x.merqato.digital/api/open/` plus a key that only the team has, and `DASHBOARD_LINK_HASH` in the workflow is that key's SHA-256.
 
 For another master admin, add the email address to `MASTER_ADMIN_EMAILS` in `wrangler.toml` (comma-separated), deploy, and create an account with it at `/master-admin`. Never commit API keys, `.dev.vars`, or customer data.
 
@@ -204,13 +225,14 @@ For another master admin, add the email address to `MASTER_ADMIN_EMAILS` in `wra
 | Item | Status |
 | --- | --- |
 | Cayo Coco guest hub content, logo and images | Done (official resort website + supplied Booking logo); reviews section shows the real Google rating (4.3/5, 70 reviews) first, the Booking.com score breakdown second, and a branded Google review guide whose button opens Cayo Coco's verified Google review form (`placeid=ChIJ-Zrrz34XtzMRJPi68T3jlIk`), plus a scannable QR code and a separate private feedback form |
-| Cayo Coco account | Ready to load with `npm run load:cayo-coco`; not on the live database yet |
+| Cayo Coco account | Loaded with `npm run load:cayo-coco`; its content can be edited from `/cayo-coco` |
 | Cayo Coco owner dashboard (analytics, reports, rooms, stock, payments ledger) | Done. The real account starts at ₱0; the demo shows sample figures |
 | Booking/order/feedback/content persistence | Saved in D1 through the API; on demo pages, in the browser |
 | Worker API routes, auth, D1 schema | Implemented; no automated Worker tests yet |
-| Remote D1 | Schema migrated; no business in it yet |
+| Remote D1 | Schema migrated; Cayo Coco's real content loaded |
 | R2 bucket | Holds the photos and logos that businesses upload |
-| `go.merqato.digital` | Configured; exists from the next deploy |
+| `go.merqato.digital` | Worker custom domain; Cayo Coco guest hub at `/cayo-coco` and `/cayo-coco-island-glamping` |
+| `/cayo-coco` access code | Worker secret `CAYO_COCO_ACCESS_CODE`; no email or password entry for Cayo Coco |
 | `MASTER_ADMIN_EMAILS` | `agent@merqato.digital`; `npm run load:cayo-coco` creates its account and prints a link that opens it |
 | Sign-in | On the live site for every page without `?demo=1`; off in local development and previews |
 | Cayo Coco Booking.com public review text | Not imported; only the supplied score and category scores are shown |

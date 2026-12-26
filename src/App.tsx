@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect, useLayoutEffect } from "react";
-import { BrowserRouter, Route, Routes, useLocation } from "react-router-dom";
+import { BrowserRouter, Navigate, Route, Routes, useLocation } from "react-router-dom";
 import { Toaster as Sonner } from "@/components/ui/sonner";
 import { Toaster } from "@/components/ui/toaster";
 import { TooltipProvider } from "@/components/ui/tooltip";
@@ -11,6 +11,7 @@ const MerqatoHome = lazy(() => import("./merqato/pages/MerqatoHome"));
 const GuestPage = lazy(() => import("./merqato/pages/GuestPage"));
 const DashboardPage = lazy(() => import("./merqato/pages/DashboardPage"));
 const OnboardingPage = lazy(() => import("./merqato/pages/OnboardingPage"));
+const CayoCocoAccessPage = lazy(() => import("./merqato/pages/CayoCocoAccessPage"));
 const MasterAdminPage = lazy(() => import("./merqato/pages/MasterAdminPage"));
 const NotFound = lazy(() => import("./merqato/pages/NotFound"));
 
@@ -27,15 +28,19 @@ function SearchMeta() {
   useEffect(() => {
     const host = isGuestHost() ? GUEST_HOST : "merqato.digital";
     const url = `https://${host}` + (pathname === "/" ? "/" : pathname.replace(/\/+$/, ""));
-    const section = pathname.startsWith("/dashboard")
-      ? "Owner dashboard"
-      : pathname === "/onboarding"
-        ? "Get started"
-        : pathname.startsWith("/g/") || isGuestHost()
-          ? "Guest experience"
-          : pathname === "/master-admin"
-            ? "Platform administration"
-            : "Your business, in your control";
+    const section = isGuestHost()
+      ? "Guest experience"
+      : pathname.startsWith("/dashboard")
+        ? "Owner dashboard"
+        : pathname === "/onboarding"
+          ? "Get started"
+          : pathname === "/cayo-coco" || pathname === "/cayococo"
+            ? "Cayo Coco workspace"
+            : pathname.startsWith("/g/")
+              ? "Guest experience"
+              : pathname === "/master-admin"
+                ? "Platform administration"
+                : "Your business, in your control";
     document.title = `MerQato One | ${section}`;
     const ogTitle = document.head.querySelector<HTMLMetaElement>('meta[property="og:title"]');
     if (ogTitle) ogTitle.content = document.title;
@@ -76,6 +81,8 @@ function AppContent() {
                   <Route path="/" element={<MerqatoHome />} />
                   <Route path="/merqato" element={<MerqatoHome />} />
                   <Route path="/onboarding" element={<OnboardingPage />} />
+                  <Route path="/cayo-coco" element={<CayoCocoAccessPage />} />
+                  <Route path="/cayococo" element={<Navigate to="/cayo-coco" replace />} />
                   <Route path="/dashboard/*" element={<DashboardPage />} />
                   <Route path="/master-admin" element={<MasterAdminPage />} />
                   <Route path="/g/:slug/*" element={<GuestPage />} />

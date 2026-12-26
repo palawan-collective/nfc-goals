@@ -1,0 +1,98 @@
+/* Cayo Coco's dedicated owner access page: one team code, no email or password. */
+.mq-coco-access .mq-auth-art {
+  background: #082a30 url('/images/cayo-coco/hero.jpg') center / cover;
+}
+.mq-coco-access .mq-auth-art::before {
+  background: linear-gradient(0deg, #061f24f2, #082a3075), linear-gradient(90deg, #082a30d9, #082a3024);
+}
+.mq-coco-access .mq-auth-art h1 em { color: #f0cd78; }
+.mq-coco-access .mq-auth-art > div > p:last-child { max-width: 420px; }
+.mq-coco-access__logo {
+  display: block;
+  width: 126px;
+  height: 126px;
+  margin-bottom: 28px;
+  border: 2px solid #ffffff66;
+  border-radius: 50%;
+  background: #fff;
+  padding: 7px;
+  object-fit: contain;
+  box-shadow: 0 18px 40px #00121659;
+}
+.mq-coco-access__form { width: min(100%, 400px); gap: 0; }
+.mq-coco-access__home { display: inline-flex; align-self: flex-start; margin-bottom: 34px; }
+.mq-coco-access__form header { margin-bottom: 22px; }
+.mq-coco-access__form header h2 { margin: 0 0 9px; font-family: "Playfair Display", serif; font-size: clamp(30px, 3vw, 36px); line-height: 1.06; }
+.mq-coco-access__form header > p:last-child { margin: 0; color: #5d6d68; font-size: 14px; line-height: 1.65; }
+.mq-coco-access__form .mq-eyebrow { margin-bottom: 10px; color: #b07b17; }
+.mq-coco-access__checking { margin: 10px 0 0; color: #5d6d68; font-size: 13px; }
+.mq-coco-access__code-form { display: flex; flex-direction: column; gap: 10px; }
+.mq-coco-access__code-form label { color: #425b58; font-size: 11px; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; }
+.mq-coco-access__field { position: relative; }
+.mq-coco-access__field > svg {
+  position: absolute;
+  top: 50%;
+  left: 15px;
+  width: 17px;
+  height: 17px;
+  color: #64827a;
+  pointer-events: none;
+  transform: translateY(-50%);
+}
+.mq-coco-access__field input {
+  width: 100%;
+  min-height: 54px;
+  border: 1px solid #cfdcd5;
+  border-radius: 10px;
+  outline: none;
+  background: #fff;
+  padding: 12px 14px 12px 43px;
+  color: #14332f;
+  font: 700 16px/1.2 "DM Sans", sans-serif;
+  letter-spacing: .12em;
+  text-transform: uppercase;
+  transition: border .2s, box-shadow .2s;
+}
+.mq-coco-access__field input::placeholder { color: #a4b3ad; font-weight: 600; letter-spacing: .1em; }
+.mq-coco-access__field input:focus { border-color: #2f7d73; box-shadow: 0 0 0 3px #2f7d7324; }
+.mq-coco-access__code-form .mq-primary-button { width: 100%; min-height: 48px; margin-top: 4px; background: #14332f; box-shadow: 0 8px 18px #14332f2b; }
+.mq-coco-access__code-form .mq-primary-button:hover { background: #1f514b; }
+.mq-coco-access__code-form .mq-form-error { margin: 2px 0 0; }
+.mq-coco-access__signed-in { display: flex; flex-direction: column; gap: 13px; }
+.mq-coco-access__signed-in > p {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  margin: 0;
+  border: 1px solid #cfe2d8;
+  border-radius: 10px;
+  background: #f2f8f4;
+  padding: 12px 13px;
+  color: #24443d;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.5;
+}
+.mq-coco-access__signed-in > p svg { width: 17px; height: 17px; flex: 0 0 auto; margin-top: 1px; color: #2f7d73; }
+.mq-coco-access__signed-in .mq-primary-button { width: 100%; min-height: 48px; background: #14332f; }
+.mq-coco-access__signed-in .mq-text-button { align-self: center; color: #1f5b54; font-size: 12px; font-weight: 700; }
+.mq-coco-access__links { display: flex; flex-wrap: wrap; gap: 10px 18px; margin-top: 22px; padding-top: 18px; border-top: 1px solid #e2e9e3; }
+.mq-coco-access__links a { display: inline-flex; align-items: center; gap: 5px; color: #1f5b54 !important; font-size: 12px; font-weight: 700; text-decoration: none; }
+.mq-coco-access__links a:hover { text-decoration: underline; }
+.mq-coco-access__links svg { width: 13px; height: 13px; }
+.mq-coco-access__note {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin: 22px 0 0;
+  color: #71807e;
+  font-size: 11.5px;
+  line-height: 1.65;
+}
+.mq-coco-access__note svg { width: 15px; height: 15px; flex: 0 0 auto; margin-top: 2px; color: #64827a; }
+
+@media (max-width: 960px) {
+  .mq-coco-access .mq-auth-form-wrap { align-items: flex-start; padding: 28px 22px 38px; }
+  .mq-coco-access__home { margin-bottom: 28px; }
+  .mq-coco-access__logo { width: 96px; height: 96px; margin-bottom: 20px; }
+}

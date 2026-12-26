@@ -6,9 +6,18 @@
 import type { GuestInfo, RoomType } from "./types";
 
 export const CAYO_COCO_SLUG = "cayo-coco-island-glamping";
+/** Short address for Cayo Coco's guest links and for its dedicated access page. */
+export const CAYO_COCO_SHORT_SLUG = "cayo-coco";
+
+/** The short Cayo Coco addresses and the old spelling all open the real Cayo Coco account. */
+export function resolveBusinessSlug(slug?: string) {
+  const clean = slug?.trim().toLowerCase();
+  if (!clean) return clean;
+  return clean === CAYO_COCO_SHORT_SLUG || clean === "cayococo" ? CAYO_COCO_SLUG : clean;
+}
 
 export function isCayoCoco(slug?: string) {
-  return slug === CAYO_COCO_SLUG;
+  return resolveBusinessSlug(slug) === CAYO_COCO_SLUG;
 }
 
 /** The words on the owner's design of the guest Wi-Fi page. */

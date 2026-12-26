@@ -2,7 +2,7 @@
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { createDemoData, demoBusinessId } from "./demo";
-import { CAYO_COCO_SLUG } from "./cayoCoco";
+import { CAYO_COCO_SLUG, resolveBusinessSlug } from "./cayoCoco";
 import { BUILD_OPEN_ACCESS } from "./buildMode";
 import * as live from "./live";
 import type {
@@ -132,7 +132,8 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   const requestRef = useRef(0);
   const demoWorkspacesRef = useRef<Record<string, WorkspaceData>>(otherDemos);
   const ownerArea = location.pathname.startsWith("/dashboard");
-  const slug = location.pathname.match(/^\/g\/([^/]+)/)?.[1] || (isGuestHost() ? location.pathname.match(/^\/([^/]+)/)?.[1] : undefined);
+  const rawSlug = location.pathname.match(/^\/g\/([^/]+)/)?.[1] || (isGuestHost() ? location.pathname.match(/^\/([^/]+)/)?.[1] : undefined);
+  const slug = resolveBusinessSlug(rawSlug);
   const requestedBusinessId = new URLSearchParams(location.search).get("business") || undefined;
   const invitationToken = new URLSearchParams(location.search).get("invite") || undefined;
   // What the API loads for this address. Opening another one shows the loader; reloading after a save keeps the page up.

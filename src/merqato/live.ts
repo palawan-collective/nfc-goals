@@ -9,6 +9,7 @@ import { paymentMethodErrors } from "./payments";
 export type LiveUser = { id: string; email: string; name: string; master?: boolean; noLogin?: boolean };
 export type LiveSession = { user: LiveUser };
 export type OwnerWorkspace = { data: WorkspaceData; authenticated: boolean; user?: LiveUser; businesses: Business[] };
+export type ClientAccessStatus = { authenticated: boolean; businessId?: string; slug?: string; name?: string };
 
 async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   const headers = new Headers(init.headers);
@@ -162,6 +163,16 @@ export async function createBusiness(business: Business) {
 export async function getSession(): Promise<LiveSession | null> {
   const result = await request<{ session: LiveSession | null }>("/session");
   return result.session;
+}
+
+/** Whether this device already has a session that can open Cayo Coco. */
+export function getCayoCocoAccessStatus() {
+  return request<ClientAccessStatus>("/access/cayo-coco");
+}
+
+/** Signs in to the Cayo Coco owner workspace with the shared team access code. */
+export function openCayoCoco(code: string) {
+  return send<{ ok: true; businessId: string; slug: string; name: string }>("/access/cayo-coco", "POST", { code });
 }
 
 export async function isSlugAvailable(slug: string) {

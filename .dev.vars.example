@@ -1,2 +1,4 @@
 # Non-secret local settings. Keep real credentials in .dev.vars, which is ignored.
 MASTER_ADMIN_EMAILS=owner@example.com
+# Local-only test code for /cayo-coco. Production uses a Worker secret with the same name.
+CAYO_COCO_ACCESS_CODE=LOCAL-TEST-CODE-01

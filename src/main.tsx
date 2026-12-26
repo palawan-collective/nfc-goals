@@ -6,6 +6,7 @@ import "./merqato/platform-features.css";
 import "./merqato/guest.css";
 import "./merqato/dashboard.css";
 import "./merqato/admin.css";
+import "./merqato/access.css";
 import "./merqato/responsive.css";
 
 createRoot(document.getElementById("root")!).render(<App />);

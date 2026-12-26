@@ -8,6 +8,7 @@ import {
 } from "./lib";
 
 const SESSION_COOKIE = "merqato_session";
+const CAYO_COCO_SLUG = "cayo-coco-island-glamping";
 const businessFields = [
   "slug", "name", "category", "location", "tagline", "description", "logo_url",
   "hero_image_url", "accent_color", "heading_font", "body_font", "published",
@@ -73,6 +74,37 @@ function normalizeEmail(value: unknown) {
 function validSlug(value: unknown) {
   const slug = text(value).trim().toLowerCase();
   return slug.length >= 3 && slug.length <= 80 && /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug) ? slug : "";
+}
+
+/** Codes are compared without spaces, dashes or case, so COCO-7F2K and coco7f2k are the same code. */
+function normalizeAccessCode(value: unknown) {
+  return text(value).toUpperCase().replace(/[^A-Z0-9]/g, "");
+}
+
+async function cayoCocoAccessStatus(db: D1Database, env: Env, request: Request) {
+  const business = await first(db, "SELECT id, slug, name FROM businesses WHERE slug = ?", CAYO_COCO_SLUG);
+  const user = await getUser(db, env, request);
+  if (!business || !user || !await isTeamMember(db, env, user, business.id)) return json({ authenticated: false });
+  return json({ authenticated: true, businessId: business.id, slug: business.slug, name: business.name });
+}
+
+async function openCayoCoco(db: D1Database, env: Env, request: Request) {
+  const configured = normalizeAccessCode(env.CAYO_COCO_ACCESS_CODE);
+  if (configured.length < 8) throw new ApiError("Cayo Coco access is not set up yet. Ask MerQato to finish the setup.", 503);
+  const body = await readJson(request);
+  const entered = normalizeAccessCode(body.code);
+  if (!entered || await sha256(entered) !== await sha256(configured)) throw new ApiError("That access code is not right.", 401);
+  const business = await first(db, "SELECT id, slug, name FROM businesses WHERE slug = ?", CAYO_COCO_SLUG);
+  if (!business) throw new ApiError("Cayo Coco is not loaded yet. Run the Cayo Coco loader first.", 409);
+  const owner = await first(
+    db,
+    "SELECT u.id, u.email, u.name FROM business_members m JOIN users u ON u.id = m.user_id WHERE m.business_id = ? AND m.role = 'owner' AND m.user_id IS NOT NULL ORDER BY m.created_at LIMIT 1",
+    business.id,
+  );
+  if (!owner) throw new ApiError("Cayo Coco has no owner account yet.", 409);
+  const user: User = { id: owner.id, email: owner.email, name: owner.name };
+  const { token } = await createSession(db, user);
+  return json({ ok: true, businessId: business.id, slug: business.slug, name: business.name }, 200, { "set-cookie": sessionCookie(request, token) });
 }
 
 function sessionToken(request: Request) {
@@ -181,6 +213,8 @@ async function route(request: Request, env: Env): Promise<Response> {
     const user = await getUser(env.DB, env, request);
     return json({ session: user ? { user } : null });
   }
+  if (path === "/api/access/cayo-coco" && method === "GET") return cayoCocoAccessStatus(env.DB, env, request);
+  if (path === "/api/access/cayo-coco" && method === "POST") return openCayoCoco(env.DB, env, request);
   if (path === "/api/auth/signup" && method === "POST") {
     const body = await readJson(request);
     const email = normalizeEmail(body.email);

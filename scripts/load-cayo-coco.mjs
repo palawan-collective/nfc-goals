@@ -96,6 +96,7 @@ async function main() {
   if (!open) console.log("To fill in from the dashboard: room rates and unit counts, payment account details, stock.");
   console.log(`\nGuest page: ${site}/g/${business.slug}`);
   if (inGitHub) return; // Everyone can read this log.
+  console.log(`Cayo Coco:  ${site}/cayo-coco (enter the shared access code)`);
   console.log(`Dashboard:  ${dashboard}`);
   if (!noLogin) console.log("            This link opens it without a login, on any phone or computer. Keep it.");
 }

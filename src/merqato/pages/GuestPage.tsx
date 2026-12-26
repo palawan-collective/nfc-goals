@@ -13,14 +13,14 @@ import { GuestRatingPanel, ReviewGuideCard, hasReviewScores, reviewScoreLine } f
 import { RewardsHub } from "../components/Rewards";
 import WifiPanel from "../components/WifiPanel";
 import { isCashName, isPaymentMethodVisible, isValidPaymentQrUrl, paymentChoices, paymentMethodKey } from "../payments";
-import { guestCardImages, isCayoCoco } from "../cayoCoco";
+import { guestCardImages, isCayoCoco, resolveBusinessSlug } from "../cayoCoco";
 import { bookingServices, guestInfo } from "../guestInfo";
 import { isSampleWorkspace } from "../dashboardData";
 import type { Business, MenuItem, Order, PaymentMethod, RoomType } from "../types";
 import { formatPeso, guestTheme, hasWifi, isGuestHost, withDemo } from "../utils";
 
 export default function GuestPage() {
-  const { slug } = useParams();
+  const slug = resolveBusinessSlug(useParams().slug);
   const { data, state, error } = useWorkspace();
   if (state === "loading") return <div className="mq-guest-loading"><PalmMark /><span>Opening your digital destination…</span></div>;
   if (state === "error") return <div className="mq-guest-loading"><ShieldCheck /><h1>We couldn’t open this page</h1><p>{error}</p><Link to="/">Return to MerQato</Link></div>;
@@ -31,7 +31,7 @@ export default function GuestPage() {
 }
 
 function GuestExperience() {
-  const { slug } = useParams();
+  const slug = resolveBusinessSlug(useParams().slug) || "";
   const location = useLocation();
   const { data, mode, recordScan } = useWorkspace();
   const business = data.business!;
