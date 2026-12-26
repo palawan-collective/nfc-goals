@@ -103,7 +103,7 @@ merqato-one/
 | `/g/:slug` | Public guest hub; Cayo Coco account: `/g/cayo-coco` or `/g/cayo-coco-island-glamping` |
 | `/master-admin` | Platform-wide administration |
 
-Guest hub sub-routes are `menu`, `book`, `payments`, `wifi`, `rewards`, `feedback` and `contact`. On `go.merqato.digital` the same hub is served at `/:slug`; Cayo Coco's short guest address is `https://go.merqato.digital/cayo-coco`.
+Guest hub sub-routes are `menu`, `book`, `payments`, `wifi`, `rewards`, `feedback` and `contact`. The same hub is served on `x.merqato.digital/g/:slug`, which is the address used in QR codes, dashboard links and the guest preview. `go.merqato.digital/:slug` remains an alias (Cayo Coco at `https://go.merqato.digital/cayo-coco`), but it is not used in QR codes or buttons because some local DNS resolvers still cache the newer `go.` subdomain as missing.
 
 ### Clear addresses for Cayo Coco
 
@@ -111,7 +111,8 @@ Guest hub sub-routes are `menu`, `book`, `payments`, `wifi`, `rewards`, `feedbac
 | --- | --- |
 | `https://x.merqato.digital/` | MerQato One marketing home for people learning about the platform |
 | `https://x.merqato.digital/cayo-coco` | Cayo Coco owner workspace sign-in: enter the shared team access code once per device; no email or password |
-| `https://go.merqato.digital/cayo-coco` | Cayo Coco guest hub for QR codes, NFC tags and guest links |
+| `https://x.merqato.digital/g/cayo-coco` (or `/g/cayo-coco-island-glamping`) | Cayo Coco guest hub for QR codes, NFC tags and guest links |
+| `https://go.merqato.digital/cayo-coco` | Optional short alias of the same guest hub; works on public DNS, not used while local resolvers may still return NXDOMAIN |
 | `https://x.merqato.digital/dashboard` | Generic owner/staff email sign-in for future businesses; Cayo Coco does not need it |
 
 `go.merqato.digital/` itself has no business name, so it sends visitors to the marketing home; guest pages always include a business slug.
@@ -184,7 +185,7 @@ Current baseline: typecheck passes, 11 test files / 66 tests pass, production bu
 - D1 database `merqato-one` (`cefb7f65-0124-443a-b31c-bb17b4cb16c7`)
 - R2 bucket `merqato-one-files`
 - Custom domain `x.merqato.digital`: the platform (`workers_dev = true` adds a `workers.dev` address)
-- Custom domain `go.merqato.digital`: the address inside every QR code and NFC tag. Cloudflare creates its DNS record on the first deploy. Without a business name it leads to the platform.
+- Custom domain `go.merqato.digital`: optional short alias for guest hubs. Cloudflare creates its DNS record on the first deploy. Without a business name it leads to the platform. It is not used in QR codes or dashboard links; `x.merqato.digital/g/:slug` is the primary guest address.
 - Static assets from `./dist`, SPA fallback, Worker first on `/api/*`
 
 **GitHub publishes every push to `main` by itself** once the checks have passed: the job `publish` in `.github/workflows/ci.yml`, which runs `npm run go-live`. Until pull request 3 is merged, a push to its branch publishes too. This needs a Cloudflare key, once:
@@ -231,7 +232,7 @@ For another master admin, add the email address to `MASTER_ADMIN_EMAILS` in `wra
 | Worker API routes, auth, D1 schema | Implemented; no automated Worker tests yet |
 | Remote D1 | Schema migrated; Cayo Coco's real content loaded |
 | R2 bucket | Holds the photos and logos that businesses upload |
-| `go.merqato.digital` | Worker custom domain; Cayo Coco guest hub at `/cayo-coco` and `/cayo-coco-island-glamping` |
+| `go.merqato.digital` | Worker custom domain alias; public DNS resolves it, but local resolvers that cached it as missing do not. Primary guest links use `x.merqato.digital/g/:slug` instead |
 | `/cayo-coco` access code | Worker secret `CAYO_COCO_ACCESS_CODE`; no email or password entry for Cayo Coco |
 | `MASTER_ADMIN_EMAILS` | `agent@merqato.digital`; `npm run load:cayo-coco` creates its account and prints a link that opens it |
 | Sign-in | On the live site for every page without `?demo=1`; off in local development and previews |

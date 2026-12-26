@@ -27,7 +27,8 @@ Give Palawan resorts, restaurants, cafes, tours and service businesses one perma
 
 - Local app: `http://127.0.0.1:8080` (`npm run dev`); local Worker API: `http://127.0.0.1:8787` (`npm run dev:worker`; sets `NO_LOGIN=true`)
 - Production: `https://x.merqato.digital/` (marketing home, `/cayo-coco` owner access, `/dashboard/*`, `/g/:slug`)
-- QR/NFC guest domain: `https://go.merqato.digital/` (Worker custom domain; `/cayo-coco` and `/cayo-coco-island-glamping` serve Cayo Coco's guest hub)
+- Primary guest address: `https://x.merqato.digital/g/:slug` (Cayo Coco: `/g/cayo-coco` and `/g/cayo-coco-island-glamping`). This is what QR codes, dashboard labels and preview links use.
+- Optional short alias: `https://go.merqato.digital/` (Worker custom domain; `/cayo-coco` and `/cayo-coco-island-glamping` serve Cayo Coco's guest hub). Public DNS returns Cloudflare A records, but the owner network's resolver (10.47.78.197) returns NXDOMAIN for the newer `go.` name, so it is not used in UI links.
 - Cloudflare account: MerQato Digital (`4322261acf290539b992fbd803039ca7`)
 - Worker: `merqato-one`
 - D1: `merqato-one` (`cefb7f65-0124-443a-b31c-bb17b4cb16c7`)
@@ -56,7 +57,8 @@ Give Palawan resorts, restaurants, cafes, tours and service businesses one perma
 - Migration `0003_costs_and_rooms.sql` and `0004_access_attempts.sql` applied to remote D1.
 - Cayo Coco loaded: 1 user, 1 business, 9 menu items, 4 room types, 3 promotions, 7 payment methods, 4 QR tags, 0 orders, 0 bookings.
 - Worker secret `CAYO_COCO_ACCESS_CODE` is set to the owner-chosen short 4-digit code (stored only as the Worker secret, not in Git). The code check accepts 4+ characters and blocks an address for 15 minutes after 5 wrong tries (D1 table `access_attempts`). Verified wrong code → 401, 5 wrong tries → 429, correct code → 200 plus working owner session (`/api/owner` shows menu=9, rooms=4, offers=3, payment methods=7, tags=4).
-- `go.merqato.digital` is attached as a Worker custom domain; public DNS (1.1.1.1, 8.8.8.8) resolves to Cloudflare and `curl --resolve` returns 200 on `/`, `/cayo-coco`, `/cayo-coco-island-glamping`. The owner's Windows resolver had not yet refreshed its earlier negative lookup at last check.
+- `go.merqato.digital` is attached as a Worker custom domain; authoritative Cloudflare DNS and public resolvers (1.1.1.1, 8.8.8.8) return A records, and requests forced to Cloudflare's IP return 200. The owner network's DNS (10.47.78.197) returns NXDOMAIN for `go.merqato.digital`, which caused dashboard "Open in a new tab" and QR scans on that network to fail. Fixed by pointing guest links and QR codes at `https://x.merqato.digital/g/<slug>`. `go.merqato.digital` remains an alias on public DNS.
+- Endpoint check: `/api/health`, `/api/session`, `/api/access/cayo-coco`, `/api/owner`, `/api/activity`, `/api/master`, `/api/master/operations`, `/api/slug-available` and `/api/public/cayo-coco-island-glamping` all return 200 with a valid session; `/api/public/cayo-coco` now resolves the alias server-side too.
 - Browser checks on live: `/cayo-coco` at 390/768/1440 with no horizontal overflow; wrong code shows inline error and keeps the form; correct code lands on `/dashboard?business=<id>` with Cayo Coco loaded; signed-in shortcut state works; `/g/cayo-coco` renders the guest hub.
 - GitHub Actions still has no `CLOUDFLARE_API_TOKEN`, so the CI `publish` job is skipped and deploys are manual via `npm run go-live` / `wrangler deploy`.
 - No agent-run onboarding or daily-maintenance service exists in the codebase yet; current automation is limited to the two deployment/loader scripts and owner/master-admin UI.
@@ -81,7 +83,7 @@ Give Palawan resorts, restaurants, cafes, tours and service businesses one perma
 ## Definition of done (project-specific)
 
 - [Done] PR #3 work deployed to `https://x.merqato.digital/`, migration `0003` applied, Cayo Coco loaded, dedicated `/cayo-coco` access live and verified at 390/768/1440 px.
-- Guest hub works at `https://x.merqato.digital/g/cayo-coco`; `go.merqato.digital` resolves on public DNS and serves the Worker (verify again once the owner's local resolver refreshes).
+- Guest hub works at `https://x.merqato.digital/g/cayo-coco` and `/g/cayo-coco-island-glamping`; QR codes and preview links use that domain so they resolve on the owner's network. `go.merqato.digital` works on public DNS as an alias only.
 - PR #3 merged to `main` so GitHub matches production, and GitHub Actions auto-publish enabled with `CLOUDFLARE_API_TOKEN`.
 - Agent onboarding can create a business workspace from a template, seed content, and produce the owner's dashboard link and guest link without manual dashboard work.
 - Agent daily maintenance runs on a schedule with logs: new orders/bookings/feedback triage, stock/room/report checks, content/publishing checks, backup/health checks, and an audit trail visible to the owner.

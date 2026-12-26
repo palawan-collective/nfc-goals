@@ -3,10 +3,10 @@ import { Link, useNavigate } from "react-router-dom";
 import { ArrowRight, ArrowUpRight, Check, KeyRound, ShieldCheck } from "lucide-react";
 import * as live from "../live";
 import { MerqatoLogo } from "../components/Brand";
-import { CAYO_COCO_SHORT_SLUG, CAYO_COCO_SLUG } from "../cayoCoco";
-import { GUEST_HOST } from "../utils";
+import { CAYO_COCO_SLUG } from "../cayoCoco";
+import { guestUrl } from "../utils";
 
-const guestUrl = import.meta.env.DEV ? `/g/${CAYO_COCO_SLUG}` : `https://${GUEST_HOST}/${CAYO_COCO_SHORT_SLUG}`;
+const cocoGuestUrl = import.meta.env.DEV ? `/g/${CAYO_COCO_SLUG}` : guestUrl(CAYO_COCO_SLUG);
 
 /** Cayo Coco's own way in, while the workspace still uses a shared team code instead of email and password. */
 export default function CayoCocoAccessPage() {
@@ -96,7 +96,7 @@ export default function CayoCocoAccessPage() {
         </form>}
 
         <div className="mq-coco-access__links">
-          <a href={guestUrl} target="_blank" rel="noreferrer">View Cayo Coco guest page <ArrowUpRight /></a>
+          <a href={cocoGuestUrl} target="_blank" rel="noreferrer">View Cayo Coco guest page <ArrowUpRight /></a>
           <Link to="/">Back to MerQato One</Link>
         </div>
 

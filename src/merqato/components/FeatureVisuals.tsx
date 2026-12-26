@@ -39,7 +39,7 @@ export function RewardsFeatureVisual() {
             })}
           </div>
           <div className="mq-fv-vip__qr">
-            <QRCodeSVG value="https://go.merqato.digital/your-business" size={40} level="M" fgColor="#0c2b27" bgColor="#ffffff" />
+            <QRCodeSVG value="https://x.merqato.digital/g/your-business" size={40} level="M" fgColor="#0c2b27" bgColor="#ffffff" />
             <small>SCAN &amp; STAMP</small>
           </div>
         </div>

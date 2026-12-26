@@ -278,7 +278,9 @@ async function route(request: Request, env: Env): Promise<Response> {
   }
   const publicMatch = path.match(/^\/api\/public\/([^/]+)$/);
   if (publicMatch && method === "GET") {
-    const data = await loadPublicWorkspace(env.DB, env, decodeURIComponent(publicMatch[1]), request);
+    const publicSlug = decodeURIComponent(publicMatch[1]);
+    const slug = publicSlug === "cayo-coco" || publicSlug === "cayococo" ? CAYO_COCO_SLUG : publicSlug;
+    const data = await loadPublicWorkspace(env.DB, env, slug, request);
     return json({ data });
   }
   if (path === "/api/owner" && method === "GET") return ownerWorkspace(env.DB, env, request, url);

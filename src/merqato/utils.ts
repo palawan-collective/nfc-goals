@@ -59,6 +59,8 @@ export const GUEST_PREVIEW = "#guest-page";
 
 /** Permanent QR/NFC links live on this host; everywhere else the guest hub is at /g/:slug. */
 export const GUEST_HOST = "go.merqato.digital";
+/** Text form of the public guest link shown in the dashboard. */
+export const GUEST_LINK_HOST = "x.merqato.digital/g";
 /** The platform itself: homepage, sign-up, owner dashboard. */
 export const APP_URL = "https://x.merqato.digital";
 
@@ -66,11 +68,16 @@ export function isGuestHost(hostname = window.location.hostname) {
   return hostname === GUEST_HOST || hostname.endsWith(`.${GUEST_HOST}`);
 }
 
+/** Public guest link on the platform domain: it resolves everywhere, including networks where go.merqato.digital is still cached as missing. */
+export function guestUrl(slug: string) {
+  return `${APP_URL}/g/${slug}`;
+}
+
 export function permanentGuestUrl(business: Business, tag?: QrTag, source: "qr" | "nfc" = "qr") {
   const params = new URLSearchParams();
   if (tag) params.set("tag", tag.tagKey);
   params.set("source", source);
-  return `https://${GUEST_HOST}/${business.slug}?${params.toString()}`;
+  return `${guestUrl(business.slug)}?${params.toString()}`;
 }
 
 export function relativeTime(value: string) {
