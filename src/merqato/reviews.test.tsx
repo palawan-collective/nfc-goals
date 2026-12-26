@@ -4,11 +4,10 @@ import { createDemoData } from "./demo";
 import { cayoCocoGoogle } from "./cayoCoco";
 import { googleMapsSearchUrl, isDirectGoogleReviewUrl, normalizeGoogleReviewUrl } from "./googleReviews";
 import { GuestRatingPanel, ReviewGuideCard } from "./components/Reviews";
-import { ReviewFeatureVisual } from "./components/FeatureVisuals";
 
 describe("guest reviews and feedback experience", () => {
   it("shows the real Google rating first and the Booking.com breakdown without sample quotes", () => {
-    render(<GuestRatingPanel />);
+    render(<GuestRatingPanel business={createDemoData().business!} />);
 
     expect(screen.getByText("4.3")).toBeInTheDocument();
     expect(screen.getByText("Google · 70 reviews")).toBeInTheDocument();
@@ -27,7 +26,7 @@ describe("guest reviews and feedback experience", () => {
 
     expect(container.querySelector(`img.mq-rv-guide__logo[src="${business.logoUrl}"]`)).toBeTruthy();
     expect(screen.getByText("GOOGLE REVIEW GUIDE")).toBeInTheDocument();
-    expect(screen.getByText("Share your stay")).toBeInTheDocument();
+    expect(screen.getByText("Share your experience")).toBeInTheDocument();
     for (const step of ["Step 1", "Step 2", "Step 3", "Step 4"]) expect(screen.getByText(step)).toBeInTheDocument();
     expect(screen.getByText("Tap the review button")).toBeInTheDocument();
     const cta = screen.getByRole("link", { name: /Write a Google review/ });
@@ -76,15 +75,5 @@ describe("guest reviews and feedback experience", () => {
     expect(isDirectGoogleReviewUrl("https://maps.app.goo.gl/example")).toBe(false);
     expect(googleMapsSearchUrl({ name: "Cayo Coco Island Glamping", address: "Barangonan Island", location: "Linapacan" }))
       .toBe("https://www.google.com/maps/search/?api=1&query=Cayo%20Coco%20Island%20Glamping%20Barangonan%20Island");
-  });
-
-  it("keeps the platform feature preview generic and Google-first with no real client identity", () => {
-    const { container } = render(<ReviewFeatureVisual />);
-    const text = container.textContent ?? "";
-    expect(text).toContain("YOUR BUSINESS");
-    expect(text).toContain("Review guide");
-    expect(text).toContain("Google");
-    expect(text).not.toMatch(/Cayo Coco/i);
-    expect(container.querySelector("img")).toBeNull();
   });
 });

@@ -1,41 +1,15 @@
-import { useEffect, useRef, useState, type CSSProperties, type ReactElement } from "react";
+import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { Link } from "react-router-dom";
 import {
-  ArrowRight, ArrowUpRight, BarChart3, CalendarCheck, Check, ChevronRight,
-  CircleDollarSign, Clock3, Compass, CreditCard, Facebook, Globe2, Instagram,
-  LayoutDashboard, Menu, MessageCircleMore, MonitorSmartphone, Nfc, QrCode, RotateCw, ShieldCheck,
-  ShoppingBag, Sparkles, Star, Store, Wifi, Zap,
-  type LucideIcon,
+  ArrowRight, ArrowUpRight, BarChart3, CalendarCheck, Check, Compass, Facebook,
+  Globe2, Instagram, LayoutDashboard, Menu, MessageCircleMore, MonitorSmartphone,
+  Nfc, QrCode, RotateCw, ShieldCheck, ShoppingBag, Star, Store, Zap,
 } from "lucide-react";
 import DeviceShowcase from "../components/Showcase";
-import { RewardsFeatureVisual } from "../components/FeatureVisuals";
+import PlatformFeatures from "../components/PlatformFeatures";
+import Pricing from "../components/Pricing";
 import { MerqatoLogo, PalmMark } from "../components/Brand";
 import { withDemo } from "../utils";
-
-type PlatformFeatureVisual = "rewards";
-
-type PlatformFeature = {
-  icon: LucideIcon;
-  title: string;
-  copy: string;
-  to: string;
-  visual?: PlatformFeatureVisual;
-  image?: string;
-  imageAlt?: string;
-};
-
-const featureVisuals: Record<PlatformFeatureVisual, () => ReactElement> = {
-  rewards: RewardsFeatureVisual,
-};
-
-const features: PlatformFeature[] = [
-  { icon: Menu, title: "Menus, products & services", copy: "A beautiful catalogue with prices, photos and live availability.", image: "/images/merqato/features/menus.jpg", imageAlt: "All-day menu screen with dishes, prices and a scan-to-menu QR code for Table 04", to: "/g/cayo-coco-island-glamping/menu?demo=1" },
-  { icon: ShoppingBag, title: "Orders & bookings", copy: "Let guests order or request a reservation without creating an account.", image: "/images/merqato/features/orders-bookings.jpg", imageAlt: "Order being prepared with its progress and a confirmed lagoon tour booking request", to: "/g/cayo-coco-island-glamping/book?demo=1" },
-  { icon: CreditCard, title: "Flexible payments", copy: "GCash, Maya, QR Ph, Moretta Pay for foreign guests, bank-to-bank transfers, PayPal and payment links.", image: "/images/merqato/features/payments.jpg", imageAlt: "Cayo Coco payments screen showing Moretta Pay for foreign guests, GCash, Maya and QR Ph options", to: "/g/cayo-coco-island-glamping/payments?demo=1" },
-  { icon: Wifi, title: "Guest Wi-Fi", copy: "Share network details securely from one branded destination — one-tap connect and instant QR.", image: "/images/merqato/features/guest-wifi.jpg", imageAlt: "Cayo Coco guest Wi-Fi screen with network name, password, one-tap connect button and join QR code", to: "/g/cayo-coco-island-glamping/wifi?demo=1" },
-  { icon: Sparkles, title: "Promotions & rewards", copy: "Turn one-time guests into regulars with a digital loyalty pass, stamp rewards and polished offers — all in one place.", visual: "rewards", to: "/g/cayo-coco-island-glamping/rewards?demo=1" },
-  { icon: Star, title: "Google reviews & feedback", copy: "Guide guests to your Google Business Profile in four taps — and keep private feedback in one place.", image: "/images/merqato/features/reviews-feedback.jpg", imageAlt: "Cayo Coco review screen with five gold stars, quick-pick highlights and a submit-to-Google button", to: "/g/cayo-coco-island-glamping/feedback?demo=1" },
-];
 
 const templates = [
   { id: "resort", name: "Resorts & Hotels", copy: "Dining, rooms, spa, tours and guest services.", image: "/images/merqato/guest-services.jpg", icon: Compass },
@@ -223,8 +197,6 @@ function useInView<T extends HTMLElement>(threshold = 0.15) {
 }
 
 export default function MerqatoHome() {
-  const { ref: platformRef, inView: platformInView } = useInView<HTMLElement>(0.08);
-  const { ref: featureGridRef, inView: featureGridInView } = useInView<HTMLDivElement>(0.12);
   const { ref: solutionsRef, inView: solutionsInView } = useInView<HTMLElement>(0.08);
   const { ref: howRef, inView: howInView } = useInView<HTMLElement>(0.08);
   const { ref: stepsRef, inView: stepsInView } = useInView<HTMLDivElement>(0.12);
@@ -236,15 +208,15 @@ export default function MerqatoHome() {
         <header className="mq-marketing-nav">
           <Link to="/" className="mq-marketing-nav__brand"><MerqatoLogo light /></Link>
           <nav aria-label="MerQato navigation">
-            <a href="#platform">Platform</a><a href="#solutions">Solutions</a><a href="#how-it-works">How it works</a><a href="#stories">Stories</a>
+            <a href="#platform">Platform</a><a href="#solutions">Solutions</a><a href="#how-it-works">How it works</a><a href="#pricing">Pricing</a>
           </nav>
-          <div className="mq-marketing-nav__actions"><Link to="/dashboard">Sign in</Link><Link className="mq-button mq-button--light" to="/onboarding">Get started <ArrowUpRight /></Link></div>
+          <div className="mq-marketing-nav__actions"><Link to="/dashboard">Open dashboard</Link><Link className="mq-button mq-button--light" to="/basics">Free QR codes <ArrowUpRight /></Link></div>
           <button className="mq-mobile-menu" type="button" aria-label="Open navigation" onClick={() => document.getElementById("mq-mobile-links")?.toggleAttribute("hidden")}><Menu /></button>
         </header>
-        <div id="mq-mobile-links" className="mq-mobile-links" hidden><a href="#platform">Platform</a><a href="#solutions">Solutions</a><Link to="/dashboard">Sign in</Link><Link to="/onboarding">Get started</Link></div>
+        <div id="mq-mobile-links" className="mq-mobile-links" hidden><a href="#platform">Platform</a><a href="#solutions">Solutions</a><a href="#pricing">Pricing</a><Link to="/dashboard">Open dashboard</Link><Link to="/basics">Free QR codes</Link></div>
         <div className="mq-hero__inner">
           <div className="mq-hero__brand"><MerqatoLogo light /></div>
-          <div className="mq-hero__copy"><h1>Your Business. In Your Control.</h1><p>Manage your digital presence, track activity and grow your business.</p><div className="mq-hero__ctas"><a href="#platform">Explore the platform <ArrowRight /></a><Link to={withDemo("/g/cayo-coco-island-glamping?demo=1", true)}>View guest demo <ArrowUpRight /></Link></div></div>
+          <div className="mq-hero__copy"><h1>Your Business. In Your Control.</h1><p>Manage your digital presence, track activity and grow your business.</p><div className="mq-hero__ctas"><Link to="/basics">Start free with QR codes <ArrowRight /></Link><a href="#pricing">See pricing <ArrowUpRight /></a></div></div>
           <div className="mq-hero__features">
             <div><QrCode /><span>QR & NFC<br /><b>Management</b></span></div>
             <div><BarChart3 /><span>Real-Time<br /><b>Analytics</b></span></div>
@@ -264,14 +236,7 @@ export default function MerqatoHome() {
         <p>One scan. A complete experience.</p>
       </section>
 
-      <section ref={platformRef} className={`mq-section mq-platform${platformInView ? " is-inview" : ""}`} id="platform">
-        <div className="mq-section__heading"><div><p className="mq-eyebrow">ONE DESTINATION. EVERYTHING CONNECTED.</p><h2>Your business, beautifully<br /><em>within reach.</em></h2></div><p>From the first scan to the next visit, MerQato One brings your customer experience and daily operations together.</p></div>
-        <div ref={featureGridRef} className={`mq-feature-grid${featureGridInView ? " is-inview" : ""}`}>{features.map(({ icon: Icon, title, copy, visual, image, imageAlt, to }, index) => {
-          const Visual = visual ? featureVisuals[visual] : null;
-          return <Link to={to} key={title} className="mq-feature-card" style={{ "--i": index } as CSSProperties} onPointerMove={(event) => { const rect = event.currentTarget.getBoundingClientRect(); event.currentTarget.style.setProperty("--mx", `${(((event.clientX - rect.left) / rect.width) * 100).toFixed(1)}%`); event.currentTarget.style.setProperty("--my", `${(((event.clientY - rect.top) / rect.height) * 100).toFixed(1)}%`); }}><div className={`mq-feature-card__media${Visual ? " mq-feature-card__media--visual" : ""}`}>{Visual ? <Visual /> : image ? <img src={image} alt={imageAlt ?? title} loading="lazy" decoding="async" /> : null}</div><div className="mq-feature-card__body"><div className="mq-feature-card__heading"><span className="mq-feature-card__icon"><Icon /></span><h3>{title}</h3></div><p>{copy}</p><span className="mq-text-link">Explore <ArrowUpRight /></span></div></Link>;
-        })}</div>
-        <div className="mq-platform__note"><span><QrCode /></span><p><b>One code. One permanent address.</b> QR codes and NFC tags point to the same guest destination, so your content can change without reprinting anything.</p><Link to="/onboarding">See how it works <ArrowRight /></Link></div>
-      </section>
+      <PlatformFeatures />
 
       <section ref={solutionsRef} className={`mq-section mq-solutions${solutionsInView ? " is-inview" : ""}`} id="solutions">
         <div className="mq-section__heading"><div><p className="mq-eyebrow">MADE FOR YOUR KIND OF BUSINESS</p><h2>One platform.<br /><em>Endless possibilities.</em></h2></div><p>Start with a thoughtful template, then enable only the features your business needs.</p></div>
@@ -291,16 +256,18 @@ export default function MerqatoHome() {
         </div>
       </section>
 
+      <Pricing />
+
       <section className="mq-story" id="stories">
         <div className="mq-story__image" style={{ backgroundImage: `url(/images/merqato/resort-hero.jpg)` }}><span><PalmMark /> BUILT FOR PALAWAN</span></div>
         <div className="mq-story__copy"><p className="mq-eyebrow">LOCAL ROOTS. GLOBAL POSSIBILITY.</p><h2>Your business deserves<br /><em>a better first impression.</em></h2><p>Whether you are welcoming guests to a resort or serving your next regular customer, MerQato One makes every interaction feel effortless.</p><ul><li><Check /> No app installation or customer account needed to browse</li><li><Check /> Strict separation for every business and staff member</li><li><Check /> Hosting choices stay flexible as you grow</li></ul><Link to={withDemo("/dashboard?demo=1", true)}>Explore the owner dashboard <ArrowRight /></Link></div>
       </section>
 
-      <section className="mq-cta"><img className="mq-cta__mark" src="/images/brand/palawan-collective-mark-dark.png" alt="" /><p className="mq-eyebrow">READY WHEN YOU ARE</p><h2>Bring your business<br /><em>together.</em></h2><p>One simple destination for your customers. One clear view for your team.</p><div><Link className="mq-button mq-button--coral" to="/onboarding">Get started with MerQato One <ArrowRight /></Link><Link className="mq-button mq-button--ghost" to={withDemo("/g/cayo-coco-island-glamping?demo=1", true)}>View the guest experience</Link></div></section>
+      <section className="mq-cta"><img className="mq-cta__mark" src="/images/brand/palawan-collective-mark-dark.png" alt="" /><p className="mq-eyebrow">READY WHEN YOU ARE</p><h2>Bring your business<br /><em>together.</em></h2><p>One simple destination for your customers. One clear view for your team.</p><div><Link className="mq-button mq-button--coral" to="/basics">Create your free QR codes <ArrowRight /></Link><Link className="mq-button mq-button--ghost" to="/onboarding">Full operating system setup</Link><Link className="mq-button mq-button--ghost" to={withDemo("/g/cayo-coco-island-glamping?demo=1", true)}>View guest demo</Link></div></section>
 
       <footer className="mq-footer">
-        <div className="mq-footer__top"><div><MerqatoLogo light /><p>MerQato One. Your business, in your control.</p><span>A Palawan Collective platform · Made with care in Palawan, Philippines.</span></div><div><b>Platform</b><a href="#platform">Features</a><a href="#solutions">Business templates</a><Link to="/onboarding">Onboarding</Link><Link to="/dashboard">Owner dashboard</Link></div><div><b>Explore</b><Link to={withDemo("/g/cayo-coco-island-glamping?demo=1", true)}>Guest experience</Link><Link to={withDemo("/dashboard?demo=1", true)}>Dashboard demo</Link><a href="#solutions">Business templates</a><Link to="/master-admin">Master administration</Link></div><div><b>Connect</b><a href="https://www.facebook.com/" target="_blank" rel="noreferrer"><Facebook /> Facebook</a><a href="https://www.instagram.com/" target="_blank" rel="noreferrer"><Instagram /> Instagram</a><a href="mailto:hello@merqato.digital"><MessageCircleMore /> Contact us</a></div></div>
-        <div className="mq-footer__bottom"><span>© 2026 Palawan Collective · MerQato One. All rights reserved.</span><div><Link to="/dashboard">Owner sign in</Link><Link to="/master-admin">Master admin</Link><a href="#platform">Privacy & security</a></div></div>
+        <div className="mq-footer__top"><div><MerqatoLogo light /><p>MerQato One. Your business, in your control.</p><span>A Palawan Collective platform · Made with care in Palawan, Philippines.</span></div><div><b>Platform</b><a href="#platform">Features</a><a href="#solutions">Business templates</a><a href="#pricing">Pricing</a><Link to="/basics">Free QR codes</Link><Link to="/onboarding">Full setup</Link><Link to="/dashboard">Owner dashboard</Link></div><div><b>Explore</b><Link to={withDemo("/g/cayo-coco-island-glamping?demo=1", true)}>Guest experience</Link><Link to={withDemo("/dashboard?demo=1", true)}>Dashboard demo</Link><a href="#solutions">Business templates</a><Link to="/master-admin">Master administration</Link></div><div><b>Connect</b><a href="https://www.facebook.com/" target="_blank" rel="noreferrer"><Facebook /> Facebook</a><a href="https://www.instagram.com/" target="_blank" rel="noreferrer"><Instagram /> Instagram</a><a href="mailto:hello@merqato.digital"><MessageCircleMore /> Contact us</a></div></div>
+        <div className="mq-footer__bottom"><span>© 2026 Palawan Collective · MerQato One. All rights reserved.</span><div><Link to="/dashboard">Owner dashboard</Link><Link to="/master-admin">Master admin</Link><a href="#platform">Privacy & security</a></div></div>
       </footer>
     </div>
   );

@@ -1,18 +1,25 @@
 /* eslint-disable react-refresh/only-export-components */
-import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { createDemoData, demoBusinessId } from "./demo";
+import { CAYO_COCO_SLUG, resolveBusinessSlug } from "./cayoCoco";
 import { BUILD_OPEN_ACCESS } from "./buildMode";
 import * as live from "./live";
 import type {
   Booking, Business, Feedback, InventoryItem, LoyaltyMember, MenuItem, NewBooking, NewCharge, NewFeedback,
   NewOrder, Order, OrderItem, Promotion, QrTag, RoomType, StaffInvitation, StaffMember, WorkspaceData,
 } from "./types";
-import { sampleProductById, sampleProductByName } from "./sampleLedger";
+import { businessDateKey } from "./businessTime";
+import { sampleProductById } from "./sampleLedger";
 import { normalizeGoogleReviewUrl } from "./googleReviews";
-import { makeId, slugify, uuid } from "./utils";
+import { asDataUrl, shrinkPhoto } from "./photos";
+import { isGuestHost, makeId, slugify, uuid } from "./utils";
 
-const STORAGE_KEY = "merqato-one-demo-v2";
+const STORAGE_KEY = "merqato-one-demo-v3";
+/** Demo businesses created in this browser other than the open one, which lives in STORAGE_KEY. */
+const OTHERS_KEY = `${STORAGE_KEY}-others`;
+/** How often an open dashboard asks for new orders, bookings and feedback. */
+const CHECK_EVERY_MS = 10_000;
 type Mode = "demo" | "live";
 type LoadState = "loading" | "ready" | "unauthenticated" | "onboarding" | "not-found" | "error";
 
@@ -23,11 +30,11 @@ type WorkspaceContextValue = {
   state: LoadState;
   error: string;
   authenticated: boolean;
+  /** The person signed in to the dashboard. Nobody is, in the demo. */
+  user: live.LiveUser | null;
   startDemo: () => void;
   startLive: () => void;
-  resetDemo: () => void;
   refresh: () => Promise<void>;
-  signIn: (email: string, password: string) => Promise<void>;
   signOut: () => Promise<void>;
   updateBusiness: (patch: Partial<Business>) => Promise<void>;
   saveMenuItem: (item: MenuItem) => Promise<void>;
@@ -45,93 +52,114 @@ type WorkspaceContextValue = {
   savePromotion: (promotion: Promotion) => Promise<void>;
   saveTag: (tag: QrTag) => Promise<void>;
   inviteStaff: (member: StaffMember) => Promise<StaffInvitation>;
+  saveLoyaltyMember: (member: LoyaltyMember) => Promise<void>;
   updateLoyaltyStamps: (id: string, stamps: number) => Promise<void>;
   saveInventoryItem: (item: InventoryItem) => Promise<void>;
   saveRoomType: (room: RoomType) => Promise<void>;
+  /** Stores a photo from this device and gives back its address. */
+  uploadPhoto: (file: File, logo?: boolean) => Promise<string>;
   createBusiness: (input: Partial<Business> & { name: string; slug: string; category: string }) => Promise<Business>;
   selectBusiness: (businessId: string) => void;
 };
 
 const WorkspaceContext = createContext<WorkspaceContextValue | null>(null);
 
+/** The sample's activity is dated on the day it was made. On a later day make it again, and keep the visitor's own content edits. */
+function renewSample(saved: WorkspaceData): WorkspaceData {
+  if (saved.business?.id !== demoBusinessId) return saved;
+  const newest = saved.orders.find((order) => /^order-\d+$/.test(order.id))?.createdAt;
+  const fresh = createDemoData();
+  if (newest && businessDateKey(newest) >= businessDateKey(fresh.orders[0].createdAt)) return saved;
+  return {
+    ...fresh, business: saved.business, menu: saved.menu, promotions: saved.promotions, staff: saved.staff, rooms: saved.rooms, inventory: saved.inventory,
+    tags: saved.tags.map((tag) => ({ ...tag, scanCount: fresh.tags.find((item) => item.id === tag.id)?.scanCount ?? 0 })),
+  };
+}
+
 function readDemo(): WorkspaceData {
   try {
     const stored = localStorage.getItem(STORAGE_KEY);
     if (stored) {
       const parsed = JSON.parse(stored) as WorkspaceData;
-      if (parsed.business && Array.isArray(parsed.menu)) {
-        // Earlier build workspaces stored only a few hand-written sample orders.
-        // Replace those with the richer sample ledger so every panel reconciles.
-        const outdatedDemo = parsed.business.id === demoBusinessId && (!Array.isArray(parsed.rooms) || !Array.isArray(parsed.inventory) || parsed.orders.length < 50);
-        if (outdatedDemo) return createDemoData();
-        // Backfill the verified Cayo Coco Google Business Profile links for workspaces
-        // saved before the Google review guide existed (only when untouched by the owner).
-        const legacyCoco = parsed.business.id === demoBusinessId &&
-          !parsed.business.googleReviewUrl &&
-          parsed.business.googleMapsUrl === "https://www.google.com/maps/search/?api=1&query=Barangonan+Island+Linapacan+Palawan";
-        if (legacyCoco) {
-          const fresh = createDemoData().business!;
-          return {
-            ...parsed,
-            business: { ...parsed.business, googleReviewUrl: fresh.googleReviewUrl, googleMapsUrl: fresh.googleMapsUrl },
-          };
-        }
-        return parsed;
-      }
+      if (parsed.business && Array.isArray(parsed.menu)) return renewSample(parsed);
     }
   } catch { /* Use a fresh sample if storage is unavailable or malformed. */ }
   return createDemoData();
 }
 
-function initialDemoRequested() {
-  if (BUILD_OPEN_ACCESS) return true;
-  return new URLSearchParams(window.location.search).get("demo") === "1" || sessionStorage.getItem("merqato-mode") === "demo";
+function readOtherDemos(): Record<string, WorkspaceData> {
+  try {
+    const stored = JSON.parse(localStorage.getItem(OTHERS_KEY) || "[]") as WorkspaceData[];
+    return Object.fromEntries(stored.filter((item) => item?.business && Array.isArray(item.menu)).map((item) => [item.business!.id, renewSample(item)]));
+  } catch { return {}; }
+}
+
+function store(key: string, value: unknown) {
+  try { localStorage.setItem(key, JSON.stringify(value)); }
+  catch { /* Storage is full or blocked: the workspace still works until the page is reloaded. */ }
+}
+
+/** Keeps every part that did not change as it was, so that reloading does not empty a form someone is filling in. */
+function keepUnchanged(current: WorkspaceData, next: WorkspaceData): WorkspaceData {
+  const parts = Object.entries(next).map(([key, value]) => {
+    const before = current[key as keyof WorkspaceData];
+    return [key, JSON.stringify(before) === JSON.stringify(value) ? before : value];
+  });
+  return Object.fromEntries(parts) as WorkspaceData;
+}
+
+/** The address decides: a page with ?demo=1 runs on the sample in this browser, any other page on the API. */
+function isDemoAddress(search: string) {
+  return BUILD_OPEN_ACCESS || new URLSearchParams(search).get("demo") === "1";
 }
 
 function emptyWorkspaceData(): WorkspaceData {
   return { business: null, menu: [], orders: [], bookings: [], feedback: [], tags: [], scans: [], promotions: [], staff: [], loyalty: [], inventory: [], rooms: [], metrics: { scans: 0, orders: 0, bookings: 0, reviews: 0 } };
 }
 
-function isGuestHost() {
-  const hostname = window.location.hostname;
-  return hostname === "go.merqato.digital" || hostname.endsWith(".go.merqato.digital");
-}
-
 export function WorkspaceProvider({ children }: { children: ReactNode }) {
   const location = useLocation();
   const navigate = useNavigate();
-  const [mode, setMode] = useState<Mode>(() => initialDemoRequested() ? "demo" : "live");
-  const [data, setData] = useState<WorkspaceData>(() => readDemo());
-  const [ownerBusinesses, setOwnerBusinesses] = useState<Business[]>([]);
+  const demoRequested = isDemoAddress(location.search);
+  const [mode, setMode] = useState<Mode>(demoRequested ? "demo" : "live");
+  const [data, setData] = useState<WorkspaceData>(() => demoRequested ? readDemo() : emptyWorkspaceData());
+  const [otherDemos] = useState(readOtherDemos);
+  const [ownerBusinesses, setOwnerBusinesses] = useState<Business[]>(() => mode === "demo" ? Object.values(otherDemos).map((item) => item.business!) : []);
   const [state, setState] = useState<LoadState>(mode === "demo" ? "ready" : "loading");
   const [error, setError] = useState("");
   const [authenticated, setAuthenticated] = useState(mode === "demo");
+  const [user, setUser] = useState<live.LiveUser | null>(null);
   const requestRef = useRef(0);
-  const demoWorkspacesRef = useRef<Record<string, WorkspaceData>>({});
+  const demoWorkspacesRef = useRef<Record<string, WorkspaceData>>(otherDemos);
   const ownerArea = location.pathname.startsWith("/dashboard");
-  const slug = location.pathname.match(/^\/g\/([^/]+)/)?.[1] || (isGuestHost() ? location.pathname.match(/^\/([^/]+)/)?.[1] : undefined);
+  const rawSlug = location.pathname.match(/^\/g\/([^/]+)/)?.[1] || (isGuestHost() ? location.pathname.match(/^\/([^/]+)/)?.[1] : undefined);
+  const slug = resolveBusinessSlug(rawSlug);
   const requestedBusinessId = new URLSearchParams(location.search).get("business") || undefined;
   const invitationToken = new URLSearchParams(location.search).get("invite") || undefined;
-  const demoParam = new URLSearchParams(location.search).get("demo") === "1";
+  // What the API loads for this address. Opening another one shows the loader; reloading after a save keeps the page up.
+  const target = ownerArea ? `owner:${requestedBusinessId}:${invitationToken}` : slug ? `guest:${slug}` : "";
+  const [loadedTarget, setLoadedTarget] = useState("");
+  const shownRef = useRef({ data, target: loadedTarget });
+  shownRef.current = { data, target: loadedTarget };
 
   const loadLive = useCallback(async () => {
     const request = ++requestRef.current;
-    setState("loading");
     setError("");
     try {
       if (ownerArea) {
         const result = await live.getOwnerWorkspace(requestedBusinessId, invitationToken);
         if (request !== requestRef.current) return;
         setAuthenticated(result.authenticated);
+        setUser(result.user ?? null);
         setOwnerBusinesses(result.businesses);
-        setData(result.data);
+        setData((current) => keepUnchanged(current, result.data));
         setState(!result.authenticated ? "unauthenticated" : result.data.business ? "ready" : "onboarding");
       } else if (slug) {
         const result = await live.getPublicWorkspace(slug);
         if (request !== requestRef.current) return;
         setAuthenticated(false);
         setOwnerBusinesses([]);
-        setData(result || emptyWorkspaceData());
+        setData((current) => keepUnchanged(current, result || emptyWorkspaceData()));
         setState(result ? "ready" : "not-found");
       } else {
         setOwnerBusinesses([]);
@@ -139,29 +167,62 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       }
     } catch (cause) {
       if (request !== requestRef.current) return;
+      if (shownRef.current.data.business && shownRef.current.target === target) return; // A reload that fails leaves the page as it is.
       setError(cause instanceof Error ? cause.message : "Unable to load this workspace.");
       setState("error");
     }
-  }, [ownerArea, slug, requestedBusinessId, invitationToken]);
+    setLoadedTarget(target);
+  }, [ownerArea, slug, requestedBusinessId, invitationToken, target]);
 
-  useEffect(() => {
-    if (demoParam && mode !== "demo") {
-      setData(createDemoData());
-      setAuthenticated(true);
-      setMode("demo");
-      setState("ready");
-    }
-  }, [demoParam, mode]);
+  // Follow the address on every move, so someone who has looked at the demo still gets the real sign-up and sign-in.
+  // Done while rendering: no page ever sees demo mode with a live workspace, or the reverse.
+  if (demoRequested !== (mode === "demo")) {
+    setMode(demoRequested ? "demo" : "live");
+    setData(demoRequested ? readDemo() : emptyWorkspaceData());
+    setOwnerBusinesses(demoRequested ? Object.values(readOtherDemos()).map((item) => item.business!) : []);
+    setAuthenticated(demoRequested);
+    setUser(null);
+    setState(demoRequested ? "ready" : "loading");
+  }
 
   useEffect(() => {
     if (mode !== "demo") {
       void loadLive();
       return;
     }
+    requestRef.current += 1; // Drop any API response still on its way.
     setAuthenticated(true);
     setState("ready");
     setError("");
   }, [mode, loadLive]);
+
+  const openBusinessId = data.business?.id;
+
+  // What guests send appears in an open dashboard by itself, and what the team changed when a guest comes back to the page.
+  useEffect(() => {
+    if (mode !== "live" || !openBusinessId || target !== loadedTarget) return;
+    const check = async () => {
+      const newest = await live.getActivity(openBusinessId).catch(() => null);
+      const shown = shownRef.current.data;
+      if (newest && (["orders", "bookings", "feedback"] as const).some((kind) => newest[kind] !== (shown[kind][0]?.createdAt ?? null))) void loadLive();
+    };
+    const back = () => { if (!document.hidden) void loadLive(); };
+    const timer = ownerArea ? window.setInterval(() => void check(), CHECK_EVERY_MS) : undefined;
+    document.addEventListener("visibilitychange", back);
+    return () => { window.clearInterval(timer); document.removeEventListener("visibilitychange", back); };
+  }, [mode, openBusinessId, target, loadedTarget, ownerArea, loadLive]);
+
+  // The demo's guest page and dashboard are often open in two tabs: each follows what the other saves.
+  useEffect(() => {
+    if (mode !== "demo") return;
+    const follow = (event: StorageEvent) => {
+      if (event.key !== STORAGE_KEY || !event.newValue) return;
+      const saved = JSON.parse(event.newValue) as WorkspaceData;
+      setData((current) => saved.business?.id === current.business?.id ? keepUnchanged(current, saved) : current);
+    };
+    window.addEventListener("storage", follow);
+    return () => window.removeEventListener("storage", follow);
+  }, [mode]);
 
   useEffect(() => {
     if (mode !== "demo") return;
@@ -171,9 +232,13 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       : []);
   }, [mode, data.business]);
 
-  useEffect(() => {
-    if (mode === "demo" && data.business) demoWorkspacesRef.current[data.business.id] = data;
-  }, [mode, data]);
+  // A guest address opens the business it names, never whichever demo business happens to be open.
+  useLayoutEffect(() => {
+    if (mode !== "demo" || !slug || data.business?.slug === slug) return;
+    const target = Object.values(demoWorkspacesRef.current).find((item) => item.business?.slug === slug)
+      ?? (slug === CAYO_COCO_SLUG ? createDemoData() : undefined);
+    if (target) setData(target);
+  }, [mode, slug, data.business?.slug]);
 
   useEffect(() => {
     if (mode !== "demo" || !requestedBusinessId || data.business?.id === requestedBusinessId) return;
@@ -182,8 +247,15 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   }, [mode, requestedBusinessId, data.business?.id]);
 
   useEffect(() => {
-    if (mode === "demo") localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
+    if (mode !== "demo") return;
+    if (data.business) demoWorkspacesRef.current[data.business.id] = data;
+    store(STORAGE_KEY, data);
   }, [data, mode]);
+
+  useEffect(() => {
+    if (mode !== "demo") return;
+    store(OTHERS_KEY, Object.values(demoWorkspacesRef.current).filter((item) => item.business?.id !== openBusinessId));
+  }, [mode, openBusinessId]);
 
   const refresh = useCallback(async () => {
     if (mode === "demo") return;
@@ -191,42 +263,27 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   }, [loadLive, mode]);
 
   const startDemo = useCallback(() => {
-    sessionStorage.setItem("merqato-mode", "demo");
-    const demoData = createDemoData();
-    demoWorkspacesRef.current = demoData.business ? { [demoData.business.id]: demoData } : {};
-    setData(demoData);
-    setOwnerBusinesses(demoData.business ? [demoData.business] : []);
-    setAuthenticated(true);
-    setMode("demo");
-    setState("ready");
-  }, []);
+    const params = new URLSearchParams(location.search);
+    params.set("demo", "1");
+    navigate({ pathname: location.pathname, search: params.toString() });
+  }, [location.pathname, location.search, navigate]);
 
   const startLive = useCallback(() => {
     if (BUILD_OPEN_ACCESS) return;
-    sessionStorage.removeItem("merqato-mode");
     const params = new URLSearchParams(location.search);
     params.delete("demo");
+    params.delete("business"); // The id of a demo business means nothing to the API.
     navigate({ pathname: location.pathname, search: params.toString() }, { replace: true });
-    setMode("live");
   }, [location.pathname, location.search, navigate]);
-
-  const resetDemo = useCallback(() => {
-    localStorage.removeItem(STORAGE_KEY);
-    const demoData = createDemoData();
-    demoWorkspacesRef.current = demoData.business ? { [demoData.business.id]: demoData } : {};
-    setData(demoData);
-  }, []);
-
-  const signIn = useCallback(async (email: string, password: string) => {
-    await live.signIn(email, password);
-    await loadLive();
-  }, [loadLive]);
 
   const signOut = useCallback(async () => {
     if (BUILD_OPEN_ACCESS) return;
     await live.signOut();
     setAuthenticated(false);
-    setData((current) => ({ ...current, business: null }));
+    setUser(null);
+    setOwnerBusinesses([]);
+    setData(emptyWorkspaceData());
+    setState("unauthenticated");
   }, []);
 
   const updateBusiness = useCallback(async (patch: Partial<Business>) => {
@@ -260,14 +317,14 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       const catalogueItem = data.menu?.find((menuItem) => menuItem.id === item.menuItemId && menuItem.businessId === data.business?.id);
       if (!catalogueItem?.available || !Number.isInteger(item.quantity) || item.quantity < 1 || item.quantity > 100) throw new Error("One of the selected items is unavailable.");
       if (!(catalogueItem.price > 0)) throw new Error("Items without a set price cannot be ordered in the app.");
-      const product = sampleProductById(catalogueItem.id) ?? sampleProductByName(catalogueItem.name);
-      const line: OrderItem = { menuItemId: item.menuItemId, name: catalogueItem.name, price: catalogueItem.price, quantity: item.quantity };
-      if (product) { line.cost = product.cost; line.category = product.category; }
+      const product = sampleProductById(catalogueItem.id);
+      const line: OrderItem = { menuItemId: item.menuItemId, name: catalogueItem.name, price: catalogueItem.price, quantity: item.quantity, category: product?.category ?? catalogueItem.category };
+      if (product) line.cost = product.cost;
       return line;
     });
     const total = items.reduce((sum, item) => sum + item.price * item.quantity, 0);
     const nowIso = new Date().toISOString();
-    const order: Order = { id: makeId("order"), businessId: data.business.id, reference: `MQ-${Date.now().toString().slice(-8)}`, ...input, items, total, paymentStatus: "pending", orderStatus: "pending", createdAt: nowIso, category: input.category ?? items[0]?.category, channel: input.channel ?? "qr", sample: true, updatedAt: nowIso };
+    const order: Order = { id: makeId("order"), businessId: data.business.id, reference: `MQ-${Date.now().toString().slice(-8)}`, ...input, items, total, paymentStatus: "pending", orderStatus: "pending", createdAt: nowIso, category: input.category ?? items[0]?.category, channel: input.channel ?? "qr", sample: data.business.id === demoBusinessId, updatedAt: nowIso };
     setData((current) => ({ ...current, orders: [order, ...current.orders], metrics: { ...current.metrics, orders: current.metrics.orders + 1 } }));
     return order;
   }, [data.business, data.menu, mode]);
@@ -370,7 +427,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       note: input.note?.trim() || undefined,
       createdAt: nowIso,
       updatedAt: nowIso,
-      sample: true,
+      sample: data.business.id === demoBusinessId,
     };
     setData((current) => ({ ...current, orders: [order, ...current.orders], metrics: { ...current.metrics, orders: current.metrics.orders + 1 } }));
     return order;
@@ -413,14 +470,13 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   const recordScan = useCallback(async (tagKey?: string, source: "qr" | "nfc" = "qr") => {
     if (!data.business) return;
     if (mode === "live") {
-      await live.recordScan(data.business.id, tagKey, source);
+      if (data.business.published) await live.recordScan(data.business.id, tagKey, source); // The team checking its draft is not a guest.
       return;
     }
-    const matchedTag = data.tags.find((tag) => tag.tagKey === tagKey);
-    const event = { id: makeId("scan"), businessId: data.business.id, tagId: matchedTag?.id, tagKey, source, createdAt: new Date().toISOString() };
+    const event = { id: makeId("scan"), businessId: data.business.id, tagKey, source, createdAt: new Date().toISOString() };
     setData((current) => ({
       ...current,
-      scans: [event, ...current.scans].slice(0, 2500),
+      scans: [{ ...event, tagId: current.tags.find((tag) => tag.tagKey === tagKey)?.id }, ...current.scans].slice(0, 2500),
       tags: current.tags.map((tag) => tag.tagKey === tagKey ? { ...tag, scanCount: tag.scanCount + 1 } : tag),
       metrics: { ...current.metrics, scans: current.metrics.scans + 1 },
     }));
@@ -454,6 +510,16 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     return invitation;
   }, [mode]);
 
+  const saveLoyaltyMember = useCallback(async (member: LoyaltyMember) => {
+    if (mode === "demo") {
+      if (data.loyalty.some((item) => item.phone === member.phone && item.id !== member.id)) throw new Error("This phone number already has a loyalty card.");
+      setData((current) => ({ ...current, loyalty: current.loyalty.some((item) => item.id === member.id) ? current.loyalty.map((item) => item.id === member.id ? member : item) : [...current.loyalty, member] }));
+      return;
+    }
+    await live.saveLoyaltyMember(member);
+    await loadLive();
+  }, [data.loyalty, loadLive, mode]);
+
   const updateLoyaltyStamps = useCallback(async (id: string, stamps: number) => {
     if (mode === "demo") {
       setData((current) => ({ ...current, loyalty: current.loyalty.map((member: LoyaltyMember) => member.id === id ? { ...member, stamps } : member) }));
@@ -472,7 +538,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       await loadLive();
       return;
     }
-    const clean: InventoryItem = { ...item, name: item.name.trim(), category: item.category.trim() || "General", unit: item.unit.trim() || "units", quantity: Math.round(item.quantity), reorderLevel: Math.max(0, Math.round(item.reorderLevel)), unitCost: item.unitCost, sample: true };
+    const clean: InventoryItem = { ...item, name: item.name.trim(), category: item.category.trim() || "General", unit: item.unit.trim() || "units", quantity: Math.round(item.quantity), reorderLevel: Math.max(0, Math.round(item.reorderLevel)), unitCost: item.unitCost };
     setData((current) => {
       const inventory = current.inventory ?? [];
       return { ...current, inventory: inventory.some((entry) => entry.id === clean.id) ? inventory.map((entry) => entry.id === clean.id ? clean : entry) : [...inventory, clean] };
@@ -488,12 +554,18 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       await loadLive();
       return;
     }
-    const clean: RoomType = { ...room, name: room.name.trim(), units: Math.round(room.units), nightlyRate: room.nightlyRate, nightlyCost: room.nightlyCost, sample: true };
+    const clean: RoomType = { ...room, name: room.name.trim(), units: Math.round(room.units), nightlyRate: room.nightlyRate, nightlyCost: room.nightlyCost };
     setData((current) => {
       const rooms = current.rooms ?? [];
       return { ...current, rooms: rooms.some((entry) => entry.id === clean.id) ? rooms.map((entry) => entry.id === clean.id ? clean : entry) : [...rooms, clean] };
     });
   }, [loadLive, mode]);
+
+  const uploadPhoto = useCallback(async (file: File, logo = false) => {
+    if (!openBusinessId) throw new Error("No business selected.");
+    if (mode === "demo") return asDataUrl(await shrinkPhoto(file, logo ? 256 : 800, logo)); // The demo has only this browser's small storage.
+    return live.uploadPhoto(openBusinessId, await shrinkPhoto(file, logo ? 512 : 1600, logo));
+  }, [mode, openBusinessId]);
 
   const selectBusiness = useCallback((businessId: string) => {
     if (mode === "live") {
@@ -518,7 +590,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       id: uuid(), slug, name: input.name, category: input.category, location: input.location || "",
       tagline: input.tagline || "Everything your business needs, in one place.", description: input.description || "",
       heroImageUrl: input.heroImageUrl || "/images/merqato/resort-hero.jpg", accentColor: input.accentColor || "#d6a83e",
-      headingFont: input.headingFont || "Playfair Display", bodyFont: input.bodyFont || "DM Sans", published: false,
+      headingFont: input.headingFont || "Playfair Display", bodyFont: input.bodyFont || "DM Sans", published: input.published ?? false,
       features: input.features || ["menu", "contact"], phone: input.phone || "", email: input.email || "", address: input.address || "",
       googleMapsUrl: input.googleMapsUrl || "", googleReviewUrl: input.googleReviewUrl || "", wifiName: input.wifiName || "",
       wifiPassword: input.wifiPassword || "", facebookUrl: input.facebookUrl || "", instagramUrl: input.instagramUrl || "",
@@ -537,12 +609,13 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     return business;
   }, [mode, data]);
 
+  const pageState = mode === "live" && target !== loadedTarget ? "loading" : state;
   const value = useMemo<WorkspaceContextValue>(() => ({
-    mode, data, ownerBusinesses, state, error, authenticated, startDemo, startLive, resetDemo, refresh, signIn, signOut,
+    mode, data, ownerBusinesses, state: pageState, error, authenticated, user, startDemo, startLive, refresh, signOut,
     updateBusiness, saveMenuItem, createOrder, updateOrderStatus, requestPaymentVerification, markOrderPaid, refundOrder, recordCharge, createBooking,
     updateBookingStatus, submitFeedback, updateFeedbackStatus, recordScan, savePromotion, saveTag, inviteStaff,
-    updateLoyaltyStamps, saveInventoryItem, saveRoomType, createBusiness, selectBusiness,
-  }), [mode, data, ownerBusinesses, state, error, authenticated, startDemo, startLive, resetDemo, refresh, signIn, signOut, updateBusiness, saveMenuItem, createOrder, updateOrderStatus, requestPaymentVerification, markOrderPaid, refundOrder, recordCharge, createBooking, updateBookingStatus, submitFeedback, updateFeedbackStatus, recordScan, savePromotion, saveTag, inviteStaff, updateLoyaltyStamps, saveInventoryItem, saveRoomType, createBusiness, selectBusiness]);
+    saveLoyaltyMember, updateLoyaltyStamps, saveInventoryItem, saveRoomType, uploadPhoto, createBusiness, selectBusiness,
+  }), [mode, data, ownerBusinesses, pageState, error, authenticated, user, startDemo, startLive, refresh, signOut, updateBusiness, saveMenuItem, createOrder, updateOrderStatus, requestPaymentVerification, markOrderPaid, refundOrder, recordCharge, createBooking, updateBookingStatus, submitFeedback, updateFeedbackStatus, recordScan, savePromotion, saveTag, inviteStaff, saveLoyaltyMember, updateLoyaltyStamps, saveInventoryItem, saveRoomType, uploadPhoto, createBusiness, selectBusiness]);
 
   return <WorkspaceContext.Provider value={value}>{children}</WorkspaceContext.Provider>;
 }
@@ -551,8 +624,4 @@ export function useWorkspace() {
   const context = useContext(WorkspaceContext);
   if (!context) throw new Error("useWorkspace must be used inside WorkspaceProvider");
   return context;
-}
-
-export function isDemoBusiness(data: WorkspaceData) {
-  return data.business?.id === demoBusinessId;
 }

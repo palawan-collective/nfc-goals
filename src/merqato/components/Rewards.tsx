@@ -15,17 +15,15 @@ function digitsOnly(value: string) {
  * Stable membership number derived from the member record (phone, reward code and join date).
  * Grouped like a printed pass: 033 654 3214 9532.
  */
-export function loyaltyMemberNumber(member?: LoyaltyMember): string {
-  if (!member) return "000 000 0000 0000";
+export function loyaltyMemberNumber(member: LoyaltyMember): string {
   const joined = member.createdAt ? String(new Date(member.createdAt).getTime()) : "0";
   const digits = `${digitsOnly(member.phone)}${digitsOnly(member.rewardCode)}${joined}`.padEnd(14, "0").slice(0, 14);
   return `${digits.slice(0, 3)} ${digits.slice(3, 6)} ${digits.slice(6, 10)} ${digits.slice(10, 14)}`;
 }
 
 /** Pass expiry: 12 months after joining. Returns MM/YY. */
-export function loyaltyValidUntil(member?: LoyaltyMember, now: Date = new Date()): string {
-  const joined = member?.createdAt ? new Date(member.createdAt) : now;
-  const valid = new Date(joined.getTime());
+export function loyaltyValidUntil(member: LoyaltyMember): string {
+  const valid = new Date(member.createdAt);
   valid.setFullYear(valid.getFullYear() + 1);
   return `${String(valid.getMonth() + 1).padStart(2, "0")}/${String(valid.getFullYear()).slice(-2)}`;
 }
@@ -67,9 +65,6 @@ export function VipPass({
   sample: boolean;
 }) {
   const stamps = Math.max(0, Math.min(LOYALTY_STAMP_GOAL, member?.stamps ?? 0));
-  const passNumber = loyaltyMemberNumber(member);
-  const validUntil = loyaltyValidUntil(member);
-  const memberName = member?.name || "Island Guest";
   return (
     <div className="mq-vip-wrap">
       <section className={`mq-vip${sample ? " mq-vip--sample" : ""}`} aria-label="Digital loyalty pass">
@@ -82,7 +77,7 @@ export function VipPass({
               : <span className="mq-vip__brand-fallback"><Sparkles /></span>}
             <span className="mq-vip__brand-copy">
               <b>{business.name}</b>
-              <small>ISLAND GLAMPING</small>
+              <small>{business.category}</small>
             </span>
           </span>
           <span className="mq-vip__pass"><small>DIGITAL PASS</small><Nfc /></span>
@@ -93,22 +88,24 @@ export function VipPass({
           <em>Loyalty Pass</em>
         </div>
 
-        <div className="mq-vip__number-row">
-          <b className="mq-vip__number">{passNumber}</b>
-          <span className="mq-vip__nfc" aria-hidden="true"><Nfc /></span>
-          <span className="mq-vip__valid"><small>VALID UNTIL</small><b>{validUntil}</b></span>
-        </div>
-        <div className="mq-vip__member">
-          <span><small>MEMBER</small><b>{memberName}</b></span>
-          {sample && <em>SAMPLE PASS</em>}
-        </div>
+        {member && <>
+          <div className="mq-vip__number-row">
+            <b className="mq-vip__number">{loyaltyMemberNumber(member)}</b>
+            <span className="mq-vip__nfc" aria-hidden="true"><Nfc /></span>
+            <span className="mq-vip__valid"><small>VALID UNTIL</small><b>{loyaltyValidUntil(member)}</b></span>
+          </div>
+          <div className="mq-vip__member">
+            <span><small>MEMBER</small><b>{member.name}</b></span>
+            {sample && <em>SAMPLE PASS</em>}
+          </div>
+        </>}
 
         <div className="mq-vip__body">
           <div className="mq-vip__stamps">
             <div
               className="mq-vip__stamp-grid"
               role="img"
-              aria-label={`${stamps} of ${LOYALTY_STAMP_GOAL} stamps collected`}
+              aria-label={member ? `${stamps} of ${LOYALTY_STAMP_GOAL} stamps collected` : `Card with ${LOYALTY_STAMP_GOAL} stamps`}
             >
               {Array.from({ length: LOYALTY_STAMP_GOAL }, (_, index) => {
                 const value = index + 1;
@@ -126,8 +123,8 @@ export function VipPass({
               })}
             </div>
             <div className="mq-vip__stamp-meta">
-              <b>{stamps} / {LOYALTY_STAMP_GOAL} stamps collected</b>
-              <small>Show this pass at reception to collect a stamp</small>
+              <b>{member ? `${stamps} / ${LOYALTY_STAMP_GOAL} stamps collected` : `${LOYALTY_STAMP_GOAL} stamps fill the card`}</b>
+              <small>{member ? "Show this pass at reception to collect a stamp" : "Ask reception to start yours"}</small>
             </div>
           </div>
           <div className="mq-vip__side">
@@ -167,7 +164,7 @@ function OffersList({ promotions, path }: { promotions: Promotion[]; path: (sect
       <div className="mq-offer-empty">
         <Sparkles />
         <b>No offers published right now</b>
-        <span>Ask reception about seasonal experiences and packages during your stay.</span>
+        <span>Ask the team what is coming up.</span>
       </div>
     );
   }
@@ -176,7 +173,7 @@ function OffersList({ promotions, path }: { promotions: Promotion[]; path: (sect
       {promotions.map((promotion, index) => (
         <article className="mq-offer" key={promotion.id} style={{ "--i": index } as CSSProperties}>
           <div className="mq-offer__media">
-            <img src={promotion.imageUrl} alt="" loading="lazy" />
+            {promotion.imageUrl && <img src={promotion.imageUrl} alt="" loading="lazy" />}
             <span className="mq-offer__num">{String(index + 1).padStart(2, "0")}</span>
             <span className="mq-offer__tag">CURRENT OFFER</span>
           </div>
@@ -192,9 +189,8 @@ function OffersList({ promotions, path }: { promotions: Promotion[]; path: (sect
 }
 
 /**
- * Guest "Rewards & Offers" hub: a premium digital VIP loyalty pass (stamps, QR, membership number)
- * followed by the business's published offers. Loyalty members and stamps are sample data in the
- * build-stage workspace and are labelled as such; offers come from the business's promotions list.
+ * Guest "Rewards & Offers" hub: the loyalty pass, for businesses that run one, then published offers.
+ * Without a member the pass is a blank card with no name, number or stamps on it.
  */
 export function RewardsHub({
   business,
@@ -215,21 +211,23 @@ export function RewardsHub({
   const activeOffers = promotions.filter((promotion) => promotion.active).sort((a, b) => a.displayOrder - b.displayOrder);
   return (
     <div className="mq-rewards-flow mq-rewards">
-      <header className="mq-rewards__intro">
-        <p className="mq-eyebrow">DIGITAL MEMBERSHIP</p>
-        <h2>Your island pass</h2>
-        <p>Show this pass at reception to collect stamps, and browse every current offer from {business.name} in one place.</p>
-      </header>
+      {business.features.includes("rewards") && <>
+        <header className="mq-rewards__intro">
+          <p className="mq-eyebrow">DIGITAL MEMBERSHIP</p>
+          <h2>Your loyalty pass</h2>
+          <p>Collect stamps at reception, and browse every current offer from {business.name} in one place.</p>
+        </header>
 
-      <VipPass business={business} member={member} qrUrl={qrUrl} sample={sample} />
+        <VipPass business={business} member={member} qrUrl={qrUrl} sample={sample} />
 
-      <section className="mq-rewards-steps" aria-label="How stamps work">
-        <div><span><Smartphone /></span><b>Open your pass</b><small>Tap Rewards &amp; Offers anytime from your guest hub.</small></div>
-        <div><span><Stamp /></span><b>Collect a stamp</b><small>The resort team adds a stamp to your card at reception.</small></div>
-        <div><span><Gift /></span><b>Ask about rewards</b><small>Reception confirms what your completed card unlocks.</small></div>
-      </section>
+        <section className="mq-rewards-steps" aria-label="How stamps work">
+          <div><span><Smartphone /></span><b>Open your pass</b><small>Tap Rewards &amp; Offers anytime from your guest hub.</small></div>
+          <div><span><Stamp /></span><b>Collect a stamp</b><small>The team adds a stamp to your card at reception.</small></div>
+          <div><span><Gift /></span><b>Ask about rewards</b><small>Reception confirms what your completed card unlocks.</small></div>
+        </section>
+      </>}
 
-      <section className="mq-rewards-offers" aria-label="Offers and experiences">
+      {business.features.includes("promotions") && <section className="mq-rewards-offers" aria-label="Offers and experiences">
         <div className="mq-rewards-offers__head">
           <div>
             <p className="mq-eyebrow">PUBLISHED OFFERS</p>
@@ -238,7 +236,7 @@ export function RewardsHub({
           <span>{activeOffers.length} {activeOffers.length === 1 ? "offer" : "offers"}</span>
         </div>
         <OffersList promotions={activeOffers} path={path} />
-      </section>
+      </section>}
 
       <div className="mq-rewards-cta">
         <Link to={path("contact")} className="mq-secondary-button">Ask reception <ArrowRight /></Link>

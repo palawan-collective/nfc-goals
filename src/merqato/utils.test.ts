@@ -20,8 +20,8 @@ describe("MerQato permanent destinations", () => {
     const tag = createDemoData().tags[0];
     const qr = new URL(permanentGuestUrl(business, tag, "qr"));
     const nfc = new URL(permanentGuestUrl(business, tag, "nfc"));
-    expect(qr.origin).toBe("https://go.merqato.digital");
-    expect(qr.pathname).toBe(`/${business.slug}`);
+    expect(qr.origin).toBe("https://x.merqato.digital");
+    expect(qr.pathname).toBe(`/g/${business.slug}`);
     expect(nfc.pathname).toBe(qr.pathname);
     expect(qr.searchParams.get("tag")).toBe("reception");
     expect(qr.searchParams.get("source")).toBe("qr");

@@ -1,6 +1,6 @@
 import { Link } from "react-router-dom";
 import {
-  BarChart3, Bell, CalendarDays, ChevronDown, ChevronRight, CircleDollarSign,
+  BarChart3, Bell, CalendarDays, ChevronDown, ChevronRight,
   LayoutDashboard, Menu as MenuIcon, MessageSquareText, QrCode, Settings,
   ShoppingBag, Star, Store, Users, WalletCards, Wifi,
 } from "lucide-react";
@@ -10,8 +10,8 @@ import { MerqatoLogo, PalmMark } from "./Brand";
 import { formatNumber, formatPeso, withDemo } from "../utils";
 
 const demo = createDemoData();
-const activitySeries = buildActivitySeries(demo, 30, true);
-const channelMix = getChannelMix(demo, true);
+const activitySeries = buildActivitySeries(demo, 30);
+const channelMix = getChannelMix(demo);
 const orderMix = getOrderStatusMix(demo).filter((item) => item.value > 0);
 
 /** Neutral sample identity for the marketing showcase - never a real client account. */

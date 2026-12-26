@@ -4,9 +4,16 @@ export type Env = {
   DB: D1Database;
   FILES?: R2Bucket;
   MASTER_ADMIN_EMAILS?: string;
+  /** The shared team code for the dedicated Cayo Coco access page. Set as a Worker secret, never in Git. */
+  CAYO_COCO_ACCESS_CODE?: string;
+  /** "true" where `npm run dev:worker` runs, never on the live site: nobody signs in, and every page and business opens. */
+  NO_LOGIN?: string;
+  /** Encrypts AI provider keys before they are stored in D1. Set as a Worker secret, never in Git. */
+  AI_ENCRYPTION_SECRET?: string;
 };
 
-export type User = { id: string; email: string; name: string };
+/** `noLogin`: stands in for whoever is at the screen, on a site where nobody signs in. */
+export type User = { id: string; email: string; name: string; noLogin?: boolean };
 export type Session = { user: User };
 export type Row = Record<string, any>;
 
@@ -91,6 +98,7 @@ export function mapBusiness(row: Row) {
     facebookUrl: row.facebook_url || "",
     instagramUrl: row.instagram_url || "",
     tripadvisorUrl: row.tripadvisor_url || "",
+    guestInfo: parse<Record<string, unknown> | undefined>(row.guest_info, undefined),
     paymentMethods: parse<any[]>(row.payment_methods, []),
     templateId: row.template_id || undefined,
     createdBy: row.created_by || undefined,
@@ -130,6 +138,7 @@ export const mapMenu = (row: Row) => ({
   name: row.name,
   description: row.description || "",
   price: Number(row.price || 0),
+  cost: row.cost == null ? undefined : Number(row.cost),
   imageUrl: row.image_url || "",
   available: bool(row.available),
   special: bool(row.special),
@@ -178,6 +187,10 @@ export const mapRoomType = (row: Row) => ({
   units: Number(row.units || 1),
   nightlyRate: Number(row.nightly_rate || 0),
   nightlyCost: Number(row.nightly_cost || 0),
+  description: row.description || "",
+  imageUrl: row.image_url || "",
+  highlight: row.highlight || "",
+  details: row.details || "",
 });
 
 export const mapBooking = (row: Row) => ({
@@ -306,19 +319,27 @@ export async function loadWorkspace(db: D1Database, businessRow: Row) {
     all(db, "SELECT * FROM loyalty_members WHERE business_id = ? ORDER BY created_at", businessId),
     all(db, "SELECT * FROM payment_methods WHERE business_id = ? ORDER BY display_order", businessId),
     all(db, "SELECT * FROM inventory_items WHERE business_id = ? ORDER BY name", businessId),
-    all(db, "SELECT * FROM room_types WHERE business_id = ? ORDER BY name", businessId),
+    all(db, "SELECT * FROM room_types WHERE business_id = ? ORDER BY created_at", businessId),
     first(db, "SELECT COUNT(*) AS count FROM scan_events WHERE business_id = ?", businessId),
   ]);
   const business = mapBusiness(businessRow);
   const paymentMethods = paymentRows.map(mapPaymentMethod);
   business.paymentMethods = paymentMethods.length ? paymentMethods : business.paymentMethods;
-  const orders = orderRows.map(mapOrder);
+  const menu = menuRows.map(mapMenu);
+  // An order keeps the cost and category its items had. Where nobody had entered them yet, the menu fills them in.
+  const orders = orderRows.map(mapOrder).map((order) => ({
+    ...order,
+    items: order.items.map((line) => {
+      const item = menu.find((entry) => entry.id === line.menuItemId);
+      return { ...line, cost: line.cost ?? item?.cost, category: line.category ?? item?.category };
+    }),
+  }));
   const bookings = bookingRows.map(mapBooking);
   const feedback = feedbackRows.map(mapFeedback);
   const scans = scanRows.map(mapScan);
   return {
     business,
-    menu: menuRows.map(mapMenu),
+    menu,
     orders,
     bookings,
     feedback,
@@ -338,18 +359,24 @@ export async function loadWorkspace(db: D1Database, businessRow: Row) {
   };
 }
 
-export async function loadPublicWorkspace(db: D1Database, slug: string) {
-  const businessRow = await first(db, "SELECT * FROM businesses WHERE slug = ? AND published = 1", slug);
+/** A published hub opens for everyone. A draft opens only for the people who run it, so they can check it first. */
+export async function loadPublicWorkspace(db: D1Database, env: Env, slug: string, request: Request) {
+  const businessRow = await first(db, "SELECT * FROM businesses WHERE slug = ?", slug);
   if (!businessRow) return null;
   const businessId = businessRow.id;
-  const [menuRows, promotionRows, paymentRows] = await Promise.all([
+  if (!bool(businessRow.published) && !await isTeamMember(db, env, await getUser(db, env, request), businessId)) return null;
+  const [menuRows, promotionRows, roomRows, paymentRows] = await Promise.all([
     all(db, "SELECT * FROM menu_items WHERE business_id = ? ORDER BY display_order", businessId),
     all(db, "SELECT * FROM promotions WHERE business_id = ? ORDER BY display_order", businessId),
+    all(db, "SELECT * FROM room_types WHERE business_id = ? ORDER BY created_at", businessId),
     all(db, "SELECT * FROM payment_methods WHERE business_id = ? AND enabled = 1 AND is_placeholder = 0 AND configured = 1 ORDER BY display_order", businessId),
   ]);
   const business = mapBusiness(businessRow);
   business.paymentMethods = paymentRows.map(mapPaymentMethod);
-  return { ...emptyData(), business, menu: menuRows.map(mapMenu), promotions: promotionRows.map(mapPromotion) };
+  // What an item costs, and a room's units, rate and cost, are for the team only.
+  const menu = menuRows.map(mapMenu).map((item) => ({ ...item, cost: undefined }));
+  const rooms = roomRows.map(mapRoomType).map((room) => ({ ...room, units: 0, nightlyRate: 0, nightlyCost: 0 }));
+  return { ...emptyData(), business, menu, rooms, promotions: promotionRows.map(mapPromotion) };
 }
 
 function cookies(request: Request) {
@@ -361,27 +388,41 @@ function cookies(request: Request) {
   return result;
 }
 
-export async function getUser(db: D1Database, request: Request): Promise<User | null> {
-  const token = cookies(request).merqato_session;
-  if (!token) return null;
+const anyone: User = { id: "no-login", email: "", name: "Owner", noLogin: true };
+
+export async function getUser(db: D1Database, env: Env, request: Request): Promise<User | null> {
+  if (env.NO_LOGIN !== "true") return userWithKey(db, cookies(request).merqato_session);
+  // Businesses and support tickets belong to a user, so the stand-in has to be one.
+  if (!await first(db, "SELECT id FROM users WHERE id = ?", anyone.id)) {
+    await run(db, "INSERT OR IGNORE INTO users (id, email, name, password_hash, created_at) VALUES (?, ?, ?, '', ?)", anyone.id, anyone.email, anyone.name, now());
+  }
+  return anyone;
+}
+
+/** Whose session this is. The key comes from the sign-in cookie, or from a link that signs in by itself. */
+export async function userWithKey(db: D1Database, key?: string): Promise<User | null> {
+  if (!key) return null;
   const row = await first(
     db,
     "SELECT u.id, u.email, u.name FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.token_hash = ? AND s.expires_at > ?",
-    await sha256(token), now(),
+    await sha256(key), now(),
   );
   return row ? { id: row.id, email: row.email, name: row.name } : null;
 }
 
+/** Long, so that a phone or computer has to sign in only once. */
+const SESSION_DAYS = 365;
+
 export async function createSession(db: D1Database, user: User) {
   const token = hex(crypto.getRandomValues(new Uint8Array(32)));
-  const expires = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString();
+  const expires = new Date(Date.now() + SESSION_DAYS * 24 * 60 * 60 * 1000).toISOString();
   await run(db, "INSERT INTO sessions (token_hash, user_id, expires_at, created_at) VALUES (?, ?, ?, ?)", await sha256(token), user.id, expires, now());
   return { token, session: { user } as Session };
 }
 
 export function sessionCookie(request: Request, token: string) {
   const secure = new URL(request.url).protocol === "https:" ? "; Secure" : "";
-  return `merqato_session=${token}; Path=/; HttpOnly; SameSite=Lax; Max-Age=2592000${secure}`;
+  return `merqato_session=${token}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${SESSION_DAYS * 24 * 60 * 60}${secure}`;
 }
 
 export function clearSessionCookie(request: Request) {
@@ -389,17 +430,23 @@ export function clearSessionCookie(request: Request) {
   return `merqato_session=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0${secure}`;
 }
 
-export async function requireUser(db: D1Database, request: Request) {
-  const user = await getUser(db, request);
+export async function requireUser(db: D1Database, env: Env, request: Request) {
+  const user = await getUser(db, env, request);
   if (!user) throw new ApiError("Sign in required.", 401);
   return user;
 }
 
 export async function isMaster(db: D1Database, env: Env, user: User) {
+  if (user.noLogin) return true;
   const admin = await first(db, "SELECT user_id FROM master_admins WHERE user_id = ?", user.id);
   if (admin) return true;
   const allowed = (env.MASTER_ADMIN_EMAILS || "").split(",").map((email) => email.trim().toLowerCase()).filter(Boolean);
   return allowed.includes(user.email.toLowerCase());
+}
+
+export async function isTeamMember(db: D1Database, env: Env, user: User | null, businessId: string) {
+  if (!user) return false;
+  return Boolean(await first(db, "SELECT id FROM business_members WHERE business_id = ? AND user_id = ?", businessId, user.id)) || await isMaster(db, env, user);
 }
 
 export async function canManage(db: D1Database, env: Env, user: User, businessId: string, permission: string) {
@@ -436,6 +483,7 @@ export function businessPayload(business: any) {
     facebook_url: text(business.facebookUrl),
     instagram_url: text(business.instagramUrl),
     tripadvisor_url: text(business.tripadvisorUrl),
+    guest_info: business.guestInfo ? JSON.stringify(business.guestInfo) : null,
     template_id: text(business.templateId) || null,
   };
 }

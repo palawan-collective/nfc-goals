@@ -1,13 +1,15 @@
 import type {
   Booking, Business, BusinessTemplate, Feedback, InventoryItem, LoyaltyMember, MenuItem,
   NewBooking, NewCharge, NewFeedback, NewOrder, Order, PaymentMethod, Promotion,
-  QrTag, RoomType, StaffInvitation, StaffMember, WorkspaceData,
+  GuestPass, GuestPortal, QrTag, RoomType, StaffInvitation, StaffMember, WorkspaceData,
 } from "./types";
 import { paymentMethodErrors } from "./payments";
 
-export type LiveSession = {
-  user: { id: string; email: string; name: string };
-};
+/** `master`: runs the platform, so can open every business. `noLogin`: stands in for whoever is at the screen, on a site where nobody signs in. */
+export type LiveUser = { id: string; email: string; name: string; master?: boolean; noLogin?: boolean };
+export type LiveSession = { user: LiveUser };
+export type OwnerWorkspace = { data: WorkspaceData; authenticated: boolean; user?: LiveUser; businesses: Business[] };
+export type ClientAccessStatus = { authenticated: boolean; businessId?: string; slug?: string; name?: string };
 
 async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   const headers = new Headers(init.headers);
@@ -27,20 +29,34 @@ function emptyData(): WorkspaceData {
 }
 
 export async function getPublicWorkspace(slug: string): Promise<WorkspaceData | null> {
-  const result = await request<{ data: WorkspaceData | null }>(`/public/${encodeURIComponent(slug)}`);
+  const result = await request<{ data: WorkspaceData | null; assistant?: { enabled?: boolean }; guest?: GuestPortal }>(`/public/${encodeURIComponent(slug)}`);
+  if (result.data) {
+    result.data.guestAssistantEnabled = Boolean(result.assistant?.enabled);
+    result.data.guest = result.guest ?? null;
+  }
   return result.data;
 }
 
-export async function getOwnerWorkspace(requestedBusinessId?: string, invitationToken?: string): Promise<{ data: WorkspaceData; authenticated: boolean; businesses: Business[] }> {
+export async function getOwnerWorkspace(requestedBusinessId?: string, invitationToken?: string): Promise<OwnerWorkspace> {
   const params = new URLSearchParams();
   if (requestedBusinessId) params.set("business", requestedBusinessId);
   if (invitationToken) params.set("invite", invitationToken);
   const query = params.toString();
-  return request<{ data: WorkspaceData; authenticated: boolean; businesses: Business[] }>(`/owner${query ? `?${query}` : ""}`);
+  return request<OwnerWorkspace>(`/owner${query ? `?${query}` : ""}`);
+}
+
+/** When the newest order, booking and feedback came in. Null for none. */
+export async function getActivity(businessId: string) {
+  return request<Record<"orders" | "bookings" | "feedback", string | null>>(`/activity?business=${encodeURIComponent(businessId)}`);
+}
+
+export async function uploadPhoto(businessId: string, photo: Blob) {
+  const result = await request<{ url: string }>(`/files?business=${encodeURIComponent(businessId)}`, { method: "POST", body: photo, headers: { "content-type": photo.type } });
+  return result.url;
 }
 
 export async function getMasterWorkspace() {
-  return request<{ authenticated: boolean; master: boolean; businesses: Business[]; templates: BusinessTemplate[] }>("/master");
+  return request<{ authenticated: boolean; master: boolean; user?: LiveUser; businesses: Business[]; templates: BusinessTemplate[] }>("/master");
 }
 
 export async function saveBusiness(business: Business) {
@@ -123,6 +139,10 @@ export async function inviteStaff(member: StaffMember): Promise<StaffInvitation>
   return { member: result.member, invitationUrl: `${window.location.origin}/dashboard?invite=${encodeURIComponent(result.token)}` };
 }
 
+export async function saveLoyaltyMember(member: LoyaltyMember) {
+  await send(`/loyalty/${encodeURIComponent(member.id)}`, "PUT", { member });
+}
+
 export async function updateLoyaltyStamps(id: string, stamps: number) {
   await send(`/loyalty/${encodeURIComponent(id)}`, "PATCH", { stamps });
 }
@@ -147,6 +167,16 @@ export async function createBusiness(business: Business) {
 export async function getSession(): Promise<LiveSession | null> {
   const result = await request<{ session: LiveSession | null }>("/session");
   return result.session;
+}
+
+/** Whether this device already has a session that can open Cayo Coco. */
+export function getCayoCocoAccessStatus() {
+  return request<ClientAccessStatus>("/access/cayo-coco");
+}
+
+/** Signs in to the Cayo Coco owner workspace with the shared team access code. */
+export function openCayoCoco(code: string) {
+  return send<{ ok: true; businessId: string; slug: string; name: string }>("/access/cayo-coco", "POST", { code });
 }
 
 export async function isSlugAvailable(slug: string) {
@@ -187,6 +217,89 @@ export async function createSupportTicket(subject: string, message: string) {
 
 export async function updateSupportTicket(id: string, status: string) {
   await send(`/support/${encodeURIComponent(id)}`, "PATCH", { status });
+}
+
+export type AiProviderKey = "openrouter" | "gemini" | "openai" | "anthropic" | "nvidia" | "ollama";
+export type AiModelOption = { id: string; label: string; free?: boolean; context?: number };
+export type AiConnection = {
+  provider: AiProviderKey | "";
+  providerLabel: string;
+  hasKey: boolean;
+  keyHint: string;
+  baseUrl: string;
+  model: string;
+  models: AiModelOption[];
+  modelsFetchedAt: string | null;
+  modelsStale: boolean;
+  status: "unconfigured" | "untested" | "connected" | "failed";
+  lastError: string;
+  lastTestedAt: string | null;
+  updatedAt: string | null;
+  guestAssistantEnabled: boolean;
+};
+export type AiAuditItem = { id: string; label: string; hint: string; done: boolean; path: string };
+export type AiAgentMode = "overview" | "onboarding" | "guest_relations";
+export type AiRun = {
+  id: string; mode: AiAgentMode; provider: string; model: string; status: string;
+  summary: string; report: string; createdAt: string;
+};
+export type AiAgentState = { connection: AiConnection; audit: AiAuditItem[]; runs: AiRun[] };
+
+export async function getAiAgent(businessId: string) {
+  return request<AiAgentState>(`/businesses/${encodeURIComponent(businessId)}/ai`);
+}
+
+export async function saveAiConnection(businessId: string, patch: { provider: AiProviderKey; apiKey?: string; baseUrl?: string; model?: string }) {
+  return send<{ connection: AiConnection }>(`/businesses/${encodeURIComponent(businessId)}/ai`, "PUT", patch);
+}
+
+export async function refreshAiModels(businessId: string) {
+  return send<{ connection: AiConnection; modelsLoaded: number; reply: string }>(`/businesses/${encodeURIComponent(businessId)}/ai/refresh`, "POST");
+}
+
+export async function testAiConnection(businessId: string) {
+  return send<{ ok: boolean; reply: string; connection: AiConnection }>(`/businesses/${encodeURIComponent(businessId)}/ai/test`, "POST");
+}
+
+export async function runAiAgent(businessId: string, mode: AiAgentMode) {
+  return send<{ run: AiRun; connection: AiConnection }>(`/businesses/${encodeURIComponent(businessId)}/ai/run`, "POST", { mode });
+}
+
+export async function askGuestAssistant(slug: string, payload: { message: string; page: string; history: Array<{ role: "user" | "assistant"; content: string }> }) {
+  return send<{ reply: string }>(`/public/${encodeURIComponent(slug)}/assistant`, "POST", payload);
+}
+
+/** Room-based guest accounts. */
+export async function getGuestPortal(slug: string) {
+  return request<GuestPortal>(`/public/${encodeURIComponent(slug)}/guest`);
+}
+
+export function enterGuestPass(slug: string, code: string) {
+  return send<{ ok: true; pass: GuestPass }>(`/public/${encodeURIComponent(slug)}/guest/enter`, "POST", { code });
+}
+
+export async function leaveGuestPass(slug: string) {
+  await send(`/public/${encodeURIComponent(slug)}/guest/leave`, "POST");
+}
+
+export async function getGuestPasses(businessId: string) {
+  const result = await send<{ passes: GuestPass[] }>(`/businesses/${encodeURIComponent(businessId)}/passes`, "GET");
+  return result.passes;
+}
+
+export async function createGuestPass(businessId: string, input: { guestName: string; roomLabel: string; roomTypeId?: string | null; passCode?: string }) {
+  const result = await send<{ pass: GuestPass }>(`/businesses/${encodeURIComponent(businessId)}/passes`, "POST", input);
+  return result.pass;
+}
+
+export async function settleGuestPass(businessId: string, passId: string, reference: string) {
+  const result = await send<{ pass: GuestPass }>(`/businesses/${encodeURIComponent(businessId)}/passes/${encodeURIComponent(passId)}/settle`, "POST", { reference });
+  return result.pass;
+}
+
+export async function checkoutGuestPass(businessId: string, passId: string) {
+  const result = await send<{ pass: GuestPass }>(`/businesses/${encodeURIComponent(businessId)}/passes/${encodeURIComponent(passId)}/checkout`, "POST");
+  return result.pass;
 }
 
 export const liveAvailable = true;

@@ -3,20 +3,22 @@ import { Link } from "react-router-dom";
 import { QRCodeSVG } from "qrcode.react";
 import {
   ArrowRight, ArrowUpRight, BarChart3, BedDouble, CalendarDays, Check, CheckCircle2,
-  ChevronRight, CircleDollarSign, Copy, ExternalLink, Menu as MenuIcon,
-  MessageSquareText, Package, Plus, QrCode, ReceiptText, ShoppingBag, Sparkles, Star, Store, WalletCards, Wifi,
+  ChevronRight, CircleDollarSign, Compass, Copy, Flower2, Menu as MenuIcon,
+  MessageSquareText, Package, Plus, QrCode, ReceiptText, ShoppingBag, Smartphone, Sparkles, Stamp, Star, Store, WalletCards, Wifi,
 } from "lucide-react";
 import { toast } from "sonner";
 import { useWorkspace } from "../WorkspaceContext";
 import { BusinessMark } from "./Brand";
-import { ActivityChart, DataTable, DonutChart, MetricCard, ProgressList } from "./DashboardVisuals";
-import { InventoryPanel, RangeTabs, deltaText, deltaTone, revenueMix } from "./DashboardAnalytics";
+import { ActivityChart, DataTable, DonutChart, MetricCard, ProgressList, RevenueChart } from "./DashboardVisuals";
+import GuestPageEditor from "./GuestPageEditor";
+import { CostHint, InventoryPanel, RangeTabs, deltaTone, grossProfitCard, revenueMix } from "./DashboardAnalytics";
 import {
-  CHART_COLORS, buildActivitySeries, buildRevenueSeries, compareSummary, getChannelMixForWindow, getOrderStatusMix,
-  getRoomInsights, getUpcomingBookings, resolveWindow, type MixItem,
+  CHART_COLORS, buildActivitySeries, buildRevenueSeries, compareSummary, formatDelta, getChannelMix, getOrderStatusMix,
+  getRoomInsights, getUpcomingBookings, resolveWindow,
+  isSampleWorkspace,
 } from "../dashboardData";
-import { isPaymentMethodVisible } from "../payments";
-import { copyText, formatNumber, formatPeso, permanentGuestUrl, relativeTime, withDemo } from "../utils";
+import { businessKeyLabel } from "../businessTime";
+import { GUEST_LINK_HOST, GUEST_PREVIEW, compactPeso, copyText, formatNumber, formatPeso, permanentGuestUrl, relativeTime, withDemo } from "../utils";
 
 export function DashboardOverview() {
   const { data, mode } = useWorkspace();
@@ -29,8 +31,8 @@ export function DashboardOverview() {
   const comparison = useMemo(() => compareSummary(data, window), [data, window]);
   const summary = comparison.current;
   const revenueSeries = useMemo(() => buildRevenueSeries(data, days, now), [data, days, now]);
-  const activitySeries = useMemo(() => buildActivitySeries(data, days, demo, now), [data, days, demo, now]);
-  const channelMix = useMemo(() => getChannelMixForWindow(data, window), [data, window]);
+  const activitySeries = useMemo(() => buildActivitySeries(data, days, now), [data, days, now]);
+  const channelMix = useMemo(() => getChannelMix(data, window), [data, window]);
   const statusMix = useMemo(() => getOrderStatusMix(data, window), [data, window]);
   const categoryMix = useMemo(() => revenueMix(data, window), [data, window]);
   const roomInsights = useMemo(() => getRoomInsights(data, window, now), [data, window, now]);
@@ -44,33 +46,35 @@ export function DashboardOverview() {
   ].sort((a, b) => b.time.localeCompare(a.time)).slice(0, 6), [data.orders, data.bookings, data.feedback, data.scans]);
 
   const promotion = data.promotions.find((item) => item.active);
-  const health = [
-    { label: "Guest page published", done: business.published, to: "/dashboard/settings" },
-    { label: "Menu or catalogue added", done: data.menu.length > 0, to: "/dashboard/menu" },
-    { label: "Payment options configured", done: business.paymentMethods.some(isPaymentMethodVisible), to: "/dashboard/payments" },
-    { label: "QR / NFC destination created", done: data.tags.length > 0, to: "/dashboard/tags" },
-  ];
+  // What this business still has to fill in. The sample is a finished one.
+  const steps = isSampleWorkspace(data) ? [] : [
+    { label: "Publish your guest page", note: "Guests can open it from then on.", done: business.published, to: "/dashboard/settings" },
+    { label: "Add your menu or price list", note: "Guests order from it.", done: data.menu.length > 0, to: "/dashboard/menu", skip: !business.features.includes("menu") },
+    { label: "Set your room rates", note: "And how many rooms you have of each type.", done: data.rooms.every((room) => room.nightlyRate > 0), to: "/dashboard/rooms", skip: !data.rooms.length },
+    { label: "Add your payment details", note: "Account numbers, QR codes or payment links.", done: business.paymentMethods.some((method) => method.enabled && (method.accountNumber || method.qrCodeUrl || method.paymentUrl)), to: "/dashboard/payments" },
+    { label: "Enter what your items cost you", note: "Shows what you earn. Guests never see it.", done: data.menu.some((item) => item.cost != null), to: "/dashboard/menu", skip: !data.menu.length },
+    { label: "Put out your QR codes", note: "Done as soon as a guest scans one.", done: data.scans.length > 0, to: "/dashboard/tags" },
+  ].filter((step) => !step.skip);
+  const stepsLeft = steps.filter((step) => !step.done).length;
   const trackedPayments = Math.max(0, summary.collected) + Math.max(0, summary.outstanding);
   const busiestOrderDay = Math.max(0, ...revenueSeries.map((point) => point.orders));
   const cards: Array<Parameters<typeof MetricCard>[0]> = [
     {
       label: "Revenue", value: formatPeso(Math.round(summary.revenue)), icon: CircleDollarSign, tone: "teal",
-      delta: deltaText(comparison.delta.revenue), deltaTone: deltaTone(comparison.delta.revenue),
+      delta: formatDelta(comparison.delta.revenue), deltaTone: deltaTone(comparison.delta.revenue),
       kicker: `Last ${days} days`, note: `Compared with the previous ${days} days`,
-      footer: `${summary.orderCount} orders · avg ${formatPeso(Math.round(summary.averageOrder))}`,
+      footer: `${formatNumber(summary.orderCount - summary.cancelledOrders)} orders · avg ${formatPeso(Math.round(summary.averageOrder))}`,
       featured: true,
       visual: { kind: "area", values: revenueSeries.map((point) => point.revenue), color: "#e8c77a", label: `Daily revenue trend over the last ${days} days` },
     },
     {
-      label: "Gross profit", value: formatPeso(Math.round(summary.profit)), icon: BarChart3, tone: "amber",
-      delta: deltaText(comparison.delta.profit), deltaTone: deltaTone(comparison.delta.profit),
+      label: "Gross profit", icon: BarChart3, tone: "amber", ...grossProfitCard(comparison),
       kicker: `Last ${days} days`, note: `Compared with the previous ${days} days`,
-      footer: `${formatPeso(Math.round(summary.cost))} item cost`,
-      visual: { kind: "ring", percent: summary.margin, color: CHART_COLORS.gold, valueLabel: `${summary.margin.toFixed(1)}%`, caption: "gross margin, after sample costs", label: `Gross margin ${summary.margin.toFixed(1)}% after sample item costs` },
+      visual: summary.cost > 0 ? { kind: "ring", percent: summary.margin, color: CHART_COLORS.gold, valueLabel: `${summary.margin.toFixed(1)}%`, caption: "gross margin", label: `Gross margin ${summary.margin.toFixed(1)}%` } : undefined,
     },
     {
       label: "Collected", value: formatPeso(Math.round(summary.collected)), icon: WalletCards, tone: "blue",
-      delta: deltaText(comparison.delta.collected), deltaTone: deltaTone(comparison.delta.collected),
+      delta: formatDelta(comparison.delta.collected), deltaTone: deltaTone(comparison.delta.collected),
       kicker: `Last ${days} days`, note: `Compared with the previous ${days} days`,
       footer: `${summary.pendingVerification} payments to verify`,
       visual: { kind: "stack", label: `${formatPeso(Math.round(summary.collected))} collected and ${formatPeso(Math.round(summary.outstanding))} outstanding of ${formatPeso(Math.round(trackedPayments))} tracked`, segments: [
@@ -80,9 +84,9 @@ export function DashboardOverview() {
     },
     {
       label: "Orders", value: formatNumber(summary.orderCount), icon: ReceiptText, tone: "violet",
-      delta: deltaText(comparison.delta.orders), deltaTone: deltaTone(comparison.delta.orders),
+      delta: formatDelta(comparison.delta.orders), deltaTone: deltaTone(comparison.delta.orders),
       kicker: `Last ${days} days`, note: `Compared with the previous ${days} days`,
-      footer: `${summary.uniqueGuests} guests · ${summary.scanCount} scans`,
+      footer: `${summary.cancelledOrders} cancelled · ${summary.uniqueGuests} guests`,
       visual: { kind: "bars", values: revenueSeries.map((point) => point.orders), color: CHART_COLORS.teal, label: `Daily orders over the last ${days} days; busiest day ${busiestOrderDay} orders` },
     },
   ];
@@ -97,45 +101,47 @@ export function DashboardOverview() {
     { label: "Promotions", icon: Sparkles, to: "/dashboard/promotions" },
     { label: "Reports", icon: BarChart3, to: "/dashboard/reports" },
   ];
-  const categoryItems: MixItem[] = categoryMix.length ? categoryMix : [];
-  const scanToOrder = summary.scanCount > 0 ? (summary.orderCount / summary.scanCount) * 100 : 0;
 
   return <div className="mq-overview mq-modern-overview">
     <div className="mq-modern-overview__intro" style={{ backgroundImage: `linear-gradient(112deg, rgba(7,42,45,.96) 0%, rgba(12,66,66,.92) 52%, rgba(38,112,104,.82) 100%), url(${business.heroImageUrl})` }}>
       <div>
-        <p className="mq-eyebrow">{business.name.toUpperCase()} · OWNER WORKSPACE</p>
+        <p className="mq-eyebrow">{business.name.toUpperCase()}</p>
         <h2>Your business, at a glance.</h2>
-        <p>Revenue, stays, stock and guest activity — every figure is calculated from the same workspace records and updates as you work.</p>
+        <p>Sales, stays, stock and guests. Everything here is counted from your own orders and bookings.</p>
       </div>
       <div className="mq-modern-overview__intro-side">
-        <span className={demo ? "mq-modern-sample" : "mq-modern-live"}><i />{demo ? "Sample workspace" : "Live workspace"}</span>
-        <small>{window.days} days · Palawan time (UTC+8)</small>
+        <small>{businessKeyLabel(window.startKey)} – {businessKeyLabel(window.endKey)} · Palawan time</small>
       </div>
     </div>
 
+    {stepsLeft > 0 && <section className="mq-panel mq-modern-panel mq-modern-checklist">
+      <header><div><p className="mq-eyebrow">SETUP</p><h2>Finish setting up</h2><p>{stepsLeft} of {steps.length} left. Tap one to fill it in.</p></div></header>
+      <div>{steps.map((step) => <Link key={step.label} to={link(step.to)}><span className={step.done ? "is-done" : ""}>{step.done ? <Check aria-label="Done" /> : <ChevronRight />}</span><div><b>{step.label}</b><small>{step.note}</small></div></Link>)}</div>
+    </section>}
+
     <div className="mq-overview-toolbar">
       <RangeTabs days={days} onChange={setDays} label="Overview reporting period" />
-      <p>Comparing {window.startKey} → {window.endKey} with the previous {days} days{demo ? " · transactions, costs, rooms and stock are sample data" : ""}.</p>
+      <p>The arrows compare these {days} days with the {days} days before.</p>
     </div>
 
     <div className="mq-modern-metric-grid">{cards.map((card) => <MetricCard key={card.label} {...card} />)}</div>
 
     <div className="mq-modern-overview__grid">
       <section className="mq-panel mq-modern-panel mq-modern-activity">
-        <header><div><p className="mq-eyebrow">SALES</p><h2>Revenue &amp; gross profit</h2><p>Daily sales and profit after sample item costs for the last {days} days, matching the revenue and gross-profit totals above.</p></div><Link to={link("/dashboard/reports")}>Full reports <ChevronRight /></Link></header>
-        <div className="mq-modern-chart__legend" style={{ marginLeft: 0 }}><span><i style={{ background: CHART_COLORS.teal }} />Revenue</span><span><i style={{ background: CHART_COLORS.gold }} />Gross profit</span></div>
-        <RevenueSparkBars series={revenueSeries} />
+        <header><div><p className="mq-eyebrow">SALES</p><h2>Revenue &amp; gross profit</h2><p>What you sold, and what was left after the cost of it.</p></div><Link to={link("/dashboard/reports")}>Full reports <ChevronRight /></Link></header>
+        <RevenueChart key={days} series={revenueSeries} />
+        {summary.uncosted > 0 && <CostHint />}
       </section>
       <section className="mq-panel mq-modern-panel">
         <header><div><p className="mq-eyebrow">MIX</p><h2>Revenue by category</h2><p>What guests spent on in this period.</p></div><Link to={link("/dashboard/reports")}>Breakdown <ChevronRight /></Link></header>
-        <DonutChart items={categoryItems} label="Revenue" valueFormatter={(value) => `₱${Math.round(value / 1000)}k`} />
+        <DonutChart items={categoryMix} label="Revenue" valueFormatter={compactPeso} />
       </section>
     </div>
 
     <div className="mq-modern-overview__grid">
       <section className="mq-panel mq-modern-panel">
-        <header><div><p className="mq-eyebrow">DISCOVERY</p><h2>Scans &amp; orders</h2><p>How guests reach the hub and how often they order · {scanToOrder.toFixed(1)}% scan-to-order.</p></div></header>
-        <ActivityChart series={activitySeries} demo={demo} />
+        <header><div><p className="mq-eyebrow">DISCOVERY</p><h2>Scans &amp; orders</h2><p>{formatNumber(summary.scanCount)} scans and {formatNumber(summary.guestOrders)} orders placed from the guest page.</p></div></header>
+        <ActivityChart series={activitySeries} />
       </section>
       <section className="mq-panel mq-modern-panel">
         <header><div><p className="mq-eyebrow">ARRIVALS</p><h2>Channel mix</h2><p>How guests found your digital hub.</p></div></header>
@@ -179,22 +185,24 @@ export function DashboardOverview() {
 
     <div className="mq-modern-overview__bottom">
       <section className="mq-panel mq-modern-panel mq-modern-quick-actions"><header><div><p className="mq-eyebrow">SHORTCUTS</p><h2>Quick actions</h2><p>Jump back into everyday work.</p></div></header><div className="mq-modern-quick-grid">{quickActions.map(({ label, icon: Icon, to }) => <Link key={label} to={link(to)}><span><Icon /></span><b>{label}</b><ChevronRight /></Link>)}</div></section>
-      {promotion ? <Link to={link("/dashboard/promotions")} className="mq-overview-promotion mq-modern-promotion" style={{ backgroundImage: `linear-gradient(0deg, rgba(6,34,36,.9), rgba(6,34,36,.14)), url(${promotion.imageUrl})` }}><div><small>ACTIVE PROMOTION</small><h3>{promotion.title}</h3><p>{promotion.description}</p><span>Update offer <ArrowRight /></span></div></Link> : <section className="mq-panel mq-modern-panel mq-modern-checklist"><header><div><p className="mq-eyebrow">SETUP</p><h2>Finish your workspace</h2></div></header>{health.map((item) => <Link key={item.label} to={link(item.to)}><span className={item.done ? "is-done" : ""}>{item.done ? <Check /> : <ChevronRight />}</span>{item.label}</Link>)}</section>}
+      {promotion && <Link to={link("/dashboard/promotions")} className="mq-overview-promotion mq-modern-promotion" style={{ backgroundImage: `linear-gradient(0deg, rgba(6,34,36,.9), rgba(6,34,36,.14)), url(${promotion.imageUrl})` }}><div><small>ACTIVE PROMOTION</small><h3>{promotion.title}</h3><p>{promotion.description}</p><span>Update offer <ArrowRight /></span></div></Link>}
     </div>
-    <section className="mq-panel mq-modern-panel mq-modern-health-strip"><div><Store /><span><b>Your digital hub is {business.published ? "live" : "still a draft"}</b><small>{business.published ? "Guests can browse without an account." : "Publish when you’re ready to share your link."}</small></span></div><Link to={link(`/g/${business.slug}`)} target="_blank">Open guest page <ArrowUpRight /></Link></section>
+    <section className="mq-panel mq-modern-panel mq-modern-health-strip"><div><Store /><span><b>Your digital hub is {business.published ? "live" : "still a draft"}</b><small>{business.published ? "Guests can browse without an account." : "Publish when you’re ready to share your link."}</small></span></div><Link to={link(`/dashboard${GUEST_PREVIEW}`)}>View guest page <Smartphone /></Link></section>
   </div>;
 }
 
-/** Lightweight grouped bars for the overview without the full report axis. */
-function RevenueSparkBars({ series }: { series: Array<{ key: string; label?: string; revenue: number; profit: number }> }) {
-  const max = Math.max(1, ...series.flatMap((point) => [point.revenue, Math.max(0, point.profit)]));
-  const total = series.reduce((sum, point) => sum + point.revenue, 0);
-  return <div className="mq-overview-bars" role="img" aria-label="Daily revenue and gross profit bars for the overview period">
-    <div className="mq-overview-bars__plot">{series.map((point) => <div key={point.key} title={`${point.key}: ${formatPeso(point.revenue)} revenue, ${formatPeso(point.profit)} profit`}><span style={{ height: `${(point.revenue / max) * 100}%` }} /><i style={{ height: `${(Math.max(0, point.profit) / max) * 100}%` }} /></div>)}</div>
-    <div className="mq-overview-bars__footer"><span>{series[0]?.label}</span><span>{series[series.length - 1]?.label}</span></div>
-    {total === 0 && <p className="mq-overview-bars__empty">No sales recorded in this period yet.</p>}
-  </div>;
-}
+/** Named as on the guest page, in the same order. */
+const HUB_SWITCHES = [
+  { key: "menu", label: "Menu & Order", icon: MenuIcon },
+  { key: "bookings", label: "Guest Services", icon: CalendarDays },
+  { key: "tours", label: "Tours & Activities", icon: Compass },
+  { key: "spa", label: "Book a Service", icon: Flower2 },
+  { key: "payments", label: "Payments", icon: CircleDollarSign },
+  { key: "promotions", label: "Offers", icon: Sparkles },
+  { key: "rewards", label: "Loyalty card", icon: Stamp },
+  { key: "wifi", label: "Guest Wi-Fi", icon: Wifi },
+  { key: "feedback", label: "Reviews & Feedback", icon: MessageSquareText },
+];
 
 export function DashboardHub() {
   const { data, mode, updateBusiness } = useWorkspace();
@@ -204,12 +212,15 @@ export function DashboardHub() {
   const copy = async () => { await copyText(url); toast.success("Permanent guest link copied"); };
   return <div className="mq-hub-manager">
     <section className="mq-panel mq-hub-preview"><div className="mq-hub-preview__image" style={{ backgroundImage: `url(${business.heroImageUrl})` }}><BusinessMark image={business.logoUrl || business.heroImageUrl} name={business.name} /><span className={business.published ? "mq-published" : "mq-draft"}>{business.published ? "Published" : "Draft"}</span></div><div><p className="mq-eyebrow">YOUR BRANDED DESTINATION</p><h2>{business.name}</h2><p>{business.tagline}</p><span>{business.category} · {business.location}</span></div></section>
-    <div className="mq-hub-grid"><section className="mq-panel mq-hub-link"><header><div><h2>One permanent link</h2><p>QR codes and NFC tags use this same destination.</p></div><QrCode /></header><div className="mq-permanent-url"><span>go.merqato.digital/<b>{business.slug}</b></span><button onClick={() => void copy()}><Copy /> Copy</button></div><div className="mq-hub-actions"><a className="mq-primary-button" href={url} target="_blank" rel="noreferrer">Open guest experience <ExternalLink /></a><Link className="mq-secondary-button" to={withDemo(`/dashboard/tags`, demo)}>Manage QR & NFC <ArrowRight /></Link></div><p className="mq-form-note"><ShieldCheckIcon /> Changes to your content appear here immediately. The URL never needs to change.</p></section><section className="mq-panel mq-hub-qr"><header><h2>Guest QR code</h2><span>Scan to open</span></header><div className="mq-qr-large"><QRCodeSVG id="mq-hub-qr-code" value={url} size={176} level="M" fgColor="#102a2e" bgColor="#ffffff" /></div><p>go.merqato.digital/{business.slug}</p><button className="mq-secondary-button" onClick={() => { const svg = document.getElementById("mq-hub-qr-code"); if (svg) { const blob = new Blob([new XMLSerializer().serializeToString(svg)], { type: "image/svg+xml" }); const link = document.createElement("a"); link.href = URL.createObjectURL(blob); link.download = `${business.slug}-qr.svg`; link.click(); } }}>Download QR <ArrowUpRight /></button></section></div>
-    <section className="mq-panel mq-feature-manager"><header><div><h2>Enabled experiences</h2><p>Choose what appears on your guest homepage.</p></div></header><div>{[
-      { key: "menu", label: "Menu & ordering", icon: MenuIcon }, { key: "bookings", label: "Bookings", icon: CalendarDays }, { key: "payments", label: "Payments", icon: CircleDollarSign }, { key: "wifi", label: "Guest Wi-Fi", icon: Wifi }, { key: "promotions", label: "Promotions & rewards", icon: Sparkles }, { key: "feedback", label: "Reviews & feedback", icon: MessageSquareText },
-    ].map(({ key, label, icon: Icon }) => { const enabled = business.features.includes(key); return <button key={key} className={enabled ? "is-enabled" : ""} onClick={async () => { const features = enabled ? business.features.filter((feature) => feature !== key) : [...business.features, key]; try { await updateBusiness({ features }); toast.success("Guest features updated"); } catch (cause) { toast.error(cause instanceof Error ? cause.message : "Unable to update features"); } }}><Icon /><span>{label}</span><i>{enabled ? <Check /> : <PlusIcon />}</i></button>; })}</div></section>
+    <div className="mq-hub-grid"><section className="mq-panel mq-hub-link"><header><div><h2>One permanent link</h2><p>QR codes and NFC tags use this same destination.</p></div><QrCode /></header><div className="mq-permanent-url"><span>{GUEST_LINK_HOST}/<b>{business.slug}</b></span><button onClick={() => void copy()}><Copy /> Copy</button></div><div className="mq-hub-actions"><Link className="mq-primary-button" to={withDemo(`/dashboard/hub${GUEST_PREVIEW}`, demo)}><Smartphone /> View guest page</Link><Link className="mq-secondary-button" to={withDemo(`/dashboard/tags`, demo)}>Manage QR & NFC <ArrowRight /></Link></div><p className="mq-form-note"><CheckCircle2 /> Changes to your content appear here immediately. The URL never needs to change.</p></section><section className="mq-panel mq-hub-qr"><header><h2>Guest QR code</h2><span>Scan to open</span></header><div className="mq-qr-large"><QRCodeSVG id="mq-hub-qr-code" value={url} size={176} level="M" fgColor="#102a2e" bgColor="#ffffff" /></div><p>{GUEST_LINK_HOST}/{business.slug}</p><button className="mq-secondary-button" onClick={() => { const svg = document.getElementById("mq-hub-qr-code"); if (svg) { const blob = new Blob([new XMLSerializer().serializeToString(svg)], { type: "image/svg+xml" }); const link = document.createElement("a"); link.href = URL.createObjectURL(blob); link.download = `${business.slug}-qr.svg`; link.click(); } }}>Download QR <ArrowUpRight /></button></section></div>
+    <section className="mq-panel mq-feature-manager"><header><div><h2>What is on your guest page</h2><p>Tap to show or hide a part. Your contact details always show.</p></div></header><div>{HUB_SWITCHES.map(({ key, label, icon: Icon }) => {
+      const enabled = business.features.includes(key);
+      return <button key={key} className={enabled ? "is-enabled" : ""} aria-pressed={enabled} onClick={async () => {
+        const features = enabled ? business.features.filter((feature) => feature !== key) : [...business.features, key];
+        try { await updateBusiness({ features }); toast.success(enabled ? `${label} is hidden from guests` : `${label} is on your guest page`); }
+        catch (cause) { toast.error(cause instanceof Error ? cause.message : "Unable to update your guest page"); }
+      }}><Icon /><span>{label}</span><i>{enabled ? <Check /> : <Plus />}</i></button>;
+    })}</div></section>
+    <GuestPageEditor />
   </div>;
 }
-
-function ShieldCheckIcon() { return <CheckCircle2 />; }
-function PlusIcon() { return <span>+</span>; }

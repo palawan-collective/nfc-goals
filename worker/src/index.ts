@@ -1,25 +1,30 @@
 import {
   ApiError, type Env, type Row, type User, all, bool, businessPayload, canManage,
   clearSessionCookie, createSession, emptyData, first, getBusiness, getUser, hex,
-  isMaster, json, loadPublicWorkspace, loadWorkspace, mapBooking, mapBusiness,
+  isMaster, isTeamMember, json, loadPublicWorkspace, loadWorkspace, mapBooking, mapBusiness,
   mapFeedback, mapInventory, mapLoyalty, mapMenu, mapOrder, mapPaymentMethod, mapPromotion,
   mapRoomType, mapScan, mapStaff, mapTag, mapTemplate, now, paymentPayload, parse, readJson,
-  requireUser, run, sessionCookie, sha256, text, uid,
+  requireUser, run, sessionCookie, sha256, text, uid, userWithKey,
 } from "./lib";
+import { handleAiRoutes, publicConnection } from "./aiRoutes";
+import { activePass, guestPortal, handlePassRoutes } from "./passes";
 
 const SESSION_COOKIE = "merqato_session";
+const CAYO_COCO_SLUG = "cayo-coco-island-glamping";
 const businessFields = [
   "slug", "name", "category", "location", "tagline", "description", "logo_url",
   "hero_image_url", "accent_color", "heading_font", "body_font", "published",
   "features", "phone", "email", "address", "google_maps_url", "google_review_url",
   "wifi_name", "wifi_password", "facebook_url", "instagram_url", "tripadvisor_url",
-  "template_id",
+  "guest_info", "template_id",
 ] as const;
 const paymentFields = [
   "method_key", "name", "kind", "enabled", "instructions", "payment_url",
   "qr_code_url", "account_name", "account_number", "bank_name", "display_order",
   "configured", "is_placeholder",
 ] as const;
+/** The kinds of photo the dashboard sends, with the ending each gets in storage. */
+const photoTypes: Record<string, string> = { "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp" };
 const businessParams = (payload: Row) => businessFields.map((field) => payload[field]);
 const paymentParams = (payload: Row) => paymentFields.map((field) => payload[field]);
 const placeholders = (count: number) => Array.from({ length: count }, () => "?").join(", ");
@@ -73,6 +78,61 @@ function validSlug(value: unknown) {
   return slug.length >= 3 && slug.length <= 80 && /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug) ? slug : "";
 }
 
+/** Codes are compared without spaces, dashes or case, so COCO-7F2K and coco7f2k are the same code. */
+function normalizeAccessCode(value: unknown) {
+  return text(value).toUpperCase().replace(/[^A-Z0-9]/g, "");
+}
+
+async function cayoCocoAccessStatus(db: D1Database, env: Env, request: Request) {
+  const business = await first(db, "SELECT id, slug, name FROM businesses WHERE slug = ?", CAYO_COCO_SLUG);
+  const user = await getUser(db, env, request);
+  // Allow access status check without authentication - the frontend handles showing the access code form
+  if (!business) return json({ authenticated: false });
+  if (!user) return json({ authenticated: false });
+  if (!await isTeamMember(db, env, user, business.id)) return json({ authenticated: false });
+  return json({ authenticated: true, businessId: business.id, slug: business.slug, name: business.name });
+}
+
+async function openCayoCoco(db: D1Database, env: Env, request: Request) {
+  const configured = normalizeAccessCode(env.CAYO_COCO_ACCESS_CODE);
+  if (configured.length < 4) throw new ApiError("Cayo Coco access is not set up yet. Ask MerQato to finish the setup.", 503);
+  const body = await readJson(request);
+  const entered = normalizeAccessCode(body.code);
+
+  // A short code is easy to remember, so cap wrong guesses per device address in the database.
+  const attemptKey = await sha256("cayo-coco-access:" + (request.headers.get("cf-connecting-ip") || "unknown"));
+  const nowMs = Date.now();
+  const attempt = await first(db, "SELECT failures, window_started_at, blocked_until FROM access_attempts WHERE attempt_key = ?", attemptKey);
+  if (attempt && Number(attempt.blocked_until) > nowMs) throw new ApiError("Too many tries. Wait 15 minutes and try again.", 429);
+  if (!entered || await sha256(entered) !== await sha256(configured)) {
+    const windowOpen = attempt && Number(attempt.blocked_until) === 0 && nowMs - Number(attempt.window_started_at) < 15 * 60 * 1000;
+    const failures = (windowOpen ? Number(attempt.failures) : 0) + 1;
+    const windowStartedAt = windowOpen ? Number(attempt.window_started_at) : nowMs;
+    const blockedUntil = failures >= 5 ? nowMs + 15 * 60 * 1000 : 0;
+    await run(
+      db,
+      `INSERT INTO access_attempts (attempt_key, failures, window_started_at, blocked_until) VALUES (?, ?, ?, ?)
+       ON CONFLICT(attempt_key) DO UPDATE SET failures = excluded.failures, window_started_at = excluded.window_started_at, blocked_until = excluded.blocked_until`,
+      attemptKey, failures, windowStartedAt, blockedUntil,
+    );
+    if (blockedUntil) throw new ApiError("Too many tries. Wait 15 minutes and try again.", 429);
+    throw new ApiError("That access code is not right.", 401);
+  }
+  if (attempt) await run(db, "DELETE FROM access_attempts WHERE attempt_key = ?", attemptKey);
+
+  const business = await first(db, "SELECT id, slug, name FROM businesses WHERE slug = ?", CAYO_COCO_SLUG);
+  if (!business) throw new ApiError("Cayo Coco is not loaded yet. Run the Cayo Coco loader first.", 409);
+  const owner = await first(
+    db,
+    "SELECT u.id, u.email, u.name FROM business_members m JOIN users u ON u.id = m.user_id WHERE m.business_id = ? AND m.role = 'owner' AND m.user_id IS NOT NULL ORDER BY m.created_at LIMIT 1",
+    business.id,
+  );
+  if (!owner) throw new ApiError("Cayo Coco has no owner account yet.", 409);
+  const user: User = { id: owner.id, email: owner.email, name: owner.name };
+  const { token } = await createSession(db, user);
+  return json({ ok: true, businessId: business.id, slug: business.slug, name: business.name }, 200, { "set-cookie": sessionCookie(request, token) });
+}
+
 function sessionToken(request: Request) {
   for (const part of (request.headers.get("cookie") || "").split(";")) {
     const [key, ...value] = part.trim().split("=");
@@ -113,26 +173,24 @@ async function publishedBusiness(db: D1Database, businessId: string) {
   return business;
 }
 
-async function ownerWorkspace(db: D1Database, request: Request, url: URL) {
-  const user = await getUser(db, request);
+async function ownerWorkspace(db: D1Database, env: Env, request: Request, url: URL) {
+  const user = await getUser(db, env, request);
   if (!user) return json({ data: emptyData(), authenticated: false, businesses: [] });
   const invitationToken = url.searchParams.get("invite") || "";
-  if (invitationToken) await claimInvitation(db, user, invitationToken);
-  const memberships = await all(db, "SELECT * FROM business_members WHERE user_id = ? ORDER BY created_at", user.id);
-  if (!memberships.length) return json({ data: emptyData(), authenticated: true, businesses: [] });
-  const ids = memberships.map((member) => member.business_id);
-  const rows = await all(db, `SELECT * FROM businesses WHERE id IN (${placeholders(ids.length)})`, ...ids);
-  const businesses = rows.map(mapBusiness);
-  if (!businesses.length) return json({ data: emptyData(), authenticated: true, businesses: [] });
+  if (invitationToken && !user.noLogin) await claimInvitation(db, user, invitationToken);
+  // The master admin runs every client's dashboard, others the ones they belong to.
+  const master = await isMaster(db, env, user);
+  const rows = master
+    ? await all(db, "SELECT * FROM businesses ORDER BY created_at")
+    : await all(db, "SELECT b.* FROM businesses b JOIN business_members m ON m.business_id = b.id WHERE m.user_id = ? ORDER BY m.created_at", user.id);
   const requested = url.searchParams.get("business") || "";
-  const selected = businesses.find((business) => business.id === requested) || businesses[0];
-  const row = await getBusiness(db, selected.id);
-  const data = await loadWorkspace(db, row!);
-  return json({ data, authenticated: true, businesses });
+  const selected = rows.find((row) => row.id === requested) || rows[0];
+  const data = selected ? await loadWorkspace(db, selected) : emptyData();
+  return json({ data, authenticated: true, user: { ...user, master }, businesses: rows.map(mapBusiness) });
 }
 
-async function createBusiness(db: D1Database, request: Request) {
-  const user = await requireUser(db, request);
+async function createBusiness(db: D1Database, env: Env, request: Request) {
+  const user = await requireUser(db, env, request);
   const body = await readJson(request);
   const input = body.business || body;
   const payload = businessPayload(input);
@@ -162,14 +220,14 @@ async function createBusiness(db: D1Database, request: Request) {
 }
 
 async function masterWorkspace(db: D1Database, env: Env, request: Request) {
-  const user = await getUser(db, request);
+  const user = await getUser(db, env, request);
   if (!user) return json({ authenticated: false, master: false, businesses: [], templates: [] });
-  if (!await isMaster(db, env, user)) return json({ authenticated: true, master: false, businesses: [], templates: [] });
+  if (!await isMaster(db, env, user)) return json({ authenticated: true, master: false, user, businesses: [], templates: [] });
   const [businessRows, templateRows] = await Promise.all([
     all(db, "SELECT * FROM businesses ORDER BY created_at DESC"),
     all(db, "SELECT * FROM templates ORDER BY name"),
   ]);
-  return json({ authenticated: true, master: true, businesses: businessRows.map(mapBusiness), templates: templateRows.map(mapTemplate) });
+  return json({ authenticated: true, master: true, user, businesses: businessRows.map(mapBusiness), templates: templateRows.map(mapTemplate) });
 }
 
 async function route(request: Request, env: Env): Promise<Response> {
@@ -178,9 +236,11 @@ async function route(request: Request, env: Env): Promise<Response> {
   const method = request.method.toUpperCase();
   if (path === "/api/health" && method === "GET") return json({ ok: true });
   if (path === "/api/session" && method === "GET") {
-    const user = await getUser(env.DB, request);
+    const user = await getUser(env.DB, env, request);
     return json({ session: user ? { user } : null });
   }
+  if (path === "/api/access/cayo-coco" && method === "GET") return cayoCocoAccessStatus(env.DB, env, request);
+  if (path === "/api/access/cayo-coco" && method === "POST") return openCayoCoco(env.DB, env, request);
   if (path === "/api/auth/signup" && method === "POST") {
     const body = await readJson(request);
     const email = normalizeEmail(body.email);
@@ -208,6 +268,14 @@ async function route(request: Request, env: Env): Promise<Response> {
     if (token) await run(env.DB, "DELETE FROM sessions WHERE token_hash = ?", await sha256(token));
     return json({ ok: true }, 200, { "set-cookie": clearSessionCookie(request) });
   }
+  const linkMatch = path.match(/^\/api\/open\/(\w+)$/);
+  if (linkMatch && method === "GET") {
+    // A link that signs in by itself, made by scripts/load-cayo-coco.mjs. Every browser that opens it gets a session of its own, so signing out leaves the link working.
+    const user = await userWithKey(env.DB, linkMatch[1]);
+    const headers = new Headers({ location: "/dashboard" });
+    if (user) headers.set("set-cookie", sessionCookie(request, (await createSession(env.DB, user)).token));
+    return new Response(null, { status: 302, headers });
+  }
   if (path === "/api/slug-available" && method === "GET") {
     const slug = validSlug(url.searchParams.get("slug"));
     const exists = slug ? await first(env.DB, "SELECT id FROM businesses WHERE slug = ?", slug) : null;
@@ -215,16 +283,53 @@ async function route(request: Request, env: Env): Promise<Response> {
   }
   const publicMatch = path.match(/^\/api\/public\/([^/]+)$/);
   if (publicMatch && method === "GET") {
-    const data = await loadPublicWorkspace(env.DB, decodeURIComponent(publicMatch[1]));
-    return json({ data });
+    const publicSlug = decodeURIComponent(publicMatch[1]);
+    const slug = publicSlug === "cayo-coco" || publicSlug === "cayococo" ? CAYO_COCO_SLUG : publicSlug;
+    const data = await loadPublicWorkspace(env.DB, env, slug, request);
+    let assistantEnabled = false;
+    if (data?.business) {
+      const aiRow = await first(env.DB, "SELECT * FROM ai_connections WHERE business_id = ?", data.business.id);
+      assistantEnabled = publicConnection(aiRow).guestAssistantEnabled;
+    }
+    const guest = data?.business ? await guestPortal(env.DB, request, data.business.id) : null;
+    return json({ data, assistant: { enabled: assistantEnabled }, guest });
   }
-  if (path === "/api/owner" && method === "GET") return ownerWorkspace(env.DB, request, url);
+  if (path === "/api/owner" && method === "GET") return ownerWorkspace(env.DB, env, request, url);
+  if (path === "/api/activity" && method === "GET") {
+    // An open dashboard asks this every few seconds, so it reads one row per table and no more.
+    const user = await requireUser(env.DB, env, request);
+    const businessId = url.searchParams.get("business") || "";
+    if (!await isTeamMember(env.DB, env, user, businessId)) throw new ApiError("You do not have access to this workspace.", 403);
+    const newest = (table: string) => first(env.DB, `SELECT created_at FROM ${table} WHERE business_id = ? ORDER BY created_at DESC LIMIT 1`, businessId);
+    const [orders, bookings, feedback] = await Promise.all([newest("orders"), newest("bookings"), newest("feedback")]);
+    return json({ orders: orders?.created_at ?? null, bookings: bookings?.created_at ?? null, feedback: feedback?.created_at ?? null });
+  }
+  if (path === "/api/files" && method === "POST") {
+    const user = await requireUser(env.DB, env, request);
+    const businessId = url.searchParams.get("business") || "";
+    if (!await isTeamMember(env.DB, env, user, businessId)) throw new ApiError("You do not have access to this workspace.", 403);
+    const type = request.headers.get("content-type") || "";
+    if (!photoTypes[type]) throw new ApiError("Choose a JPEG, PNG or WebP photo.");
+    if (!env.FILES) throw new ApiError("Photo storage is not set up on this site.", 501);
+    const photo = await request.arrayBuffer();
+    if (!photo.byteLength || photo.byteLength > 5 * 1024 * 1024) throw new ApiError("Choose a photo of up to 5 MB.");
+    const key = `${businessId}/${uid()}.${photoTypes[type]}`;
+    await env.FILES.put(key, photo, { httpMetadata: { contentType: type } });
+    return json({ url: `/api/files/${key}` }, 201);
+  }
+  const photoMatch = path.match(/^\/api\/files\/([\w-]+\/[\w-]+\.\w+)$/);
+  if (photoMatch && method === "GET") {
+    const photo = await env.FILES?.get(photoMatch[1]);
+    if (!photo) throw new ApiError("Photo not found.", 404);
+    // A changed photo gets a new address, so browsers may keep this one.
+    return new Response(photo.body, { headers: { "content-type": photo.httpMetadata?.contentType || "image/jpeg", "cache-control": "public, max-age=31536000, immutable" } });
+  }
   if (path === "/api/master" && method === "GET") return masterWorkspace(env.DB, env, request);
-  if (path === "/api/businesses" && method === "POST") return createBusiness(env.DB, request);
+  if (path === "/api/businesses" && method === "POST") return createBusiness(env.DB, env, request);
 
   const businessMatch = path.match(/^\/api\/businesses\/([^/]+)$/);
   if (businessMatch && method === "PUT") {
-    const user = await requireUser(env.DB, request);
+    const user = await requireUser(env.DB, env, request);
     const id = decodeURIComponent(businessMatch[1]);
     await ownedBusiness(env.DB, env, user, id, "business:edit");
     const body = await readJson(request);
@@ -238,7 +343,7 @@ async function route(request: Request, env: Env): Promise<Response> {
   }
   const paymentMatch = path.match(/^\/api\/businesses\/([^/]+)\/payment-methods$/);
   if (paymentMatch && method === "PUT") {
-    const user = await requireUser(env.DB, request);
+    const user = await requireUser(env.DB, env, request);
     const id = decodeURIComponent(paymentMatch[1]);
     await ownedBusiness(env.DB, env, user, id, "payments:edit");
     const body = await readJson(request);
@@ -256,7 +361,7 @@ async function route(request: Request, env: Env): Promise<Response> {
 
   const menuMatch = path.match(/^\/api\/menu\/([^/]+)$/);
   if (menuMatch && method === "PUT") {
-    const user = await requireUser(env.DB, request);
+    const user = await requireUser(env.DB, env, request);
     const body = await readJson(request);
     const item = body.item || body;
     const businessId = text(item.businessId);
@@ -264,8 +369,9 @@ async function route(request: Request, env: Env): Promise<Response> {
     const id = text(item.id) || uid();
     const existing = await first(env.DB, "SELECT business_id FROM menu_items WHERE id = ?", id);
     if (existing && existing.business_id !== businessId) throw new ApiError("This menu item belongs to another workspace.", 403);
-    const values = [id, businessId, text(item.category), text(item.name), text(item.description), Number(item.price || 0), text(item.imageUrl), bool(item.available) ? 1 : 0, bool(item.special) ? 1 : 0, Number(item.displayOrder || 0)];
-    await run(env.DB, `INSERT INTO menu_items (id, business_id, category, name, description, price, image_url, available, special, display_order) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET category=excluded.category, name=excluded.name, description=excluded.description, price=excluded.price, image_url=excluded.image_url, available=excluded.available, special=excluded.special, display_order=excluded.display_order`, ...values);
+    const cost = typeof item.cost === "number" && item.cost >= 0 ? item.cost : null;
+    const values = [id, businessId, text(item.category), text(item.name), text(item.description), Number(item.price || 0), cost, text(item.imageUrl), bool(item.available) ? 1 : 0, bool(item.special) ? 1 : 0, Number(item.displayOrder || 0)];
+    await run(env.DB, `INSERT INTO menu_items (id, business_id, category, name, description, price, cost, image_url, available, special, display_order) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET category=excluded.category, name=excluded.name, description=excluded.description, price=excluded.price, cost=excluded.cost, image_url=excluded.image_url, available=excluded.available, special=excluded.special, display_order=excluded.display_order`, ...values);
     return json({ item: mapMenu(await first(env.DB, "SELECT * FROM menu_items WHERE id = ?", id)) });
   }
 
@@ -283,18 +389,22 @@ async function route(request: Request, env: Env): Promise<Response> {
     if (ids.some((id: string) => !bool((byId.get(id) as Row).available))) throw new ApiError("One of the selected items is currently unavailable.");
     const items = requested.map((item: Row) => {
       const catalogueItem = byId.get(text(item.menuItemId)) as Row;
-      return { menuItemId: catalogueItem.id, name: catalogueItem.name, price: Number(catalogueItem.price), quantity: Number(item.quantity) };
+      return { menuItemId: catalogueItem.id, name: catalogueItem.name, category: catalogueItem.category, price: Number(catalogueItem.price), quantity: Number(item.quantity) };
     });
+    // The team's copy also has what each item cost. The guest's answer below does not.
+    const stored = items.map((item) => ({ ...item, cost: (byId.get(item.menuItemId) as Row).cost ?? undefined }));
     const total = items.reduce((sum, item) => sum + item.price * item.quantity, 0);
+    const pass = await activePass(env.DB, request, businessId);
+    if (pass?.settled_at) throw new ApiError("This room's tab is already settled. Ask reception before adding new charges.", 409);
     const id = uid();
     const timestamp = now();
     const reference = `MQ-${Date.now().toString(36).toUpperCase()}-${crypto.randomUUID().slice(0, 4).toUpperCase()}`;
     const channel = input.channel === "nfc" ? "nfc" : "qr";
-    await run(env.DB, "INSERT INTO orders (id, business_id, reference, customer_name, customer_phone, items, total, payment_method, payment_status, order_status, category, channel, room_number, note, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)", id, businessId, reference, text(input.customerName).trim(), text(input.customerPhone).trim(), JSON.stringify(items), total, text(input.paymentMethod) || "Cash at counter", "pending", "pending", text(input.category) || null, channel, text(input.roomNumber).trim() || null, text(input.note).trim() || null, timestamp, timestamp);
-    return json({ order: mapOrder(await first(env.DB, "SELECT * FROM orders WHERE id = ?", id)) }, 201);
+    await run(env.DB, "INSERT INTO orders (id, business_id, reference, customer_name, customer_phone, items, total, payment_method, payment_status, order_status, category, channel, room_number, note, guest_pass_id, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)", id, businessId, reference, text(input.customerName).trim() || text(pass?.guest_name), text(input.customerPhone).trim(), JSON.stringify(stored), total, text(input.paymentMethod) || "Cash at counter", "pending", "pending", text(input.category) || null, channel, text(input.roomNumber).trim() || text(pass?.room_label) || null, text(input.note).trim() || null, pass?.id || null, timestamp, timestamp);
+    return json({ order: { ...mapOrder((await first(env.DB, "SELECT * FROM orders WHERE id = ?", id))!), items } }, 201);
   }
   if (path === "/api/charges" && method === "POST") {
-    const user = await requireUser(env.DB, request);
+    const user = await requireUser(env.DB, env, request);
     const body = await readJson(request);
     const businessId = text(body.businessId);
     const input = body.input || body;
@@ -326,7 +436,7 @@ async function route(request: Request, env: Env): Promise<Response> {
       env.DB,
       "INSERT INTO orders (id, business_id, reference, customer_name, customer_phone, items, total, payment_method, payment_status, order_status, payment_reference, paid_at, category, channel, room_number, note, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
       id, businessId, reference, customerName, customerPhone, JSON.stringify(items), total,
-      text(input.paymentMethod) || "Cash at the resort",
+      text(input.paymentMethod) || "Cash",
       paid ? "paid" : "pending",
       paid ? "completed" : "confirmed",
       paid ? "Recorded at front desk" : null,
@@ -342,7 +452,7 @@ async function route(request: Request, env: Env): Promise<Response> {
   }
   const orderStatusMatch = path.match(/^\/api\/orders\/([^/]+)\/status$/);
   if (orderStatusMatch && method === "PATCH") {
-    const user = await requireUser(env.DB, request);
+    const user = await requireUser(env.DB, env, request);
     const order = await first(env.DB, "SELECT * FROM orders WHERE id = ?", decodeURIComponent(orderStatusMatch[1]));
     if (!order) throw new ApiError("Order not found.", 404);
     await ownedBusiness(env.DB, env, user, order.business_id, "orders:manage");
@@ -354,12 +464,13 @@ async function route(request: Request, env: Env): Promise<Response> {
   }
   const orderMarkPaidMatch = path.match(/^\/api\/orders\/([^/]+)\/mark-paid$/);
   if (orderMarkPaidMatch && method === "POST") {
-    const user = await requireUser(env.DB, request);
+    const user = await requireUser(env.DB, env, request);
     const order = await first(env.DB, "SELECT * FROM orders WHERE id = ?", decodeURIComponent(orderMarkPaidMatch[1]));
     if (!order) throw new ApiError("Order not found.", 404);
     await ownedBusiness(env.DB, env, user, order.business_id, "orders:manage");
     if (order.order_status === "cancelled") throw new ApiError("Cancelled orders cannot be marked as paid.");
     if (order.payment_status === "refunded") throw new ApiError("Refunded orders cannot be marked as paid.");
+    if (order.payment_status === "paid") throw new ApiError("This order is already marked as paid.", 409);
     const body = await readJson(request);
     const timestamp = now();
     const reference = text(body.reference).trim() || order.payment_reference || null;
@@ -368,7 +479,7 @@ async function route(request: Request, env: Env): Promise<Response> {
   }
   const orderRefundMatch = path.match(/^\/api\/orders\/([^/]+)\/refund$/);
   if (orderRefundMatch && method === "POST") {
-    const user = await requireUser(env.DB, request);
+    const user = await requireUser(env.DB, env, request);
     const order = await first(env.DB, "SELECT * FROM orders WHERE id = ?", decodeURIComponent(orderRefundMatch[1]));
     if (!order) throw new ApiError("Order not found.", 404);
     await ownedBusiness(env.DB, env, user, order.business_id, "orders:manage");
@@ -381,9 +492,13 @@ async function route(request: Request, env: Env): Promise<Response> {
   if (paymentVerificationMatch && method === "POST") {
     const order = await first(env.DB, "SELECT * FROM orders WHERE id = ?", decodeURIComponent(paymentVerificationMatch[1]));
     if (!order) throw new ApiError("Order not found.", 404);
-    if (order.payment_status !== "pending") throw new ApiError("This order has already been submitted for verification.", 409);
+    if (order.payment_status !== "pending") throw new ApiError("This order has already been submitted or paid.", 409);
     const body = await readJson(request);
-    await run(env.DB, "UPDATE orders SET payment_status = 'pending_verification', payment_reference = ?, payment_note = ?, updated_at = ? WHERE id = ?", text(body.reference).trim(), text(body.note).trim(), now(), order.id);
+    const reference = text(body.reference).trim();
+    if (!reference) throw new ApiError("Enter your payment reference.");
+    const alreadyUsed = await first(env.DB, "SELECT id FROM orders WHERE business_id = ? AND payment_reference = ?", order.business_id, reference);
+    if (alreadyUsed) throw new ApiError("That payment reference has already been used. Check for a double payment.", 409);
+    await run(env.DB, "UPDATE orders SET payment_status = 'pending_verification', payment_reference = ?, payment_note = ?, updated_at = ? WHERE id = ?", reference, text(body.note).trim(), now(), order.id);
     return json({ ok: true });
   }
 
@@ -394,13 +509,14 @@ async function route(request: Request, env: Env): Promise<Response> {
     await publishedBusiness(env.DB, businessId);
     const guests = Number(input.guests || 1);
     if (!text(input.service).trim() || !text(input.guestName).trim() || !text(input.phone).trim() || guests < 1 || guests > 44) throw new ApiError("Complete the booking details.");
+    const pass = await activePass(env.DB, request, businessId);
     const id = uid();
-    await run(env.DB, "INSERT INTO bookings (id, business_id, service, guest_name, phone, requested_date, requested_time, guests, notes, status, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)", id, businessId, text(input.service), text(input.guestName), text(input.phone), text(input.requestedDate), text(input.requestedTime), guests, text(input.notes), "pending", now());
+    await run(env.DB, "INSERT INTO bookings (id, business_id, service, guest_name, phone, requested_date, requested_time, guests, notes, status, guest_pass_id, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)", id, businessId, text(input.service), text(input.guestName).trim() || text(pass?.guest_name), text(input.phone), text(input.requestedDate), text(input.requestedTime), guests, text(input.notes), "pending", pass?.id || null, now());
     return json({ booking: mapBooking(await first(env.DB, "SELECT * FROM bookings WHERE id = ?", id)) }, 201);
   }
   const bookingStatusMatch = path.match(/^\/api\/bookings\/([^/]+)\/status$/);
   if (bookingStatusMatch && method === "PATCH") {
-    const user = await requireUser(env.DB, request);
+    const user = await requireUser(env.DB, env, request);
     const booking = await first(env.DB, "SELECT * FROM bookings WHERE id = ?", decodeURIComponent(bookingStatusMatch[1]));
     if (!booking) throw new ApiError("Booking not found.", 404);
     await ownedBusiness(env.DB, env, user, booking.business_id, "bookings:manage");
@@ -424,7 +540,7 @@ async function route(request: Request, env: Env): Promise<Response> {
   }
   const feedbackStatusMatch = path.match(/^\/api\/feedback\/([^/]+)\/status$/);
   if (feedbackStatusMatch && method === "PATCH") {
-    const user = await requireUser(env.DB, request);
+    const user = await requireUser(env.DB, env, request);
     const item = await first(env.DB, "SELECT * FROM feedback WHERE id = ?", decodeURIComponent(feedbackStatusMatch[1]));
     if (!item) throw new ApiError("Feedback not found.", 404);
     await ownedBusiness(env.DB, env, user, item.business_id, "feedback:manage");
@@ -457,7 +573,7 @@ async function route(request: Request, env: Env): Promise<Response> {
 
   const promotionMatch = path.match(/^\/api\/promotions\/([^/]+)$/);
   if (promotionMatch && method === "PUT") {
-    const user = await requireUser(env.DB, request);
+    const user = await requireUser(env.DB, env, request);
     const body = await readJson(request);
     const promotion = body.promotion || body;
     const businessId = text(promotion.businessId);
@@ -470,7 +586,7 @@ async function route(request: Request, env: Env): Promise<Response> {
   }
   const tagMatch = path.match(/^\/api\/tags\/([^/]+)$/);
   if (tagMatch && method === "PUT") {
-    const user = await requireUser(env.DB, request);
+    const user = await requireUser(env.DB, env, request);
     const body = await readJson(request);
     const tag = body.tag || body;
     const businessId = text(tag.businessId);
@@ -485,7 +601,7 @@ async function route(request: Request, env: Env): Promise<Response> {
   }
 
   if (path === "/api/invitations" && method === "POST") {
-    const user = await requireUser(env.DB, request);
+    const user = await requireUser(env.DB, env, request);
     const body = await readJson(request);
     const member = body.member || body;
     const businessId = text(member.businessId);
@@ -521,15 +637,37 @@ async function route(request: Request, env: Env): Promise<Response> {
     return json({ member: mapStaff(await first(env.DB, "SELECT * FROM business_members WHERE id = ?", memberId)), token }, 201);
   }
   if (path === "/api/invitations/claim" && method === "POST") {
-    const user = await requireUser(env.DB, request);
+    const user = await requireUser(env.DB, env, request);
     const body = await readJson(request);
     await claimInvitation(env.DB, user, text(body.token));
     return json({ ok: true });
   }
 
   const loyaltyMatch = path.match(/^\/api\/loyalty\/([^/]+)$/);
+  if (loyaltyMatch && method === "PUT") {
+    const user = await requireUser(env.DB, env, request);
+    const body = await readJson(request);
+    const member = body.member || body;
+    const businessId = text(member.businessId);
+    await ownedBusiness(env.DB, env, user, businessId, "loyalty:manage");
+    const id = decodeURIComponent(loyaltyMatch[1]);
+    const existing = await first(env.DB, "SELECT business_id FROM loyalty_members WHERE id = ?", id);
+    if (existing && existing.business_id !== businessId) throw new ApiError("This loyalty member belongs to another workspace.", 403);
+    const name = text(member.name).trim();
+    const phone = text(member.phone).trim();
+    const rewardCode = text(member.rewardCode).trim();
+    if (!name || !phone || !rewardCode) throw new ApiError("Add the guest's name and phone number.");
+    if (await first(env.DB, "SELECT id FROM loyalty_members WHERE business_id = ? AND phone = ? AND id != ?", businessId, phone, id)) throw new ApiError("This phone number already has a loyalty card.", 409);
+    await run(
+      env.DB,
+      `INSERT INTO loyalty_members (id, business_id, name, phone, stamps, reward_code, active, created_at) VALUES (?, ?, ?, ?, 0, ?, ?, ?)
+       ON CONFLICT(id) DO UPDATE SET name=excluded.name, phone=excluded.phone, active=excluded.active`,
+      id, businessId, name, phone, rewardCode, bool(member.active) ? 1 : 0, now(),
+    );
+    return json({ member: mapLoyalty(await first(env.DB, "SELECT * FROM loyalty_members WHERE id = ?", id)) });
+  }
   if (loyaltyMatch && method === "PATCH") {
-    const user = await requireUser(env.DB, request);
+    const user = await requireUser(env.DB, env, request);
     const item = await first(env.DB, "SELECT * FROM loyalty_members WHERE id = ?", decodeURIComponent(loyaltyMatch[1]));
     if (!item) throw new ApiError("Loyalty member not found.", 404);
     await ownedBusiness(env.DB, env, user, item.business_id, "loyalty:manage");
@@ -542,7 +680,7 @@ async function route(request: Request, env: Env): Promise<Response> {
 
   const inventoryMatch = path.match(/^\/api\/inventory\/([^/]+)$/);
   if (inventoryMatch && method === "PUT") {
-    const user = await requireUser(env.DB, request);
+    const user = await requireUser(env.DB, env, request);
     const body = await readJson(request);
     const item = body.item || body;
     const businessId = text(item.businessId);
@@ -571,7 +709,7 @@ async function route(request: Request, env: Env): Promise<Response> {
 
   const roomMatch = path.match(/^\/api\/rooms\/([^/]+)$/);
   if (roomMatch && method === "PUT") {
-    const user = await requireUser(env.DB, request);
+    const user = await requireUser(env.DB, env, request);
     const body = await readJson(request);
     const room = body.room || body;
     const businessId = text(room.businessId);
@@ -590,16 +728,18 @@ async function route(request: Request, env: Env): Promise<Response> {
     const timestamp = now();
     await run(
       env.DB,
-      `INSERT INTO room_types (id, business_id, name, units, nightly_rate, nightly_cost, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-       ON CONFLICT(id) DO UPDATE SET name=excluded.name, units=excluded.units, nightly_rate=excluded.nightly_rate, nightly_cost=excluded.nightly_cost, updated_at=excluded.updated_at`,
-      id, businessId, name, Math.round(units), nightlyRate, nightlyCost, timestamp, timestamp,
+      `INSERT INTO room_types (id, business_id, name, units, nightly_rate, nightly_cost, description, image_url, highlight, details, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+       ON CONFLICT(id) DO UPDATE SET name=excluded.name, units=excluded.units, nightly_rate=excluded.nightly_rate, nightly_cost=excluded.nightly_cost,
+         description=excluded.description, image_url=excluded.image_url, highlight=excluded.highlight, details=excluded.details, updated_at=excluded.updated_at`,
+      id, businessId, name, Math.round(units), nightlyRate, nightlyCost,
+      text(room.description).trim(), text(room.imageUrl), text(room.highlight).trim(), text(room.details).trim(), timestamp, timestamp,
     );
     return json({ room: mapRoomType(await first(env.DB, "SELECT * FROM room_types WHERE id = ?", id)) });
   }
 
   const templateMatch = path.match(/^\/api\/templates\/([^/]+)$/);
   if (templateMatch && method === "PUT") {
-    const user = await requireUser(env.DB, request);
+    const user = await requireUser(env.DB, env, request);
     if (!await isMaster(env.DB, env, user)) throw new ApiError("Master access required.", 403);
     const body = await readJson(request);
     const template = body.template || body;
@@ -608,7 +748,7 @@ async function route(request: Request, env: Env): Promise<Response> {
     return json({ template: mapTemplate(await first(env.DB, "SELECT * FROM templates WHERE id = ?", id)) });
   }
   if (path === "/api/hosting" && method === "PUT") {
-    const user = await requireUser(env.DB, request);
+    const user = await requireUser(env.DB, env, request);
     if (!await isMaster(env.DB, env, user)) throw new ApiError("Master access required.", 403);
     const body = await readJson(request);
     const id = text(body.businessId) || "platform";
@@ -616,7 +756,7 @@ async function route(request: Request, env: Env): Promise<Response> {
     return json({ ok: true });
   }
   if (path === "/api/master/operations" && method === "GET") {
-    const user = await requireUser(env.DB, request);
+    const user = await requireUser(env.DB, env, request);
     if (!await isMaster(env.DB, env, user)) throw new ApiError("Master access required.", 403);
     const [tagRows, orderRows, supportRows] = await Promise.all([
       all(env.DB, "SELECT * FROM qr_tags ORDER BY created_at DESC"),
@@ -625,8 +765,14 @@ async function route(request: Request, env: Env): Promise<Response> {
     ]);
     return json({ tags: tagRows.map(mapTag), orders: orderRows.map(mapOrder), support: supportRows.map((row) => ({ id: row.id, subject: row.subject, message: row.message, status: row.status, createdAt: row.created_at })) });
   }
+  // Room-based guest passes and their settlement routes.
+  const passResponse = await handlePassRoutes(env, request, method, path);
+  if (passResponse) return passResponse;
+  // AI connections, owner agent runs, and the guest portal assistant.
+  const aiResponse = await handleAiRoutes(env, request, url, method, path);
+  if (aiResponse) return aiResponse;
   if (path === "/api/support" && method === "POST") {
-    const user = await requireUser(env.DB, request);
+    const user = await requireUser(env.DB, env, request);
     const body = await readJson(request);
     if (!text(body.subject).trim() || !text(body.message).trim()) throw new ApiError("Complete the support request.");
     await run(env.DB, "INSERT INTO support_tickets (id, subject, message, created_by, created_at) VALUES (?, ?, ?, ?, ?)", uid(), text(body.subject), text(body.message), user.id, now());
@@ -634,7 +780,7 @@ async function route(request: Request, env: Env): Promise<Response> {
   }
   const supportMatch = path.match(/^\/api\/support\/([^/]+)$/);
   if (supportMatch && method === "PATCH") {
-    const user = await requireUser(env.DB, request);
+    const user = await requireUser(env.DB, env, request);
     if (!await isMaster(env.DB, env, user)) throw new ApiError("Master access required.", 403);
     const body = await readJson(request);
     const status = text(body.status);

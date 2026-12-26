@@ -1,11 +1,11 @@
 {
   "name": "merqato-one",
   "private": true,
-  "version": "0.0.0",
+  "version": "2026.12.26.05",
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "dev:worker": "wrangler dev --port 8787",
+    "dev:worker": "wrangler dev --port 8787 --var NO_LOGIN:true",
     "build": "vite build",
     "build:dev": "vite build --mode development",
     "build:worker": "wrangler deploy --dry-run",
@@ -15,7 +15,10 @@
     "test:watch": "vitest",
     "typecheck": "tsc --noEmit -p tsconfig.app.json && tsc --noEmit -p tsconfig.worker.json",
     "db:migrate": "wrangler d1 migrations apply merqato-one --local",
-    "deploy": "npm run build && wrangler deploy"
+    "db:migrate:live": "wrangler d1 migrations apply merqato-one --remote",
+    "load:cayo-coco": "node scripts/load-cayo-coco.mjs",
+    "deploy": "npm run build && wrangler deploy",
+    "go-live": "node scripts/go-live.mjs"
   },
   "dependencies": {
     "@radix-ui/react-accordion": "^1.2.11",

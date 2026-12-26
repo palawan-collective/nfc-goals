@@ -11,6 +11,7 @@ import {
   createPaymentMethod,
   isPaymentMethodConfigured,
   isPaymentMethodVisible,
+  paymentChoices,
   paymentMethodErrors,
 } from "./payments";
 
@@ -50,6 +51,17 @@ describe("MerQato payment destination setup", () => {
     expect(isPaymentMethodConfigured(qrph)).toBe(false);
     qrph.qrCodeUrl = "https://example.com/qrph.png";
     expect(isPaymentMethodConfigured(qrph)).toBe(true);
+  });
+
+  it("accepts guest instructions as setup and lists one cash choice first", () => {
+    const paypal = { ...createPaymentMethod("custom", "paypal-test"), name: "PayPal", enabled: true, instructions: "Ask reception for a PayPal request." };
+    expect(isPaymentMethodConfigured(paypal)).toBe(true);
+    expect(paymentMethodErrors([paypal])).toEqual([]);
+
+    const gcash = createPaymentMethod("gcash", "gcash-choice");
+    const cash = { ...createPaymentMethod("custom", "cash-choice"), name: "Cash at the resort" };
+    expect(paymentChoices([gcash], "Pay in person")).toEqual(["Pay in person", "GCash"]);
+    expect(paymentChoices([gcash, cash], "Pay in person")).toEqual(["Cash at the resort", "GCash"]);
   });
 
   function PlaceholderEditorHarness() {
@@ -114,7 +126,7 @@ describe("MerQato payment destination setup", () => {
     fireEvent.click(screen.getByRole("button", { name: "Save payment settings" }));
     await waitFor(() => expect(screen.getByRole("button", { name: "Save payment settings" })).toBeEnabled());
     await waitFor(() => {
-      const stored = JSON.parse(localStorage.getItem("merqato-one-demo-v2") || "{}");
+      const stored = JSON.parse(localStorage.getItem("merqato-one-demo-v3") || "{}");
       expect(stored.business?.paymentMethods?.find((method: { methodKey?: string }) => method.methodKey === "gcash")?.accountName).toBe("Updated Journey GCash");
     });
 
@@ -123,8 +135,10 @@ describe("MerQato payment destination setup", () => {
     fireEvent.click(screen.getByRole("link", { name: "Payments" }));
     expect(await screen.findByRole("heading", { name: "Choose how to pay" })).toBeInTheDocument();
 
-    // The chooser shows all five options; configured destinations reveal when their card is selected.
-    fireEvent.click(screen.getByRole("radio", { name: /GCash \/ Maya \/ QR Ph/ }));
+    // Only the two methods this business switched on are offered; each reveals its details when selected.
+    expect(screen.getAllByRole("radio")).toHaveLength(2);
+    expect(screen.queryByText(/encrypted|receipt|₱1,240/i)).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("radio", { name: /^GCash/ }));
     expect(await screen.findByText("Updated Journey GCash")).toBeInTheDocument();
     expect(screen.getByText("+63 900 111 2222")).toBeInTheDocument();
 

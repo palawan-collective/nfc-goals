@@ -1,15 +1,20 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { vi } from "vitest";
 import { WorkspaceProvider } from "./WorkspaceContext";
-import GuestPage, { wifiJoinUri } from "./pages/GuestPage";
+import { createDemoData } from "./demo";
+import DashboardPage from "./pages/DashboardPage";
+import GuestPage from "./pages/GuestPage";
+import { wifiJoinUri } from "./utils";
 
-function renderWifi() {
+function renderPage(address: string) {
+  window.history.replaceState({}, "", address);
   return render(
-    <MemoryRouter initialEntries={["/g/cayo-coco-island-glamping/wifi?demo=1"]}>
+    <MemoryRouter initialEntries={[address]}>
       <WorkspaceProvider>
         <Routes>
           <Route path="/g/:slug/*" element={<GuestPage />} />
+          <Route path="/dashboard/*" element={<DashboardPage />} />
         </Routes>
       </WorkspaceProvider>
     </MemoryRouter>,
@@ -24,40 +29,49 @@ describe("Cayo Coco guest Wi-Fi", () => {
     localStorage.clear();
     writeText.mockClear();
     Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText } });
-    window.history.replaceState({}, "", "/g/cayo-coco-island-glamping/wifi?demo=1");
   });
 
-  it("shows the network, the real password, copy actions and a join QR", async () => {
-    const { container } = renderWifi();
+  it("shows the network, the real password, copy buttons and a code to scan", async () => {
+    const { container } = renderPage("/g/cayo-coco-island-glamping/wifi?demo=1");
 
     expect(await screen.findByRole("heading", { name: "Guest Wi-Fi", level: 2 })).toBeInTheDocument();
-    expect(screen.getByRole("heading", { name: "Guest Wi-Fi", level: 1 })).toBeInTheDocument();
     expect(screen.getByText("Cayo Coco Starlink")).toBeInTheDocument();
     expect(screen.getByText("IslandEscape2026!")).toBeInTheDocument();
-    expect(screen.queryByText("Ask reception")).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Copy network name" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Copy password" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: /Copy & connect/ })).toBeInTheDocument();
-    expect(screen.getByText("One tap copies both details")).toBeInTheDocument();
-    expect(screen.getByText("Scan to connect directly")).toBeInTheDocument();
-    expect(screen.getByText("Point your camera at the code to join Cayo Coco Starlink without typing.")).toBeInTheDocument();
-    expect(container.querySelector(".mq-wifi-qr__code svg")).not.toBeNull();
-    expect(screen.getByText("Starlink Wi-Fi is available resort-wide.")).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: /Contact reception/ })).toHaveAttribute("href", "/g/cayo-coco-island-glamping/contact?demo=1");
-    expect(screen.getByRole("link", { name: /Resort map/ })).toHaveAttribute("href", expect.stringContaining("google.com/maps"));
-    expect(screen.getByText(/No login page and no reception visit needed/)).toBeInTheDocument();
+    expect(container.querySelector(".mq-wifi-scan__code svg")).not.toBeNull();
+    expect(screen.getByText("High-speed Starlink Wi-Fi active resort-wide")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Speed Test" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Resort Map" })).toHaveAttribute("href", expect.stringContaining("google.com/maps"));
+    expect(screen.queryByText(/ask reception|contact reception/i)).not.toBeInTheDocument();
   });
 
-  it("copies the password on its own and both details from the one-tap button", async () => {
-    renderWifi();
-    await screen.findByRole("heading", { name: "Guest Wi-Fi", level: 2 });
+  it("copies only the password, ready to paste, and says what to do next", async () => {
+    renderPage("/g/cayo-coco-island-glamping/wifi?demo=1");
+    fireEvent.click(await screen.findByRole("button", { name: /Connect now/ }));
+    expect(await screen.findByText("Now open your Wi-Fi settings, choose Cayo Coco Starlink and paste it.")).toBeInTheDocument();
+    expect(writeText).toHaveBeenCalledWith("IslandEscape2026!");
+  });
 
-    fireEvent.click(screen.getByRole("button", { name: "Copy password" }));
-    await waitFor(() => expect(writeText).toHaveBeenCalledWith("IslandEscape2026!"));
+  it("leaves Wi-Fi out while a password is missing, instead of sending guests to ask for it", async () => {
+    const data = createDemoData();
+    localStorage.setItem("merqato-one-demo-v3", JSON.stringify({ ...data, business: { ...data.business!, wifiPassword: "" } }));
 
-    writeText.mockClear();
-    fireEvent.click(screen.getByRole("button", { name: /Copy & connect/ }));
-    await waitFor(() => expect(writeText).toHaveBeenCalledWith("Network: Cayo Coco Starlink\nPassword: IslandEscape2026!"));
+    const home = renderPage("/g/cayo-coco-island-glamping?demo=1");
+    expect(await screen.findByRole("link", { name: /Contact Reception/ })).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: /Guest Wi-Fi/ })).not.toBeInTheDocument();
+    home.unmount();
+    renderPage("/g/cayo-coco-island-glamping/wifi?demo=1");
+    expect(await screen.findByText("Not available right now")).toBeInTheDocument();
+    expect(screen.queryByText(/ask reception/i)).not.toBeInTheDocument();
+  });
+
+  it("shows the owner what guests see while typing", async () => {
+    renderPage("/dashboard/wifi?demo=1");
+    const password = await screen.findByLabelText("Password");
+    fireEvent.change(password, { target: { value: "NewSeason2027" } });
+    expect(screen.getByText("NewSeason2027")).toBeInTheDocument();
+    fireEvent.change(password, { target: { value: "" } });
+    expect(screen.getByText("Guests see Wi-Fi once it has a name and a password.")).toBeInTheDocument();
   });
 
   it("builds a WPA join payload that escapes reserved characters", () => {

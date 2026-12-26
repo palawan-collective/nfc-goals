@@ -1,0 +1,28 @@
+/* Transparent pricing section on the marketing homepage */
+.mq-pricing { background: #f3f5f0; width: 100%; padding: 76px 24px; }
+.mq-pricing .mq-section__heading { width: min(100%, 1100px); margin: 0 auto 34px; }
+.mq-pricing__aside { display: flex; max-width: 420px; flex-direction: column; gap: 11px; align-items: flex-start; }
+.mq-pricing__aside > p { margin: 0; color: #5c706c; font-size: 13.5px; line-height: 1.6; }
+.mq-pricing__aside > small { color: #7b8b87; font-size: 11.5px; line-height: 1.45; }
+.mq-pricing__currency { display: inline-flex; gap: 3px; border: 1px solid #d9e2dc; border-radius: 999px; background: #fff; padding: 3px; }
+.mq-pricing__currency button { min-width: 54px; border: 0; border-radius: 999px; background: transparent; padding: 7px 12px; color: #5c706c; font-size: 11.5px; font-weight: 800; letter-spacing: .04em; }
+.mq-pricing__currency button.is-active { background: var(--mq-deep); color: #fff; }
+.mq-pricing-grid { display: grid; width: min(100%, 1100px); margin: 0 auto; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; align-items: stretch; }
+.mq-price-card { display: flex; flex-direction: column; border: 1px solid #dfe6df; border-radius: 16px; background: #fff; padding: 24px; }
+.mq-price-card.is-featured { border-color: #dfc5a0; background: #fffdf8; box-shadow: 0 18px 40px #0b2b2e12; }
+.mq-price-card__tag { display: inline-block; border-radius: 999px; background: #eaf2ee; padding: 4px 10px; color: #1f6459; font-size: 10px; font-weight: 800; letter-spacing: .12em; }
+.mq-price-card.is-featured .mq-price-card__tag { background: #f5e4c8; color: #8a5a00; }
+.mq-price-card h3 { margin: 12px 0 5px; color: var(--mq-deep); font-family: "Playfair Display", serif; font-size: 24px; letter-spacing: -.03em; }
+.mq-price-card__head p { margin: 0; color: #6c7a75; font-size: 12.5px; line-height: 1.5; }
+.mq-price-card__price { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 8px; margin: 19px 0; border-bottom: 1px solid #edf0eb; padding-bottom: 19px; }
+.mq-price-card__price strong { color: var(--mq-deep); font-size: 34px; font-weight: 800; line-height: 1; }
+.mq-price-card__price > span { color: #6c7a75; font-size: 12px; font-weight: 700; }
+.mq-price-card__price > b { flex-basis: 100%; margin-top: 8px; color: var(--mq-deep); font-size: 17px; font-weight: 800; }
+.mq-price-card__price > em { flex-basis: 100%; color: #78857f; font-size: 11.5px; font-style: normal; }
+.mq-price-card ul { display: flex; flex: 1; flex-direction: column; gap: 9px; margin: 0 0 22px; padding: 0; list-style: none; }
+.mq-price-card li { display: flex; align-items: flex-start; gap: 8px; color: #3c534e; font-size: 12.5px; line-height: 1.45; }
+.mq-price-card li svg { width: 15px; height: 15px; flex: 0 0 auto; margin-top: 1px; color: #1f8a5b; }
+.mq-price-card .mq-button { width: 100%; }
+.mq-price-card__fit { display: flex; align-items: center; gap: 6px; margin-top: 12px; color: #78857f; font-size: 11.5px; line-height: 1.4; }
+.mq-price-card__fit svg { width: 14px; height: 14px; flex: 0 0 auto; }
+@media (max-width: 960px) { .mq-pricing-grid { grid-template-columns: minmax(0, 1fr); } .mq-pricing .mq-section__heading { flex-direction: column; align-items: flex-start; } }

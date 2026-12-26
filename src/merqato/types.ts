@@ -19,6 +19,27 @@ export type PaymentMethod = {
   isPlaceholder?: boolean;
 };
 
+/** What guests read besides the menu, rooms and offers. Edited in My Digital Hub. A part left empty is not on the guest page. */
+export type GuestInfo = {
+  stayTitle: string;
+  /** Under the rooms: check-in times, extra beds, house rules. */
+  stayNotes: string;
+  experiencesTitle: string;
+  experiences: Array<{ title: string; description: string; imageUrl: string }>;
+  /** What a guest can ask for on the booking page. */
+  services: Array<{ name: string }>;
+  bookingNote: string;
+  arrivalIntro: string;
+  arrival: Array<{ title: string; description: string }>;
+  included: string;
+  websiteUrl: string;
+  googleScore: string;
+  googleCount: string;
+  bookingScore: string;
+  bookingCount: string;
+  bookingCategories: Array<{ label: string; score: string }>;
+};
+
 export type Business = {
   id: string;
   slug: string;
@@ -44,6 +65,7 @@ export type Business = {
   facebookUrl: string;
   instagramUrl: string;
   tripadvisorUrl: string;
+  guestInfo?: Partial<GuestInfo>;
   paymentMethods: PaymentMethod[];
   templateId?: string;
   createdBy?: string;
@@ -58,6 +80,8 @@ export type MenuItem = {
   name: string;
   description: string;
   price: number;
+  /** What it costs the business. Only the team sees it. Missing until someone enters it. */
+  cost?: number;
   imageUrl: string;
   available: boolean;
   special: boolean;
@@ -69,7 +93,7 @@ export type OrderItem = {
   name: string;
   price: number;
   quantity: number;
-  /** Estimated unit cost used for margin reporting. Optional for older or live records. */
+  /** What one cost the business. Missing when nobody had entered it. */
   cost?: number;
   /** Revenue group such as "Stays", "Breakfast extras" or "Bar & drinks". */
   category?: string;
@@ -234,6 +258,12 @@ export type RoomType = {
   units: number;
   nightlyRate: number;
   nightlyCost: number;
+  /** What guests read about it, with the name and the rate. */
+  description?: string;
+  imageUrl?: string;
+  highlight?: string;
+  details?: string;
+  /** Made-up units and rates, for the demo only. Guests do not see them. */
   sample?: boolean;
 };
 
@@ -252,6 +282,48 @@ export type WorkspaceData = {
   /** Optional so live API responses and older stored workspaces keep working. */
   inventory?: InventoryItem[];
   rooms?: RoomType[];
+  /** Public workspace only: true when the owner's AI connection is tested and the guest assistant is live. */
+  guestAssistantEnabled?: boolean;
+  /** Owner workspace only: room-based guest accounts. */
+  passes?: GuestPass[];
+  /** Public workspace only: the pass for this browser, when the guest has entered their room code. */
+  guest?: GuestPortal | null;
+};
+
+export type GuestPass = {
+  id: string;
+  businessId: string;
+  passCode: string;
+  guestName: string;
+  roomLabel: string;
+  roomTypeId: string | null;
+  status: "active" | "checked_out";
+  settledAt: string | null;
+  settlementReference: string | null;
+  createdAt: string;
+  updatedAt: string;
+  outstanding: number;
+  orderCount: number;
+};
+
+export type GuestPortalOrder = {
+  id: string;
+  reference: string;
+  customerName: string;
+  items: OrderItem[];
+  total: number;
+  paymentMethod: string;
+  paymentStatus: string;
+  orderStatus: string;
+  paymentReference: string | null;
+  createdAt: string;
+};
+
+export type GuestPortal = {
+  pass: GuestPass | null;
+  orders: GuestPortalOrder[];
+  outstanding: number;
+  settled: boolean;
 };
 
 export type NewOrder = Pick<Order, "customerName" | "customerPhone" | "items" | "total" | "paymentMethod" | "paymentReference" | "note" | "channel" | "category" | "roomNumber">;

@@ -1,9 +1,8 @@
 /**
- * Build-stage switch.
+ * Sample-only switch.
  *
- * While true, the app opens directly into the browser-local build workspace:
- * no sign-in screens, no live API calls, and changes persist in this browser
- * (localStorage). This only affects demo data. Turn it off before launch to
- * restore account sign-in and live workspaces.
+ * false: pages run on the API and database, with accounts. A page opened with `?demo=1` shows
+ * the Cayo Coco sample instead, saved only in the visitor's browser.
+ * true: every page runs on that browser sample and the API is never called.
  */
-export const BUILD_OPEN_ACCESS = true;
+export const BUILD_OPEN_ACCESS = false;
