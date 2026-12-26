@@ -29,7 +29,8 @@ function emptyData(): WorkspaceData {
 }
 
 export async function getPublicWorkspace(slug: string): Promise<WorkspaceData | null> {
-  const result = await request<{ data: WorkspaceData | null }>(`/public/${encodeURIComponent(slug)}`);
+  const result = await request<{ data: WorkspaceData | null; assistant?: { enabled?: boolean } }>(`/public/${encodeURIComponent(slug)}`);
+  if (result.data) result.data.guestAssistantEnabled = Boolean(result.assistant?.enabled);
   return result.data;
 }
 
@@ -213,6 +214,56 @@ export async function createSupportTicket(subject: string, message: string) {
 
 export async function updateSupportTicket(id: string, status: string) {
   await send(`/support/${encodeURIComponent(id)}`, "PATCH", { status });
+}
+
+export type AiProviderKey = "openrouter" | "gemini" | "openai" | "anthropic" | "nvidia" | "ollama";
+export type AiModelOption = { id: string; label: string; free?: boolean; context?: number };
+export type AiConnection = {
+  provider: AiProviderKey | "";
+  providerLabel: string;
+  hasKey: boolean;
+  keyHint: string;
+  baseUrl: string;
+  model: string;
+  models: AiModelOption[];
+  modelsFetchedAt: string | null;
+  modelsStale: boolean;
+  status: "unconfigured" | "untested" | "connected" | "failed";
+  lastError: string;
+  lastTestedAt: string | null;
+  updatedAt: string | null;
+  guestAssistantEnabled: boolean;
+};
+export type AiAuditItem = { id: string; label: string; hint: string; done: boolean; path: string };
+export type AiAgentMode = "overview" | "onboarding" | "guest_relations";
+export type AiRun = {
+  id: string; mode: AiAgentMode; provider: string; model: string; status: string;
+  summary: string; report: string; createdAt: string;
+};
+export type AiAgentState = { connection: AiConnection; audit: AiAuditItem[]; runs: AiRun[] };
+
+export async function getAiAgent(businessId: string) {
+  return request<AiAgentState>(`/businesses/${encodeURIComponent(businessId)}/ai`);
+}
+
+export async function saveAiConnection(businessId: string, patch: { provider: AiProviderKey; apiKey?: string; baseUrl?: string; model?: string }) {
+  return send<{ connection: AiConnection }>(`/businesses/${encodeURIComponent(businessId)}/ai`, "PUT", patch);
+}
+
+export async function refreshAiModels(businessId: string) {
+  return send<{ connection: AiConnection; modelsLoaded: number; reply: string }>(`/businesses/${encodeURIComponent(businessId)}/ai/refresh`, "POST");
+}
+
+export async function testAiConnection(businessId: string) {
+  return send<{ ok: boolean; reply: string; connection: AiConnection }>(`/businesses/${encodeURIComponent(businessId)}/ai/test`, "POST");
+}
+
+export async function runAiAgent(businessId: string, mode: AiAgentMode) {
+  return send<{ run: AiRun; connection: AiConnection }>(`/businesses/${encodeURIComponent(businessId)}/ai/run`, "POST", { mode });
+}
+
+export async function askGuestAssistant(slug: string, payload: { message: string; page: string; history: Array<{ role: "user" | "assistant"; content: string }> }) {
+  return send<{ reply: string }>(`/public/${encodeURIComponent(slug)}/assistant`, "POST", payload);
 }
 
 export const liveAvailable = true;

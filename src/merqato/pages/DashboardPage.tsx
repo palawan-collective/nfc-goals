@@ -1,7 +1,7 @@
 import { useCallback, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import {
-  BarChart3, BedDouble, Bell, BellOff, Boxes, CalendarDays, ChevronDown, CircleAlert, EyeOff, LayoutDashboard,
+  BarChart3, BedDouble, Bell, BellOff, Bot, Boxes, CalendarDays, ChevronDown, CircleAlert, EyeOff, LayoutDashboard,
   Menu, MessageSquareText, QrCode, Settings, ShoppingBag, Smartphone, Star, Store,
   Users, WalletCards, Wifi, X,
 } from "lucide-react";
@@ -36,6 +36,7 @@ const nav = [
     { label: "QR & NFC", path: "/dashboard/tags", icon: QrCode },
   ] },
   { heading: "Your business", items: [
+    { label: "AI Agent", path: "/dashboard/agent", icon: Bot },
     { label: "Reports", path: "/dashboard/reports", icon: BarChart3 },
     { label: "Stock & Supplies", path: "/dashboard/inventory", icon: Boxes },
     { label: "Staff Access", path: "/dashboard/staff", icon: Users },

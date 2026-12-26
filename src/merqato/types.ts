@@ -282,6 +282,8 @@ export type WorkspaceData = {
   /** Optional so live API responses and older stored workspaces keep working. */
   inventory?: InventoryItem[];
   rooms?: RoomType[];
+  /** Public workspace only: true when the owner's AI connection is tested and the guest assistant is live. */
+  guestAssistantEnabled?: boolean;
 };
 
 export type NewOrder = Pick<Order, "customerName" | "customerPhone" | "items" | "total" | "paymentMethod" | "paymentReference" | "note" | "channel" | "category" | "roomNumber">;

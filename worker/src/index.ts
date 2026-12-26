@@ -6,6 +6,7 @@ import {
   mapRoomType, mapScan, mapStaff, mapTag, mapTemplate, now, paymentPayload, parse, readJson,
   requireUser, run, sessionCookie, sha256, text, uid, userWithKey,
 } from "./lib";
+import { handleAiRoutes, publicConnection } from "./aiRoutes";
 
 const SESSION_COOKIE = "merqato_session";
 const CAYO_COCO_SLUG = "cayo-coco-island-glamping";
@@ -281,7 +282,12 @@ async function route(request: Request, env: Env): Promise<Response> {
     const publicSlug = decodeURIComponent(publicMatch[1]);
     const slug = publicSlug === "cayo-coco" || publicSlug === "cayococo" ? CAYO_COCO_SLUG : publicSlug;
     const data = await loadPublicWorkspace(env.DB, env, slug, request);
-    return json({ data });
+    let assistantEnabled = false;
+    if (data?.business) {
+      const aiRow = await first(env.DB, "SELECT * FROM ai_connections WHERE business_id = ?", data.business.id);
+      assistantEnabled = publicConnection(aiRow).guestAssistantEnabled;
+    }
+    return json({ data, assistant: { enabled: assistantEnabled } });
   }
   if (path === "/api/owner" && method === "GET") return ownerWorkspace(env.DB, env, request, url);
   if (path === "/api/activity" && method === "GET") {
@@ -746,6 +752,9 @@ async function route(request: Request, env: Env): Promise<Response> {
     ]);
     return json({ tags: tagRows.map(mapTag), orders: orderRows.map(mapOrder), support: supportRows.map((row) => ({ id: row.id, subject: row.subject, message: row.message, status: row.status, createdAt: row.created_at })) });
   }
+  // AI connections, owner agent runs, and the guest portal assistant.
+  const aiResponse = await handleAiRoutes(env, request, url, method, path);
+  if (aiResponse) return aiResponse;
   if (path === "/api/support" && method === "POST") {
     const user = await requireUser(env.DB, env, request);
     const body = await readJson(request);

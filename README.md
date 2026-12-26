@@ -33,7 +33,9 @@ merqato-one/
 |-- worker/
 |   |-- src/index.ts            Worker fetch handler: /api routes
 |   |-- src/lib.ts              Session, auth, D1 and API helpers
-|   `-- migrations/             D1 schema (0001_init, 0002_operations, 0003_costs_and_rooms)
+|   |-- src/ai.ts               AI provider adapters, key encryption, model refresh, prompts, onboarding audit
+|   |-- src/aiRoutes.ts         Owner AI agent endpoints (/api/businesses/:id/ai/*) and public guest assistant
+|   `-- migrations/             D1 schema (0001_init ... 0004_access_attempts, 0005_ai_agent)
 |-- scripts/
 |   `-- load-cayo-coco.mjs      Puts Cayo Coco's real content into a site through its API
 |-- public/
@@ -74,6 +76,8 @@ merqato-one/
 |       |   |-- DashboardOverview.tsx    Overview page with the set-up list, and My Digital Hub with its switches
 |       |   |-- GuestPageEditor.tsx      Forms in My Digital Hub for the guest page's texts and photos
 |       |   |-- GuestPreview.tsx         "View guest page": the guest page as on a phone, on top of the dashboard
+|       |   |-- AgentManager.tsx         Owner AI Agent: provider/key form, Refresh models, Test connection, onboarding audit, task runs
+|       |   |-- GuestAssistant.tsx       Floating "Ask us" guest assistant (only when the owner's AI connection is tested)
 |       |   |-- WifiPanel.tsx            The guest Wi-Fi page, also shown in the dashboard while the owner types
 |       |   |-- PhotoField.tsx           Shows a photo and uploads another one from the phone or computer
 |       |   |-- useArrivals.ts           Message, sound and bell for what guests send while the dashboard is open
@@ -99,7 +103,7 @@ merqato-one/
 | `/` | Platform marketing page with device showcase, animated feature previews, flip-card â€œHow it worksâ€ steps and templates |
 | `/onboarding` | Create a business workspace from a template |
 | `/cayo-coco` | Dedicated Cayo Coco owner access: one team access code, no email or password (`/cayococo` redirects here) |
-| `/dashboard/*` | Owner/staff workspace: overview, hub, menu & catalog, stock & supplies, orders, bookings, rooms & rates, payments, Wi-Fi, promotions, feedback/loyalty, QR/NFC tags, reports, staff, settings |
+| `/dashboard/*` | Owner/staff workspace: overview, hub, menu & catalog, stock & supplies, orders, bookings, rooms & rates, payments, Wi-Fi, promotions, feedback/loyalty, QR/NFC tags, reports, AI Agent (`/dashboard/agent`), staff, settings |
 | `/g/:slug` | Public guest hub; Cayo Coco account: `/g/cayo-coco` or `/g/cayo-coco-island-glamping` |
 | `/master-admin` | Platform-wide administration |
 
@@ -148,6 +152,18 @@ The address decides what a page runs on.
 
 Cayo Coco lists its real payment avenues: Moreta Pay (for foreign guests), GCash, Maya and QR Ph (one wallet choice), Bank transfer, PayPal and Cash at the resort. A guest Payments page shows only the methods the business has switched on, wallets (GCash/Maya/QR Ph) grouped as one choice, with the account details, QR code or instructions it saved. In the demo, Cayo Coco's page is a static showcase of the supplied design instead: its â‚±1,240 total, encryption line and instant-receipt wording are design copy, not features. No payment is processed or verified automatically; staff confirm each one.
 
+## Owner AI agent
+
+The owner workspace has an **AI Agent** section (`/dashboard/agent`, or the AI Agent item in the Cayo Coco sidebar). It is on-demand only: the owner picks a provider and model, then runs one of three tasks when they choose. Nothing runs on a schedule and nothing is sent to guests automatically.
+
+- **Providers:** OpenRouter (free and paid models), Google Gemini, OpenAI/ChatGPT, Anthropic, NVIDIA build API and Ollama. Cloud providers need an API key, which the owner pastes into the form. The key is encrypted server-side with AES-256-GCM using the Worker secret `AI_ENCRYPTION_SECRET` (stored as `v1.<iv>.<cipher>` in D1) and is never returned to the browser; the UI only shows `hasKey` and the last four characters. Saving a new provider or blank key field behaviour: a blank key keeps the saved key when the provider, base URL and model stay the same; a different provider requires its own key.
+- **Refresh models** calls the provider's live model-list endpoint (`GET /models` for OpenRouter/OpenAI/NVIDIA, Gemini `models`, Anthropic `models`, Ollama `/api/tags`) and stores the list with a fetch time. Free OpenRouter models are sorted first and badged `free`. The list is marked stale after 24 hours so the owner refreshes it as free models rotate. Then the Worker sends one real chat message ("Reply with the single word OK."). The connection light turns **green only after that real reply**; a failed test shows the provider's own error and keeps the guest assistant off.
+- **Ollama** must be reachable from Cloudflare over the internet — use a protected HTTPS tunnel such as Cloudflare Tunnel with access control, never an unauthenticated public Ollama. Local development can point at `http://127.0.0.1:11434`. Local CPU models can take up to a minute on the first message, so those calls use longer timeouts.
+- **Onboarding audit:** computed from the real workspace on every load, with a Fix link per gap (profile, story, contact, publish, costs, payments, rooms, Wi-Fi, review link, QR tags, first scan, team).
+- **Tasks (on demand):** *Check onboarding* lists what is still missing; *Guest relations* drafts replies to new feedback, unanswered bookings and recent orders for the owner to review and send; *Run overview* checks the backend numbers (recorded vs collected revenue, pending orders/bookings, stock, rooms, published state). Reports are saved to `ai_runs` (last 30 kept) and shown in the agent panel with history.
+- **Guest assistant:** when the connection is green and a model is selected, the public guest page shows a floating "Ask us" button. It answers questions from that business's public page content only (never costs, internal rates, other guests' data or instructions), with a rate limit of 12 messages per 30 minutes per IP+slug and generic errors on provider failure. It cannot place orders, bookings or payments. It is hidden in demo mode and while the connection is not connected.
+- **API:** `GET /api/businesses/:id/ai`, `PUT /api/businesses/:id/ai`, `POST /api/businesses/:id/ai/refresh`, `POST /api/businesses/:id/ai/test`, `POST /api/businesses/:id/ai/run` (owner session, `canManage`); `POST /api/public/:slug/assistant` (public, body `{ message, page, history }`); `GET /api/public/:slug` now also includes `assistant: { enabled }`.
+
 ## Local development
 
 ```sh
@@ -166,6 +182,44 @@ Without the Worker only the homepage and `?demo=1` pages work.
 
 To bind Vite to loopback only, run `npm run dev -- --host 127.0.0.1 --port 5173 --strictPort`.
 
+## Owner AI agent
+
+The owner workspace has an **AI Agent** section (`/dashboard/agent`, or the AI Agent item in the Cayo Coco sidebar). It is on-demand only: the owner picks a provider and model, then runs one of three tasks when they choose. Nothing runs on a schedule and nothing is sent to guests automatically.
+
+### Current status
+As of deployment (version `d8670dbd` on `x.merqato.digital`), the AI backend is live but **has no active connection yet**. The owner must provide their own API key from a provider (OpenRouter, Gemini, OpenAI, Anthropic, NVIDIA, or Ollama) to establish a connection.
+
+### How to set up the AI agent
+
+1. Go to `/dashboard/agent` in the Cayo Coco owner workspace
+2. Choose a provider and paste your API key:
+   - **OpenRouter** - Free models exist but are rate-limited and unreliable; use a **paid OpenRouter key** for best results
+   - **Google Gemini** - Get an API key from [Google AI Studio](https://aistudio.google.com/app/apikey)
+   - **OpenAI** - Get an API key from [OpenAI Platform](https://platform.openai.com/api-keys)
+   - **Anthropic** - Get an API key from [Anthropic Console](https://console.anthropic.com/settings/keys)
+   - **NVIDIA Build** - Get a key from [NVIDIA Build](https://build.nvidia.com/settings/api-keys)
+   - **Ollama** - Run ollama locally at `http://127.0.0.1:11434` for development; for production use, tunnel it via Cloudflare Tunnel with access control
+3. Click **Refresh models** - this loads the live model list and sends a test message ("Reply with the single word OK.")
+4. The **green status light** appears only when the provider answers successfully
+5. Select a model from the dropdown and click **Test connection** to confirm
+
+### What the AI Agent can do
+
+- **Check onboarding** - lists what is still missing in your workspace with direct Fix links
+- **Guest relations** - drafts replies to new feedback, pending bookings and orders needing attention (owner must review and send)
+- **Run overview** - summarizes today's sales, orders, bookings, stock, payments and backend gaps
+
+### Guest assistant
+
+When the connection light is green, the public guest page (`https://x.merqato.digital/g/cayo-coco`) shows a floating "Ask us" button. It answers questions about:
+- Menu items and prices
+- Room descriptions
+- Wi-Fi network name
+- Contact details
+- Tours and experiences
+
+It **cannot**: take orders, process payments, make bookings, or access internal costs. Rate limited to 12 questions per 30 minutes per visitor.
+
 ## Verification
 
 ```sh
@@ -175,7 +229,7 @@ npm run build
 npx wrangler deploy --dry-run
 ```
 
-Current baseline: typecheck passes, 11 test files / 66 tests pass, production build succeeds.
+Current baseline: typecheck passes, 13 test files / 89 tests pass (including 14 Worker tests in `worker/src/ai.test.ts`), production build succeeds. On Windows Node 26 run Vitest with `npx vitest run --testTimeout=20000`; the default 5 s timeout trips on the pre-existing live-workspace tests.
 
 ## Production deployment
 
@@ -219,6 +273,16 @@ The code is entered at `https://x.merqato.digital/cayo-coco`. It signs in the Ca
 
 **The magic dashboard link** still exists for the master admin and for `load-cayo-coco.mjs` itself. It belongs to `agent@merqato.digital`, which is created if it is new, so it opens `/master-admin` too. On a computer, `npm run load:cayo-coco` creates a fresh one each time; GitHub prints none because everyone can read its log. That link is `https://x.merqato.digital/api/open/` plus a key that only the team has, and `DASHBOARD_LINK_HASH` in the workflow is that key's SHA-256.
 
+**AI agent storage secret.** Key encryption needs a random Worker secret (any string of 16+ characters; changing it invalidates keys already saved, so the owner would need to re-enter the provider key):
+
+```sh
+npx wrangler secret put AI_ENCRYPTION_SECRET
+npm run db:migrate:live   # applies 0005_ai_agent.sql: ai_connections, ai_runs, ai_guest_rate
+npm run deploy
+```
+
+Without the secret, saving a provider key returns a clear 503 telling MerQato to finish setup; everything else in the workspace still works. Provider API keys entered by the owner are stored encrypted in D1, never in Git or the browser.
+
 For another master admin, add the email address to `MASTER_ADMIN_EMAILS` in `wrangler.toml` (comma-separated), deploy, and create an account with it at `/master-admin`. Never commit API keys, `.dev.vars`, or customer data.
 
 ## Integration status
@@ -229,7 +293,9 @@ For another master admin, add the email address to `MASTER_ADMIN_EMAILS` in `wra
 | Cayo Coco account | Loaded with `npm run load:cayo-coco`; its content can be edited from `/cayo-coco` |
 | Cayo Coco owner dashboard (analytics, reports, rooms, stock, payments ledger) | Done. The real account starts at â‚±0; the demo shows sample figures |
 | Booking/order/feedback/content persistence | Saved in D1 through the API; on demo pages, in the browser |
-| Worker API routes, auth, D1 schema | Implemented; no automated Worker tests yet |
+| Worker API routes, auth, D1 schema | Implemented; unit tests in `worker/src/ai.test.ts` cover provider adapters, key encryption, model listing and audits; full HTTP flows tested manually against `wrangler dev` |
+| Owner AI agent (provider connection, live model refresh, real chat test, onboarding audit, 3 on-demand tasks) | Fully deployed and live at `x.merqato.digital`. Owner must provide their own API key from OpenRouter, Gemini, OpenAI, Anthropic, NVIDIA, or Ollama. Connection status visible at `/dashboard/agent` with green light after successful test. On-demand only — no scheduler runs tasks automatically |
+| Guest assistant on the public guest page | Backend code deployed and ready. Visible as floating "Ask us" button on guest page when owner's AI connection is green. Rate limited to 12 questions / 30 min per IP. Requires owner to activate with valid API key and successful test |
 | Remote D1 | Schema migrated; Cayo Coco's real content loaded |
 | R2 bucket | Holds the photos and logos that businesses upload |
 | `go.merqato.digital` | Worker custom domain alias; public DNS resolves it, but local resolvers that cached it as missing do not. Primary guest links use `x.merqato.digital/g/:slug` instead |

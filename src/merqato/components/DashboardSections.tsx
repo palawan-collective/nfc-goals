@@ -1,10 +1,12 @@
 import { DashboardHub, DashboardOverview } from "./DashboardOverview";
 import { BookingsManager, MenuManager, OrdersManager } from "./DashboardManagers";
 import { FeedbackManager, InventoryManager, PaymentsManager, PromotionsManager, ReportsManager, RoomsManager, SettingsManager, StaffManager, TagsManager, WifiManager } from "./DashboardManagersMore";
+import AgentManager from "./AgentManager";
 
 export default function DashboardSections({ section }: { section: string }) {
   switch (section) {
     case "overview": return <DashboardOverview />;
+    case "agent": return <AgentManager />;
     case "hub": return <DashboardHub />;
     case "menu": return <MenuManager />;
     case "orders": return <OrdersManager />;

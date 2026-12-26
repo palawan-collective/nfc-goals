@@ -16,6 +16,7 @@ import { isCashName, isPaymentMethodVisible, isValidPaymentQrUrl, paymentChoices
 import { guestCardImages, isCayoCoco, resolveBusinessSlug } from "../cayoCoco";
 import { bookingServices, guestInfo } from "../guestInfo";
 import { isSampleWorkspace } from "../dashboardData";
+import GuestAssistant from "../components/GuestAssistant";
 import type { Business, MenuItem, Order, PaymentMethod, RoomType } from "../types";
 import { formatPeso, guestTheme, hasWifi, isGuestHost, withDemo } from "../utils";
 
@@ -66,6 +67,7 @@ function GuestExperience() {
     <div className="mq-guest-page" style={guestTheme(business)}>
       {!business.published && <p className="mq-guest-draft">Draft preview: only your team can open this page. <Link to={withDemo(`/dashboard/settings?business=${business.id}`, demo)}>Publish it</Link> to let guests in.</p>}
       {section === "home" ? <GuestHome business={business} data={data} path={path} /> : <GuestSection section={section} business={business} data={data} path={path} demo={demo} />}
+      <GuestAssistant slug={business.slug} businessName={business.name} page={section} enabled={!demo && Boolean(data.guestAssistantEnabled)} />
       <footer className="mq-guest-powered"><ShieldCheck /><span><b>{business.name}</b> · {business.location}</span></footer>
     </div>
   );

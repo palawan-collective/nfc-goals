@@ -8,6 +8,8 @@ export type Env = {
   CAYO_COCO_ACCESS_CODE?: string;
   /** "true" where `npm run dev:worker` runs, never on the live site: nobody signs in, and every page and business opens. */
   NO_LOGIN?: string;
+  /** Encrypts AI provider keys before they are stored in D1. Set as a Worker secret, never in Git. */
+  AI_ENCRYPTION_SECRET?: string;
 };
 
 /** `noLogin`: stands in for whoever is at the screen, on a site where nobody signs in. */

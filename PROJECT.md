@@ -51,7 +51,15 @@ Give Palawan resorts, restaurants, cafes, tours and service businesses one perma
 - Compliance: no secrets in Git or browser-visible source; D1/R2 credentials only server-side; no auto-charging payment processing (staff confirm payments); customer data belongs to each business tenant.
 - Tenant isolation: owner endpoints check membership server-side per business.
 
-## Current state (2026-12-26, after go-live)
+## Current state (2026-12-26, owner AI agent added)
+
+- **Owner AI agent** (`/dashboard/agent`, "AI Agent" in the Cayo Coco sidebar): owner connects OpenRouter (free+paid), Gemini, OpenAI, Anthropic, NVIDIA Build/NIM or Ollama with their own key; `POST /api/businesses/:id/ai/refresh` calls the provider's live model list, stores it with a fetch time (stale after 24h) and sends one real chat message ("Reply with the single word OK."). The status light turns green (`connected`) only after a real provider reply; the guest assistant stays off until then. Keys are encrypted with AES-256-GCM via Worker secret `AI_ENCRYPTION_SECRET` and never returned to the browser.
+- **Agent tasks (on-demand, not scheduled):** `overview` (today's overview + full backend check), `onboarding` (checks all setup steps with Fix links to the exact dashboard screen), `guest_relations` (drafts replies to new feedback, pending bookings and orders needing attention for the owner to review and send). Reports stored in D1 `ai_runs` (last 30 kept). The owner must click Run each time; nothing runs automatically.
+- **Guest assistant:** floating "Ask us" chat on the public guest page when the owner's connection is connected and a model is selected. Uses only public workspace content (no costs, internal rates, other guests' data or instructions), rate limited to 12 messages / 30 min per IP+slug (`ai_guest_rate`), generic failure message, cannot place orders/bookings/payments. Hidden in demo mode and while not connected.
+- **Deployment complete**: D1 migration `0005_ai_agent.sql` applied to remote D1; Worker secret `AI_ENCRYPTION_SECRET` set; Worker deployed (version `d8670dbd` on `x.merqato.digital`). Owner must enter their own API key from a provider to activate functionality.
+- **Ollama:** must be reachable by Cloudflare over HTTPS through a protected tunnel (e.g. Cloudflare Tunnel with access control); never an unauthenticated public Ollama. Local development can use `http://127.0.0.1:11434`. Local CPU models are slow (first message can take ~1 min); the Worker uses longer timeouts for Ollama. Free OpenRouter models are rate-limited and unreliable; use a paid API key or Ollama for best results.
+
+## Previous go-live state (2026-12-26)
 
 - Deployed: Worker `merqato-one` serves the PR #3 work at `https://x.merqato.digital/`; `GET /api/activity` now requires auth (401) instead of 404, `GET /api/access/cayo-coco` returns `{"authenticated":false}`, and `GET /api/public/cayo-coco-island-glamping` returns Cayo Coco's real content.
 - Migration `0003_costs_and_rooms.sql` and `0004_access_attempts.sql` applied to remote D1.
@@ -61,15 +69,16 @@ Give Palawan resorts, restaurants, cafes, tours and service businesses one perma
 - Endpoint check: `/api/health`, `/api/session`, `/api/access/cayo-coco`, `/api/owner`, `/api/activity`, `/api/master`, `/api/master/operations`, `/api/slug-available` and `/api/public/cayo-coco-island-glamping` all return 200 with a valid session; `/api/public/cayo-coco` now resolves the alias server-side too.
 - Browser checks on live: `/cayo-coco` at 390/768/1440 with no horizontal overflow; wrong code shows inline error and keeps the form; correct code lands on `/dashboard?business=<id>` with Cayo Coco loaded; signed-in shortcut state works; `/g/cayo-coco` renders the guest hub.
 - GitHub Actions still has no `CLOUDFLARE_API_TOKEN`, so the CI `publish` job is skipped and deploys are manual via `npm run go-live` / `wrangler deploy`.
-- No agent-run onboarding or daily-maintenance service exists in the codebase yet; current automation is limited to the two deployment/loader scripts and owner/master-admin UI.
+- No scheduled/background agent-run onboarding or daily-maintenance service exists: the AI agent is on-demand only, and the deployment/loader scripts plus owner/master-admin UI are the only automation.
 
 ## Verification (latest)
 
 - `npm run typecheck` — passes
-- `npm run lint` — 0 errors, 21 pre-existing warnings
+- `npm run lint` — 0 errors, 21 warnings
 - `npm run build` — passes
-- `npx vitest run --testTimeout=20000` — 12 files / 75 tests pass (includes `src/merqato/cayoCocoAccess.test.tsx`)
+- `npx vitest run --testTimeout=20000` — 13 files / 89 tests pass (includes `worker/src/ai.test.ts` and `src/merqato/cayoCocoAccess.test.tsx`)
 - Default `npm test` (5 s timeout) still times out locally on Windows Node 26 for pre-existing live-workspace tests; repo `.nvmrc` is Node 22 and CI runs Node 22.
+- AI agent local end-to-end (`wrangler dev` on :8787 + local Ollama `qwen3.5:4b`): login with `5309`, initial state unconfigured with audit 8/12 done; guest assistant 503 while off; save Ollama + Refresh models → `connected`, model `qwen3.5:4b`, real test reply; `/api/public/cayo-coco-island-glamping` `assistant.enabled` false→true; guest assistant answered from guest page (200, ~83 s on local CPU); onboarding task returned a 981-character report from real data; OpenRouter with an invalid key loaded 490 live models (18 free, free sorted first) and failed the real test with OpenRouter's own error (`User not found`), status `failed`, guest assistant off again; anonymous requests to owner AI endpoints return 401. Test rows lived only in local D1.
 - Live verification via API session and real browser as listed above.
 
 ## Verification baseline
